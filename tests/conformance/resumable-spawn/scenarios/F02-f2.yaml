@@ -1,0 +1,22 @@
+# F2 | core | delete eligible artifact → resume | missing; no creation/request
+id: F2
+title: resuming a child whose artifact was deleted is refused without creating a file or making a request
+requirements: [R-REJ-1, R-MSG-5]
+given:
+  scripts:
+    sf2: [{ http: { status: 503 } }, { reply: "must not be served" }]
+  allowUnconsumed: [sf2]
+when:
+  - spawn: { prompt: "⟦script:sf2⟧ F2 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - deleteArtifact: { child: $child }
+  - expect: { store: { count: 0 } }
+  - mark: m
+  - spawn: { resume: $child }
+then:
+  - lastToolResult: { isError: true, contains: $child, notContains: "[spawn disposition=resumeEligible", tag: none }
+  # kills M1: open() without an existence check silently creates a fresh session and sends a request
+  - store: { child: $child, exists: false }
+  - store: { count: 0 }
+  - noRequests: { script: sf2, since: m }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible"] }

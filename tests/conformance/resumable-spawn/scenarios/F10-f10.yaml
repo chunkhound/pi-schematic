@@ -1,0 +1,28 @@
+# F10 | core | resume then `/new` | terminal; lock released; file retained
+id: F10
+title: /new during a resume aborts it, retains the file and releases the child lock
+requirements: [R-REJ-1, R-KEEP-1, R-MSG-5]
+timeoutMs: 20000
+given:
+  scripts:
+    sf10: [{ http: { status: 503 } }, hang, { reply: "must not be served" }]
+  allowUnconsumed: [sf10]
+when:
+  - spawn: { prompt: "⟦script:sf10⟧ F10 task" }
+  - capture: { var: parentA, from: parentSession }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - spawn: { resume: $child, background: bg }
+  - waitFor: { openStreams: 1 }
+  - newSession: {}
+  - join: bg
+  - waitFor: { openStreams: 0 }
+  - switchSession: { to: $parentA }
+  - mark: m
+  - spawn: { resume: $child }
+then:
+  # After reopening the original parent, the lock is released and a terminal child is refused.
+  - lastToolResult: { isError: true, contains: $child, notContains: "in progress", tag: none }
+  - ledger: { session: $parentA, child: $child, includes: [started, resumed, "failed:terminal"] }
+  - noRequests: { script: sf10, since: m }
+  - store: { child: $child, exists: true }
+  - store: { count: 1 }

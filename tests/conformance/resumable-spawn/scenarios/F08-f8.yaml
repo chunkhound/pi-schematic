@@ -1,0 +1,21 @@
+# F8 | core | same id concurrently | one runs; other in-progress; one request
+id: F8
+title: two concurrent resumes of the same child run once; the other is rejected as in progress
+requirements: [R-REJ-1, R-RES-3, R-MSG-5]
+given:
+  scripts:
+    sf8: [{ http: { status: 503 } }, { slow: { ms: 600, then: { reply: "f8-resumed-ok" } } }]
+when:
+  - spawn: { prompt: "⟦script:sf8⟧ F8 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - mark: m
+  - parallel:
+      - spawn: { resume: $child }
+      - spawn: { resume: $child }
+then:
+  # kills M6: without the lock both resumes proceed (second request exhausts the script / double `resumed`)
+  - requests: { script: sf8, since: m, count: 1 }
+  - toolResults: { of: all, any: { isError: false, contains: "f8-resumed-ok" } }
+  - toolResults: { of: all, any: { isError: true, contains: $child, tag: none } }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, succeeded] }
+  - store: { count: 1 }

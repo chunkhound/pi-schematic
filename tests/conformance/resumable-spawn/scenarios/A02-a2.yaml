@@ -1,0 +1,14 @@
+# A2 | core | `[T]` → list sessions | child absent from picker
+id: A2
+title: persisted child is absent from the session picker
+requirements: [R-PER-1]
+given:
+  scripts:
+    sa2: [{ http: { status: 503 } }]
+when:
+  - spawn: { prompt: "⟦script:sa2⟧ A2 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  - store: { child: $child, exists: true } # not vacuous: the artifact exists yet is not listed
+  - sessionList: { child: $child, absent: true }
+  - sessionList: { count: 1 } # only the parent session

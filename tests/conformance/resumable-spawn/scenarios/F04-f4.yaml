@@ -1,0 +1,19 @@
+# F4 | core | terminal → resume | refused; no request
+id: F4
+title: a terminal child cannot be resumed
+requirements: [R-REJ-1, R-CLS-1, R-MSG-5]
+given:
+  scripts:
+    sf4: [empty, { reply: "must not be served" }]
+  allowUnconsumed: [sf4]
+when:
+  - spawn: { prompt: "⟦script:sf4⟧ F4 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - expect: { lastToolResult: { tag: { disposition: terminal, childId: $child } } }
+  - mark: m
+  - spawn: { resume: $child }
+then:
+  - lastToolResult: { isError: true, contains: $child, tag: none }
+  - noRequests: { script: sf4, since: m }
+  - ledger: { child: $child, events: [started, "failed:terminal"] }
+  - store: { child: $child, exists: true }

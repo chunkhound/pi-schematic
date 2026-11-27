@@ -1,0 +1,22 @@
+# F1 | core | invalid prompt/resume XOR | validation; no request
+id: F1
+matrix:
+  case:
+    - { name: both, args: { prompt: "⟦script:sf1⟧ F1 both", resume: "$child" } }
+    - { name: neither, args: {} }
+title: spawn requires exactly one of prompt and resume; invalid combinations make no request
+requirements: [R-REJ-1]
+given:
+  scripts:
+    sf1: [{ http: { status: 503 } }]
+when:
+  - spawn: { prompt: "⟦script:sf1⟧ F1 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - mark: m
+  - spawn: "${case.args}"
+then:
+  - lastToolResult: { isError: true, tag: none }
+  - noRequests: { script: sf1, since: m }
+  - parentRequests: { since: m, count: 2 }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible"] }
+  - store: { count: 1 }

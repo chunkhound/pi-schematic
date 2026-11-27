@@ -1,0 +1,15 @@
+# C10 | core | `[fx(a),T]` | eligible after tool work
+id: C10
+title: a transient failure after tool work is resumeEligible and the effect ran once
+requirements: [R-CLS-1, R-RES-2]
+given:
+  scripts:
+    sc10: [{ toolCall: { name: effect, args: { key: a } } }, { http: { status: 503 } }]
+when:
+  - spawn: { prompt: "⟦script:sc10⟧ C10 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  - lastToolResult: { isError: true, tag: { disposition: resumeEligible, childId: $child } }
+  - effects: { equals: [a] }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible"] }
+  - requests: { script: sc10, count: 2 }

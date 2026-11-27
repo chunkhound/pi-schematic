@@ -1,0 +1,17 @@
+# D5 | core | any failure | next parent request contains the tag line
+id: D5
+matrix:
+  case:
+    - { name: eligible, step: { http: { status: 503 } }, disposition: resumeEligible }
+    - { name: remediation, step: { http: { status: 401, code: invalid_api_key } }, disposition: remediationRequired }
+    - { name: terminal, step: empty, disposition: terminal }
+title: the next parent model request carries the failure's tag line
+requirements: [R-MSG-2]
+given:
+  scripts:
+    sd5: ["${case.step}"]
+when:
+  - spawn: { prompt: "⟦script:sd5⟧ D5 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  - parentRequests: { count: 2, index: -1, anyMessage: { role: tool, contains: "[spawn disposition=${case.disposition} child=$child]" } }

@@ -1,0 +1,17 @@
+# B4 | core | success → resume | refused as F6
+id: B4
+title: resuming a succeeded child is refused with no request
+requirements: [R-SUC-2, R-REJ-1]
+given:
+  scripts:
+    sb4: [{ reply: "finished" }]
+when:
+  - spawn: { prompt: "⟦script:sb4⟧ B4 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - mark: m
+  - spawn: { resume: $child }
+then:
+  - lastToolResult: { isError: true, contains: ["already completed", $child], tag: none }
+  - noRequests: { script: sb4, since: m }
+  - ledger: { child: $child, events: [started, succeeded] }
+  - store: { child: $child, exists: true }

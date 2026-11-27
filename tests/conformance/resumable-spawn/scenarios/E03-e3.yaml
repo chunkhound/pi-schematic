@@ -1,0 +1,16 @@
+# E3 | core | same | started, failed, resumed, succeeded; file retained
+id: E3
+title: resume lifecycle is started, failed, resumed, succeeded and the artifact is retained
+requirements: [R-RES-3, R-KEEP-1, R-SUC-1]
+given:
+  scripts:
+    se3: [{ toolCall: { name: effect, args: { key: a } } }, { http: { status: 503 } }, { reply: "fin" }]
+when:
+  - spawn: { prompt: "⟦script:se3⟧ E3 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - spawn: { resume: $child }
+then:
+  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, succeeded] }
+  # kills M2: deleting the artifact on (resumed) success
+  - store: { child: $child, exists: true }
+  - store: { count: 1 }

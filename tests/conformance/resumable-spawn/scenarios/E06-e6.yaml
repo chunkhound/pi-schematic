@@ -1,0 +1,29 @@
+# E6 | core | two transient children | parallel resumes both succeed
+id: E6
+title: two different eligible children resume in parallel and both succeed
+requirements: [R-RES-3]
+given:
+  scripts:
+    se6a: [{ http: { status: 503 } }, hang]
+    se6b: [{ http: { status: 503 } }, hang]
+when:
+  - spawn: { prompt: "⟦script:se6a⟧ E6 a" }
+  - capture: { var: ca, from: "ledger[0].childId" }
+  - spawn: { prompt: "⟦script:se6b⟧ E6 b" }
+  - capture: { var: cb, from: "ledger[2].childId" }
+  - spawn: { resume: $ca, background: ra }
+  - waitFor: { openStreams: 1 }
+  - spawn: { resume: $cb, background: rb }
+  - waitFor: { openStreams: 2 }
+  - release: { script: se6a, text: "alpha-done" }
+  - release: { script: se6b, text: "beta-done" }
+  - join: ra
+  - join: rb
+then:
+  - toolResults: { of: all, any: { isError: false, contains: "alpha-done" } }
+  - toolResults: { of: all, any: { isError: false, contains: "beta-done" } }
+  - ledger: { child: $ca, events: [started, "failed:resumeEligible", resumed, succeeded] }
+  - ledger: { child: $cb, events: [started, "failed:resumeEligible", resumed, succeeded] }
+  - requests: { script: se6a, count: 2 }
+  - requests: { script: se6b, count: 2 }
+  - store: { count: 2 }

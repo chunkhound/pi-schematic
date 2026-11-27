@@ -1,0 +1,44 @@
+id: H6
+title: H6 resumable-spawn conformance
+requirements:
+  - R-ACK-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    h6:
+      - http:
+          status: 429
+          code: insufficient_quota
+      - reply: unused
+  ui:
+    present: true
+    confirmAnswer: "no"
+  allowUnconsumed:
+    - h6
+when:
+  - spawn:
+      prompt: ⟦script:h6⟧ blocked
+  - capture:
+      var: child
+      from: lastToolResult.tag.childId
+  - mark: beforeResume
+  - spawn:
+      resume: $child
+then:
+  # D8: declining the confirmation refuses the resume with no tag, naming the child and the /spawn-ack action
+  - lastToolResult:
+      isError: true
+      tag: none
+      contains: /spawn-ack $child
+  - uiPrompts:
+      count: 1
+  - ledger:
+      child: $child
+      events:
+        - started
+        - failed:remediationRequired
+  - noRequests:
+      script: h6
+      since: beforeResume

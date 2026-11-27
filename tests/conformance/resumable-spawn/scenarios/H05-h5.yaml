@@ -1,0 +1,39 @@
+id: H5
+title: H5 resumable-spawn conformance
+requirements:
+  - R-ACK-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    h5:
+      - http:
+          status: 429
+          code: insufficient_quota
+      - reply: done
+  ui:
+    present: true
+    confirmAnswer: "yes"
+when:
+  - spawn:
+      prompt: ⟦script:h5⟧ blocked
+  - capture:
+      var: child
+      from: lastToolResult.tag.childId
+  - spawn:
+      resume: $child
+then:
+  - uiPrompts:
+      count: 1
+  - ledger:
+      child: $child
+      events:
+        - started
+        - failed:remediationRequired
+        - acknowledged
+        - resumed
+        - succeeded
+  - requests:
+      script: h5
+      count: 2

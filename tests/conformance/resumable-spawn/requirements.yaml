@@ -4,7 +4,7 @@ requirements:
   - {
       id: R-PER-2,
       area: Persistence,
-      text: "A started ledger entry precedes the child request, while a non-persisted parent returns terminal without store or ledger.",
+      text: "A started ledger entry precedes the child request. Corollary of D1 (children are persisted like a main session): a non-persisted parent has no session dir, so its child is not persisted and returns terminal without store or ledger.",
     }
   - { id: R-SUC-1, area: Success, text: "Success returns bounded child text, records succeeded, retains its artifact, and emits no disposition tag." }
   - { id: R-SUC-2, area: Success, text: "A child whose latest lifecycle event is succeeded is refused on resume without a model request." }
@@ -21,7 +21,11 @@ requirements:
     }
   - { id: R-MSG-2, area: Result content, text: "A child failure disposition tag is included in the next parent model request." }
   - { id: R-MSG-4, area: Result content, text: "Every non-success child-run result has exactly one valid D7 tag; success results and refusals (D8) have none." }
-  - { id: R-MSG-5, area: Result content, text: "Refusals carry no disposition tag, name the child id when known, and make no model request (D8)." }
+  - {
+      id: R-MSG-5,
+      area: Result content,
+      text: "Refusals and validation errors are isError results that carry no disposition tag, name the child id when known and the required action, and make no model request (D8).",
+    }
   - { id: R-RES-1, area: Resume, text: "Resume reopens the same child and sends a continuation rather than the original prompt." }
   - { id: R-RES-2, area: Resume, text: "Resume retains earlier tool results and never repeats completed effects." }
   - { id: R-RES-3, area: Resume, text: "Separate eligible children may resume concurrently without sharing a lock." }
@@ -50,6 +54,10 @@ requirements:
       area: Restart,
       text: "Restart reports active-branch unfinished children without requests or parent mutation and suppresses completed or inactive children.",
     }
-  - { id: R-KEEP-1, area: Retention, text: "No child artifact is deleted on success, failure, abort, new session, restart, or refusal." }
+  - {
+      id: R-KEEP-1,
+      area: Retention,
+      text: "Child artifacts are retained forever (D2): no TTL, age limit, count limit or garbage collection deletes one, and none is deleted on success, failure, abort, new session, restart, or refusal.",
+    }
   - { id: R-ISO-1, area: Isolation, text: "Child transcripts and ledger payloads never enter parent context, and child sessions cannot spawn children." }
   - { id: R-REG-1, area: Regression, text: "The feature writes neither stdout nor stderr and preserves existing behavior." }

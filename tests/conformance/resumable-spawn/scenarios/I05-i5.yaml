@@ -1,0 +1,24 @@
+id: I5
+title: I5 restart conformance
+tier: host
+requirements:
+  - R-RST-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    i5:
+      - reply: done
+when:
+  - spawn:
+      prompt: ⟦script:i5⟧ done
+  - crash: {}
+  - mark: restartMark
+  - restart:
+      reason: startup
+then:
+  - notifications:
+      none: true
+  - noRequests:
+      since: restartMark

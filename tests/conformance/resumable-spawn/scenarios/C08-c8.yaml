@@ -1,0 +1,17 @@
+# C8 | core | retries disabled, `[T]` | exactly one request; no extension retry
+id: C8
+title: with retries disabled a transient failure causes exactly one request
+requirements: [R-CLS-2]
+given:
+  retries: { enabled: false }
+  scripts:
+    sc8: [{ http: { status: 503 } }, { reply: "served only if the extension retried" }]
+  allowUnconsumed: [sc8]
+when:
+  - spawn: { prompt: "⟦script:sc8⟧ C8 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  # kills M5: an extension-level auto-retry makes a second request and returns success
+  - requests: { script: sc8, count: 1 }
+  - lastToolResult: { isError: true, tag: { disposition: resumeEligible, childId: $child } }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible"] }

@@ -1,0 +1,32 @@
+# K9 | core | many children | no count limit: every artifact is retained (D2)
+id: K9
+title: K9 many children are all retained with no count-based collection
+tier: core
+requirements:
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    k9a: [{ reply: "a" }]
+    k9b: [{ http: { status: 503 } }]
+    k9c: [{ reply: "c" }]
+    k9d: [empty]
+    k9e: [{ reply: "e" }]
+    k9f: [{ http: { status: 402, message: "billing problem" } }]
+    k9g: [{ reply: "g" }]
+    k9h: [{ reply: "h" }]
+when:
+  - spawn: { prompt: "⟦script:k9a⟧ one" }
+  - spawn: { prompt: "⟦script:k9b⟧ two" }
+  - spawn: { prompt: "⟦script:k9c⟧ three" }
+  - spawn: { prompt: "⟦script:k9d⟧ four" }
+  - ageArtifacts: { days: 400 }
+  - spawn: { prompt: "⟦script:k9e⟧ five" }
+  - spawn: { prompt: "⟦script:k9f⟧ six" }
+  - spawn: { prompt: "⟦script:k9g⟧ seven" }
+  - spawn: { prompt: "⟦script:k9h⟧ eight" }
+then:
+  - store: { count: 8 }
+  - toolResults: { of: all, count: 8 }

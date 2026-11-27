@@ -1,0 +1,23 @@
+id: K5
+title: K5 isolation and retention
+tier: core
+requirements:
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    k5:
+      - hang
+when:
+  - spawn:
+      prompt: ⟦script:k5⟧ abort
+      background: bg
+  - waitFor:
+      openStreams: 1
+  - abort: {}
+  - join: bg
+then:
+  - store:
+      count: 1

@@ -1,0 +1,15 @@
+# D1 | core | eligible | exactly one valid tag; `resumeEligible`; resume instruction names id
+# (D7 text: `Work is saved. To continue, call spawn with { "resume": "<id>" }.`)
+id: D1
+title: resumeEligible content has exactly one valid tag and a resume instruction naming the child
+requirements: [R-MSG-1, R-MSG-4]
+given:
+  scripts:
+    sd1: [{ http: { status: 503 } }]
+when:
+  - spawn: { prompt: "⟦script:sd1⟧ D1 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  # kills M19: a missing/malformed/duplicated tag on the eligible disposition fails exactly-one + captures
+  - lastToolResult: { isError: true, tag: { disposition: resumeEligible, childId: $child, ownLine: true } }
+  - lastToolResult: { contains: ['"resume": "$child"', "Work is saved"], notContains: "/spawn-ack" }

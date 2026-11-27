@@ -15,7 +15,9 @@ import type { Assertion, RequestCheck, Scenario, Step, StrList, ToolResultMatch 
 
 const HERE = resolve(fileURLToPath(new URL(".", import.meta.url)));
 export const FIXTURES_DIR = join(HERE, "fixtures");
+export const SCENARIOS_DIR = join(HERE, "scenarios");
 const REQUIREMENTS_FILE = join(HERE, "requirements.yaml");
+const MUTANTS_FILE = join(HERE, "mutants.yaml");
 
 /** The adapter owns its fake LLM (`adapter.fake`): in-process starts one inline, the host adapter a separate process. */
 type AdapterFactory = (ctx: { dir: string }) => Adapter;
@@ -158,6 +160,15 @@ export async function loadRequirements(file = REQUIREMENTS_FILE): Promise<Requir
 	const doc: unknown = parse(await readFile(file, "utf8"));
 	const requirements = isRecord(doc) ? doc.requirements : undefined;
 	return isArray(requirements) ? trusted<RequirementDef[]>(requirements) : [];
+}
+interface MutantDef {
+	id: string;
+	scenarios: string[];
+}
+export async function loadMutants(file = MUTANTS_FILE): Promise<MutantDef[]> {
+	const doc: unknown = parse(await readFile(file, "utf8"));
+	const mutants = isRecord(doc) && isRecord(doc.mutants) ? doc.mutants : {};
+	return Object.entries(mutants).map(([id, scenarios]) => ({ id, scenarios: isArray(scenarios) ? trusted<string[]>(scenarios) : [] }));
 }
 export interface CoverageReport {
 	/** Passing scenarios only. */

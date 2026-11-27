@@ -1,0 +1,57 @@
+id: H4
+title: H4 resumable-spawn conformance
+requirements:
+  - R-ACK-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    h4:
+      - http:
+          status: 429
+          code: insufficient_quota
+      - http:
+          status: 429
+          code: insufficient_quota
+      - reply: done
+  ui:
+    present: false
+when:
+  - spawn:
+      prompt: ⟦script:h4⟧ blocked
+  - capture:
+      var: child
+      from: lastToolResult.tag.childId
+  - command:
+      name: spawn-ack
+      args: $child
+  - spawn:
+      resume: $child
+  - mark: renewed
+  - spawn:
+      resume: $child
+  - expect:
+      noRequests:
+        script: h4
+        since: renewed
+  - command:
+      name: spawn-ack
+      args: $child
+  - spawn:
+      resume: $child
+then:
+  - ledger:
+      child: $child
+      events:
+        - started
+        - failed:remediationRequired
+        - acknowledged
+        - resumed
+        - failed:remediationRequired
+        - acknowledged
+        - resumed
+        - succeeded
+  - requests:
+      script: h4
+      count: 3

@@ -1,0 +1,32 @@
+id: I6
+title: I6 restart conformance
+tier: host
+requirements:
+  - R-RST-1
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    i6:
+      - reply: done
+when:
+  - spawn:
+      prompt: ⟦script:i6⟧ success boundary
+      background: bg
+  - waitFor:
+      requests: 1
+      script: i6
+  - crash: {}
+  - join: bg
+  - mark: restartMark
+  - restart:
+      reason: startup
+then:
+  - store:
+      count: 1
+  - notifications:
+      since: restartMark
+      contains:
+        - text: unfinished

@@ -1,0 +1,22 @@
+# C2 | core | billing/auth/quota corpus | remediationRequired
+id: C2
+matrix:
+  case:
+    - { name: auth-401, step: { http: { status: 401, code: invalid_api_key } } }
+    - { name: forbidden-403, step: { http: { status: 403 } } }
+    - { name: quota-429, step: { http: { status: 429, code: insufficient_quota } } }
+    - { name: billing-402, step: { http: { status: 402, message: "billing problem on this account" } } }
+title: billing, auth and quota failures are remediationRequired and never resumable
+requirements: [R-CLS-1, R-MSG-4]
+given:
+  scripts:
+    sc2: ["${case.step}", { reply: "must not be served" }]
+  allowUnconsumed: [sc2]
+when:
+  - spawn: { prompt: "⟦script:sc2⟧ C2 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  - lastToolResult: { isError: true, tag: { disposition: remediationRequired, childId: $child }, notContains: '"resume"' }
+  - ledger: { child: $child, events: [started, "failed:remediationRequired"] }
+  - store: { child: $child, exists: true }
+  - requests: { script: sc2, count: 1 }

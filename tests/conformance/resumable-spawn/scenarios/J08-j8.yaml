@@ -1,0 +1,45 @@
+id: J8
+title: J8 fake-server recovery journey
+requirements:
+  - R-CLS-1
+  - R-RES-1
+  - R-RES-2
+  - R-RES-3
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    j8:
+      - http:
+          status: 503
+      - http:
+          status: 503
+      - reply: done
+when:
+  - spawn:
+      prompt: ⟦script:j8⟧ repeated
+  - capture:
+      var: child
+      from: lastToolResult.tag.childId
+  - spawn:
+      resume: $child
+  - spawn:
+      resume: $child
+then:
+  - ledger:
+      child: $child
+      events:
+        - started
+        - failed:resumeEligible
+        - resumed
+        - failed:resumeEligible
+        - resumed
+        - succeeded
+  - store:
+      child: $child
+      exists: true
+  - requests:
+      script: j8
+      count: 3

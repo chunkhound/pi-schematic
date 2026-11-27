@@ -1,0 +1,34 @@
+id: I2
+title: I2 restart conformance
+tier: host
+requirements:
+  - R-RST-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    i2a:
+      - http:
+          status: 503
+    i2b:
+      - http:
+          status: 429
+          code: insufficient_quota
+when:
+  - spawn:
+      prompt: ⟦script:i2a⟧ eligible
+  - spawn:
+      prompt: ⟦script:i2b⟧ blocked
+  - crash: {}
+  - mark: restartMark
+  - restart:
+      reason: startup
+then:
+  - notifications:
+      since: restartMark
+      contains:
+        - text: resumeEligible
+        - text: remediationRequired
+  - noRequests:
+      since: restartMark

@@ -1,0 +1,44 @@
+id: G4
+title: G4 resumable-spawn conformance
+requirements:
+  - R-CFG-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    sg4:
+      - http:
+          status: 503
+      - reply: done
+  groups:
+    other:
+      - fake/fake-b:high
+when:
+  - spawn:
+      prompt: ⟦script:sg4⟧ configuration recovery
+  - capture:
+      var: child
+      from: lastToolResult.tag.childId
+  - spawn:
+      resume: $child
+      group: other
+      thinking: high
+then:
+  - ledger:
+      child: $child
+      events:
+        - started
+        - failed:resumeEligible
+        - resumed
+        - succeeded
+  - notifications:
+      contains:
+        - text: ignored
+  - requests:
+      script: sg4
+      count: 2
+  - requests:
+      script: sg4
+      index: 1
+      model: fake-a

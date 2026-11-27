@@ -1,0 +1,15 @@
+# E5 | core | `[T,B]` | second result remediationRequired
+id: E5
+title: a resume that hits a billing error is re-dispositioned as remediationRequired
+requirements: [R-RES-3, R-CLS-1]
+given:
+  scripts:
+    se5: [{ http: { status: 503 } }, { http: { status: 429, code: insufficient_quota } }]
+when:
+  - spawn: { prompt: "⟦script:se5⟧ E5 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - spawn: { resume: $child }
+then:
+  - lastToolResult: { isError: true, tag: { disposition: remediationRequired, childId: $child }, notContains: '"resume"' }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, "failed:remediationRequired"] }
+  - requests: { script: se5, count: 2 }

@@ -1,0 +1,15 @@
+# E2 | core | same | `a` once; resumed context has tool result
+id: E2
+title: resume never repeats a completed effect and keeps its tool result in context
+requirements: [R-RES-2]
+given:
+  scripts:
+    se2: [{ toolCall: { name: effect, args: { key: a } } }, { http: { status: 503 } }, { reply: "fin" }]
+when:
+  - spawn: { prompt: "⟦script:se2⟧ E2 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - spawn: { resume: $child }
+then:
+  - effects: { equals: [a] }
+  - requests: { script: se2, count: 3, index: -1, toolResultContains: "ok:a" }
+  - lastToolResult: { isError: false, contains: "fin" }

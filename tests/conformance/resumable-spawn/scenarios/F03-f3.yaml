@@ -1,0 +1,19 @@
+# F3 | core | unknown id | scoped unknown; no creation
+id: F3
+title: resuming an id this parent never spawned is refused with no creation
+requirements: [R-REJ-1, R-MSG-5]
+given:
+  scripts:
+    sf3: [{ reply: "must not be served" }]
+  allowUnconsumed: [sf3]
+when:
+  - mark: m
+  - spawn: { resume: "deadbeef" }
+then:
+  # A scoped unknown-id refusal must name the requested id; wording is implementation-defined.
+  - lastToolResult: { isError: true, contains: deadbeef, tag: none }
+  - store: { count: 0 }
+  - ledger: { empty: true }
+  - noRequests: { script: sf3, since: m }
+  # only the parent's own two requests: no child request of any script was made
+  - parentRequests: { since: m, count: 2 }

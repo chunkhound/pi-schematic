@@ -1,0 +1,47 @@
+id: G2
+title: G2 resumable-spawn conformance
+requirements:
+  - R-CFG-2
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    sg2:
+      - http:
+          status: 503
+      - reply: fallback done
+when:
+  - spawn:
+      prompt: ⟦script:sg2⟧ configuration recovery
+  - capture:
+      var: child
+      from: lastToolResult.tag.childId
+  - setParentModel: fake/fake-b
+  - setModelAvailable:
+      model: fake/fake-a
+      available: false
+  - spawn:
+      resume: $child
+then:
+  - ledger:
+      child: $child
+      includes:
+        - started
+        - failed:resumeEligible
+        - resumed
+        - succeeded
+  - store:
+      child: $child
+      exists: true
+  - requests:
+      script: sg2
+      count: 2
+  - notifications:
+      contains:
+        - level: warning
+          text: model
+  - requests:
+      script: sg2
+      index: 1
+      model: fake-b

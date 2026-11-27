@@ -1,0 +1,29 @@
+# F7 | core | malformed/foreign id | refused; no external access
+id: F7
+matrix:
+  case:
+    - { name: traversal, id: "../../outside" }
+    - { name: slash, id: "a/b" }
+    - { name: space, id: "bad id" }
+    - { name: semicolon, id: "x;rm" }
+    - { name: absolute, id: "/etc/passwd" }
+title: a malformed or path-like resume id is refused without touching the store or making a request
+requirements: [R-REJ-1, R-MSG-5]
+given:
+  scripts:
+    sf7: [{ http: { status: 503 } }, { reply: "must not be served" }]
+  allowUnconsumed: [sf7]
+when:
+  - spawn: { prompt: "⟦script:sf7⟧ F7 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - mark: m
+  - spawn: { resume: "${case.id}" }
+then:
+  # D8: the refusal names the requested id and the required action (start a fresh spawn with a prompt instead);
+  # the wording is implementation-defined, so any of these action phrasings counts as that guidance
+  - lastToolResult: { isError: true, tag: none, contains: "${case.id}", matches: "[Ff]resh|[Nn]ew (spawn|child)|[Ss]pawn (it )?again" }
+  - noRequests: { script: sf7, since: m }
+  - parentRequests: { since: m, count: 2 }
+  # the real child is untouched and nothing new was created
+  - store: { count: 1 }
+  - ledger: { events: [started, "failed:resumeEligible"] }

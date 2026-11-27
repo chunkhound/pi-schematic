@@ -1,0 +1,15 @@
+# A4 | core | non-persisted parent, `[T]` | terminal; no store
+id: A4
+title: non-persisted parent yields terminal with no store and no ledger
+requirements: [R-PER-2, R-MSG-4]
+given:
+  parent: { persisted: false }
+  scripts:
+    sa4: [{ http: { status: 503 } }]
+when:
+  - spawn: { prompt: "⟦script:sa4⟧ A4 task" }
+then:
+  - lastToolResult: { isError: true, tag: exactlyOne, matches: "\\[spawn disposition=terminal child=", notContains: ['"resume"', "/spawn-ack"] }
+  - store: { count: 0 }
+  - ledger: { empty: true }
+  - requests: { script: sa4, count: 1 }

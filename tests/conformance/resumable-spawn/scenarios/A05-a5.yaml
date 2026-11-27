@@ -1,0 +1,22 @@
+# A5 | core | route error | throws; no ledger/store
+id: A5
+title: pre-start route error throws and leaves no ledger or store residue
+requirements: [R-PER-2, R-KEEP-1]
+given:
+  groups: { dead: ["fake/fake-b"] }
+  modelAvailability: { "fake/fake-b": false }
+  scripts:
+    sa5: [{ http: { status: 503 } }]
+when:
+  # A named group with no usable model: routing throws before any child session exists.
+  - spawn: { prompt: "⟦script:sa5⟧ A5 route error", group: dead }
+  - expect: { lastToolResult: { isError: true, tag: none } }
+  - expect: { requests: { script: sa5, count: 0 } }
+  - expect: { ledger: { empty: true } }
+  - expect: { store: { count: 0 } }
+  - spawn: { prompt: "⟦script:sa5⟧ A5 follow-up" }
+then:
+  # the failed route left nothing behind: the follow-up child is the only ledger/store content
+  - ledger: { events: [started, "failed:resumeEligible"] }
+  - store: { count: 1 }
+  - requests: { script: sa5, count: 1 }

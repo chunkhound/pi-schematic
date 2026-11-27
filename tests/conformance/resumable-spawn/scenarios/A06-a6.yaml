@@ -1,0 +1,24 @@
+# A6 | core | three `[T]` spawns | distinct ids/artifacts
+id: A6
+title: three failing spawns yield three distinct children and artifacts
+requirements: [R-PER-1, R-MSG-4]
+given:
+  scripts:
+    sa6: [{ http: { status: 503 } }, { http: { status: 503 } }, { http: { status: 503 } }]
+when:
+  - spawn: { prompt: "⟦script:sa6⟧ A6 one" }
+  - capture: { var: c1, from: "ledger[0].childId" }
+  - spawn: { prompt: "⟦script:sa6⟧ A6 two" }
+  - capture: { var: c2, from: "ledger[2].childId" }
+  - spawn: { prompt: "⟦script:sa6⟧ A6 three" }
+  - capture: { var: c3, from: "ledger[4].childId" }
+then:
+  - store: { count: 3 }
+  - store: { child: $c1, exists: true }
+  - store: { child: $c2, exists: true }
+  - store: { child: $c3, exists: true }
+  # a duplicated id would put four events under one child
+  - ledger: { child: $c1, events: [started, "failed:resumeEligible"] }
+  - ledger: { child: $c2, events: [started, "failed:resumeEligible"] }
+  - ledger: { child: $c3, events: [started, "failed:resumeEligible"] }
+  - lastToolResult: { tag: { disposition: resumeEligible, childId: $c3 } }

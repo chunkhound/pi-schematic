@@ -1,0 +1,24 @@
+# C5 | core | `/new` while hang | terminal; file retained
+id: C5
+title: /new while a child is in flight aborts it and the child file is retained
+requirements: [R-CLS-1, R-KEEP-1]
+timeoutMs: 20000
+given:
+  scripts:
+    sc5: [hang]
+when:
+  - spawn: { prompt: "⟦script:sc5⟧ C5 task", background: bg }
+  - waitFor: { openStreams: 1 }
+  - capture: { var: parentA, from: parentSession }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - newSession: {}
+  - join: bg
+  - waitFor: { openStreams: 0 }
+then:
+  # kills M13: deleting the child on /new leaves the shared spawn store empty
+  - store: { child: $child, exists: true }
+  - store: { count: 1 }
+  - requests: { script: sc5, count: 1 }
+  # the new session is fresh, while the original parent ledger records the terminal outcome
+  - ledger: { empty: true }
+  - ledger: { session: $parentA, child: $child, includes: [started, "failed:terminal"] }

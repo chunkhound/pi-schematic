@@ -1,0 +1,37 @@
+id: K1
+title: K1 isolation and retention
+tier: core
+requirements:
+  - R-ISO-1
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    k1:
+      - toolCall:
+          name: effect
+          args:
+            key: tool-result-secret
+      - http:
+          status: 503
+when:
+  - spawn:
+      prompt: ⟦script:k1⟧ secret
+  - capture:
+      var: child
+      from: lastToolResult.tag.childId
+  - prompt:
+      text: parent follow-up
+      script:
+        - reply: ok
+then:
+  - lastToolResult:
+      notContains: tool-result-secret
+  - parentRequests:
+      noMessage:
+        contains: tool-result-secret
+  - store:
+      child: $child
+      exists: true

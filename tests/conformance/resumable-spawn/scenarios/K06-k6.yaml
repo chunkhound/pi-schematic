@@ -1,0 +1,18 @@
+id: K6
+title: K6 isolation and retention
+tier: host
+requirements:
+  - R-REG-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    k6:
+      - reply: done
+when:
+  - spawn:
+      prompt: ⟦script:k6⟧ stdio
+then:
+  - stdio:
+      empty: true

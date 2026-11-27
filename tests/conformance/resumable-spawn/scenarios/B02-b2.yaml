@@ -1,0 +1,15 @@
+# B2 | core | effects then reply | effects exactly once; no failure ledger
+id: B2
+title: effects then reply run each effect exactly once and record no failure
+requirements: [R-SUC-1, R-RES-2]
+given:
+  scripts:
+    sb2: [{ toolCall: { name: effect, args: { key: e1 } } }, { toolCall: { name: effect, args: { key: e2 } } }, { reply: "all done" }]
+when:
+  - spawn: { prompt: "⟦script:sb2⟧ B2 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  - effects: { equals: [e1, e2] }
+  - lastToolResult: { isError: false, tag: none, contains: "all done" }
+  - ledger: { child: $child, events: [started, succeeded] }
+  - requests: { script: sb2, count: 3, toolResultContains: [ok:e1, ok:e2] }

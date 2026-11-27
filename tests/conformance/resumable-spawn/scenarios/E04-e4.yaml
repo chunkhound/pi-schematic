@@ -1,0 +1,19 @@
+# E4 | core | `[T,T,reply]` | fresh second disposition then success
+id: E4
+title: a resume that fails again yields a fresh disposition and a later resume succeeds
+requirements: [R-RES-3, R-MSG-4]
+given:
+  scripts:
+    se4: [{ http: { status: 503 } }, { http: { status: 503 } }, { reply: "finally" }]
+when:
+  - spawn: { prompt: "⟦script:se4⟧ E4 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - spawn: { resume: $child }
+  - expect: { lastToolResult: { isError: true, tag: { disposition: resumeEligible, childId: $child } } }
+  - expect: { ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, "failed:resumeEligible"] } }
+  - spawn: { resume: $child }
+then:
+  - lastToolResult: { isError: false, tag: none, contains: "finally" }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, "failed:resumeEligible", resumed, succeeded] }
+  - requests: { script: se4, count: 3 }
+  - store: { count: 1 }

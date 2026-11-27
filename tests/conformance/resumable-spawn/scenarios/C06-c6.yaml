@@ -1,0 +1,24 @@
+# C6 | core | hang + abort | resumeEligible; file retained; no resume nudge
+id: C6
+title: user abort of an in-flight child is resumeEligible and the file is retained
+requirements: [R-CLS-1, R-KEEP-1, R-RES-1]
+given:
+  scripts:
+    sc6: [hang, { reply: "continued after abort" }]
+when:
+  - spawn: { prompt: "⟦script:sc6⟧ C6 task", background: bg }
+  - waitFor: { openStreams: 1 }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - abort: {}
+  - join: bg
+  # D7: the aborted child-run result carries exactly one resumeEligible tag naming the child
+  - expect: { toolResults: { of: bg, count: 1, each: { isError: true, tag: exactlyOne, contains: "[spawn disposition=resumeEligible child=$child]" } } }
+  - expect: { requests: { script: sc6, count: 1 } }
+  # kills M17: an abort recorded as terminal is not resumable, so this resume would be refused
+  - expect: { ledger: { child: $child, events: [started, "failed:resumeEligible"] } }
+  - expect: { store: { child: $child, exists: true } }
+  - spawn: { resume: $child }
+then:
+  - lastToolResult: { isError: false, tag: none, contains: "continued after abort" }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, succeeded] }
+  - requests: { script: sc6, count: 2 }

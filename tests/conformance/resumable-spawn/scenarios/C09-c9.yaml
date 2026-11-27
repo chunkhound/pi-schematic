@@ -1,0 +1,14 @@
+# C9 | core | partial stream drop | eligible; partial text not success
+id: C9
+title: a stream dropped mid-reply is resumeEligible and the partial text is not a success
+requirements: [R-CLS-1]
+given:
+  scripts:
+    sc9: [{ dropAfter: { text: "PARTIAL-SENTINEL words that never finish", chunks: 2 } }]
+when:
+  - spawn: { prompt: "⟦script:sc9⟧ C9 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  - lastToolResult: { isError: true, tag: { disposition: resumeEligible, childId: $child } }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible"] }
+  - requests: { script: sc9, count: 1 }

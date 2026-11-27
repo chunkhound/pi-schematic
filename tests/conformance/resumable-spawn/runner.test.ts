@@ -16,7 +16,9 @@ import {
 	loadRequirements,
 	loadScenarioDir,
 	loadScenarioFile,
+	loadMutants,
 	runScenario,
+	SCENARIOS_DIR,
 	validateScenarioValue,
 } from "./runner.js";
 import type { Assertion, Scenario, Tier } from "./types.js";
@@ -245,6 +247,19 @@ describe("requirement coverage", () => {
 		expect(rep.uncovered).toContain("R-KEEP-1");
 		expect(rep.unknown).toEqual([{ scenario: "u", id: "R-NOPE-9" }]);
 		expect(formatCoverage(rep)).toMatch(/✗ uncovered R-KEEP-1/);
+	});
+	test("every real scenario validates and requirements and mutants map to declared ids", async () => {
+		const loaded = await loadScenarioDir(SCENARIOS_DIR);
+		expect(loaded.filter((l) => !l.scenario).map((l) => `${l.file}: ${l.errors.join("; ")}`)).toEqual([]);
+		const scenarios = loaded.flatMap((l) => (l.scenario ? [l.scenario] : []));
+		const rep = checkRequirementCoverage(scenarios, await loadRequirements());
+		expect(rep.ok, formatCoverage(rep)).toBe(true);
+		const ids = new Set(scenarios.map((s) => s.id));
+		const mutants = await loadMutants();
+		expect(mutants.map((m) => m.id)).toEqual(Array.from({ length: 19 }, (_, i) => `M${i + 1}`));
+		expect(mutants.filter((mutant) => !mutant.scenarios.every((id) => ids.has(id))).map((mutant) => `${mutant.id}: ${mutant.scenarios.join(", ")}`)).toEqual(
+			[],
+		);
 	});
 });
 
