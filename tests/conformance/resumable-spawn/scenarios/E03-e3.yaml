@@ -10,7 +10,8 @@ when:
   - capture: { var: child, from: "ledger[0].childId" }
   - spawn: { resume: $child }
 then:
-  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, succeeded] }
-  # kills M2: deleting the artifact on (resumed) success
+  # kills M2: deleting the artifact on (resumed) success removes this exact child
   - store: { child: $child, exists: true }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, succeeded] }
   - store: { count: 1 }
+  - requests: { script: se3, count: 3 }

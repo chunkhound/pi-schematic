@@ -24,6 +24,7 @@ when:
   - spawn:
       resume: $child
 then:
+  # kills M18: bypassing UI confirmation produces zero prompts even when it auto-resumes successfully
   - uiPrompts:
       count: 1
   - ledger:

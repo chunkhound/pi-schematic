@@ -5,20 +5,26 @@ requirements: [R-CLS-1, R-KEEP-1]
 timeoutMs: 20000
 given:
   scripts:
+    sc5failed: [{ http: { status: 503 } }]
     sc5: [hang]
 when:
+  # Exercise both M13 variants: failure cleanup and /new cleanup.
+  - spawn: { prompt: "⟦script:sc5failed⟧ failed child retained across /new" }
+  - capture: { var: failedChild, from: "ledger[0].childId" }
   - spawn: { prompt: "⟦script:sc5⟧ C5 task", background: bg }
   - waitFor: { openStreams: 1 }
   - capture: { var: parentA, from: parentSession }
-  - capture: { var: child, from: "ledger[0].childId" }
+  - capture: { var: child, from: "ledger[-1].childId" }
   - newSession: {}
   - join: bg
   - waitFor: { openStreams: 0 }
 then:
-  # kills M13: deleting the child on /new leaves the shared spawn store empty
+  # kills M13: deleting on failure OR /new loses at least one of the two child artifacts
+  - store: { count: 2 }
   - store: { child: $child, exists: true }
-  - store: { count: 1 }
+  - store: { child: $failedChild, exists: true }
   - requests: { script: sc5, count: 1 }
+  - requests: { script: sc5failed, count: 1 }
   # the new session is fresh, while the original parent ledger records the terminal outcome
   - ledger: { empty: true }
   - ledger: { session: $parentA, child: $child, includes: [started, "failed:terminal"] }

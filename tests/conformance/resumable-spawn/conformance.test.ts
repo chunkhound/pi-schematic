@@ -24,15 +24,16 @@ describe(`resumable-spawn conformance (${adapters.mode})`, () => {
 		expect(report.ok, formatCoverage(report)).toBe(true);
 	});
 	test.for(runnable.filter((scenario) => !adapters.runsOnHost(scenario)))("$id", { timeout: 30_000 }, async (scenario) => {
-		const result = await runScenario(scenario);
+		// mutant: null — a stray PI_SCHEMATIC_SPAWN_MUTANT in the shell must never alter conformance (use `npm run test:mutants`).
+		const result = await runScenario(scenario, { mutant: null });
 		expect(result.status, formatResults([result])).toBe("pass");
 	});
 	test.for(runnable.filter(adapters.runsOnHost))("$id", { timeout: 120_000 }, async (scenario) => {
-		const result = await runScenario(scenario, { createAdapter: adapters.factoryFor(scenario) });
+		const result = await runScenario(scenario, { mutant: null, createAdapter: adapters.factoryFor(scenario) });
 		expect(result.status, formatResults([result])).toBe("pass");
 	});
 	test.skipIf(skipped.length > 0).for(skipped)("$id", async (scenario) => {
-		const result = await runScenario(scenario);
+		const result = await runScenario(scenario, { mutant: null });
 		expect(result.status, formatResults([result])).toBe("pass");
 	});
 });

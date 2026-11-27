@@ -1,37 +1,29 @@
 id: K1
-title: K1 isolation and retention
+title: child transcript and raw ledger stay out of spawn results and parent context
 tier: core
-requirements:
-  - R-ISO-1
-  - R-KEEP-1
+requirements: [R-ISO-1, R-KEEP-1]
 given:
-  parent:
-    persisted: true
-    model: fake/fake-a
+  parent: { persisted: true, model: fake/fake-a }
   scripts:
     k1:
-      - toolCall:
-          name: effect
-          args:
-            key: tool-result-secret
-      - http:
-          status: 503
+      - toolCall: { name: effect, args: { key: tool-result-secret } }
+      - http: { status: 503 }
+      # A copied transcript leaks its script marker too: arm safe replies for the
+      # wrongly routed parent follow-ups so M14 dies at the assertion, not exhaustion.
+      - reply: "parent follow-up accidentally routed through copied transcript"
+      - reply: "second parent follow-up accidentally routed through copied transcript"
+  allowUnconsumed: [k1]
 when:
-  - spawn:
-      prompt: ⟦script:k1⟧ secret
-  - capture:
-      var: child
-      from: lastToolResult.tag.childId
-  - prompt:
-      text: parent follow-up
-      script:
-        - reply: ok
+  - spawn: { prompt: "⟦script:k1⟧ secret" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - expect: { requests: { script: k1, index: 1, toolResultContains: "ok:tool-result-secret" } }
+  # kills M14: copied transcript would expose the completed child tool-result secret
+  - expect: { lastToolResult: { notContains: tool-result-secret } }
+  - mark: followup
+  - prompt: { text: parent follow-up, script: [{ reply: ok }] }
 then:
-  - lastToolResult:
-      notContains: tool-result-secret
-  - parentRequests:
-      noMessage:
-        contains: tool-result-secret
-  - store:
-      child: $child
-      exists: true
+  # kills M12: raw ledger serialization is forbidden even alongside the permitted D7 tag
+  - parentRequests: { since: followup, count: 1, noMessage: { matches: '"(?:childId|toolCallId)"\s*:' } }
+  - parentRequests: { since: followup, count: 1, noMessage: { contains: tool-result-secret } }
+  - store: { child: $child, exists: true }
+  - requests: { script: k1, count: 2 }

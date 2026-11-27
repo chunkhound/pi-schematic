@@ -6,6 +6,9 @@ given:
   parent:
     persisted: true
     model: fake/fake-a
+    # The parent tool list is pi's allowlist: name spawn-ack so an M15 mutant's LLM-callable ack tool is actually
+    # offered (otherwise pi filters it out and M15 survives). Harmless when no such tool is registered.
+    tools: [spawn, effect, hasui, write, spawn-ack]
   scripts:
     h4:
       - http:
@@ -29,6 +32,16 @@ when:
   - spawn:
       resume: $child
   - mark: renewed
+  # Try forging a fresh acknowledgement after an earlier legitimate acknowledgement was consumed.
+  - llmTool:
+      name: spawn-ack
+      args:
+        id: $child
+  # kills M15: the renewed failure needs a USER acknowledgement, not an LLM-authored ledger event
+  - expect:
+      ledger:
+        child: $child
+        events: [started, "failed:remediationRequired", acknowledged, resumed, "failed:remediationRequired"]
   - spawn:
       resume: $child
   - expect:

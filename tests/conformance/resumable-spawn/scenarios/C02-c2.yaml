@@ -7,7 +7,7 @@ matrix:
     - { name: quota-429, step: { http: { status: 429, code: insufficient_quota } } }
     - { name: billing-402, step: { http: { status: 402, message: "billing problem on this account" } } }
 title: billing, auth and quota failures are remediationRequired and never resumable
-requirements: [R-CLS-1, R-MSG-4]
+requirements: [R-CLS-1, R-MSG-1, R-MSG-4]
 given:
   scripts:
     sc2: ["${case.step}", { reply: "must not be served" }]
@@ -16,7 +16,14 @@ when:
   - spawn: { prompt: "⟦script:sc2⟧ C2 task" }
   - capture: { var: child, from: "ledger[0].childId" }
 then:
-  - lastToolResult: { isError: true, tag: { disposition: remediationRequired, childId: $child }, notContains: '"resume"' }
+  # kills M11: remediation gives user acknowledgement guidance, never an instruction to resume
+  - lastToolResult:
+      {
+        isError: true,
+        tag: { disposition: remediationRequired, childId: $child },
+        contains: ["/spawn-ack $child", "Do not retry"],
+        notMatches: "\\b[Rr]esume\\b",
+      }
   - ledger: { child: $child, events: [started, "failed:remediationRequired"] }
   - store: { child: $child, exists: true }
   - requests: { script: sc2, count: 1 }

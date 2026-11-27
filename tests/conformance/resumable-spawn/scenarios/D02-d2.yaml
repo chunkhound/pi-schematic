@@ -13,4 +13,5 @@ then:
   # kills M19: tag missing/malformed on the remediation disposition
   - lastToolResult: { isError: true, tag: { disposition: remediationRequired, childId: $child, ownLine: true } }
   # kills M11: remediation must require acknowledgement, never instruct an LLM to resume.
-  - lastToolResult: { contains: ["/spawn-ack $child", "Do not retry"], notMatches: "\\bresume\\b" }
+  - lastToolResult: { contains: "The user must resolve billing, then run /spawn-ack $child. Do not retry.", notMatches: "\\b[Rr]esume\\b" }
+  - requests: { script: sd2, count: 1 }

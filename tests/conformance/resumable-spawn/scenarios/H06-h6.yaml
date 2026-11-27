@@ -27,13 +27,14 @@ when:
   - spawn:
       resume: $child
 then:
+  # kills M18: the user must be asked; bypass cannot silently resume instead of accepting a no answer
+  - uiPrompts:
+      count: 1
   # D8: declining the confirmation refuses the resume with no tag, naming the child and the /spawn-ack action
   - lastToolResult:
       isError: true
       tag: none
       contains: /spawn-ack $child
-  - uiPrompts:
-      count: 1
   - ledger:
       child: $child
       events:

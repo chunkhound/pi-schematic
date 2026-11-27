@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { RpcClient } from "@earendil-works/pi-coding-agent";
 import { REPO_ROOT, REGISTER_LOADER_URL } from "../../../paths.js";
 import { PI_CLI_PATH, PI_ISOLATION_ARGS, assertExtensionCommands, piPathEnv, removeTempRoot, rpcChildProcess } from "../../../pi-cli.js";
-import { observeToolResult, UnsupportedByAdapter, type Adapter, type StartConfig, type StdioObs, type ToolResultObs } from "../adapter.js";
+import { observeToolResult, SPAWN_MUTANT_ENV, UnsupportedByAdapter, type Adapter, type StartConfig, type StdioObs, type ToolResultObs } from "../adapter.js";
 import type { RestartReason } from "../types.js";
 import { BaseAdapter, modelsJson, splitModel } from "./shared.js";
 import { isRecord } from "../guards.js";
@@ -256,6 +256,8 @@ export class HostAdapter extends BaseAdapter implements Adapter {
 				FORCE_COLOR: "0",
 				NODE_OPTIONS: "",
 				...piPathEnv(),
+				// Mutant switch (empty = off): pinned explicitly so it can never be dropped from, or leak into, the pi child.
+				[SPAWN_MUTANT_ENV]: process.env[SPAWN_MUTANT_ENV] ?? "",
 			},
 		});
 		const events: Ev[] = [];

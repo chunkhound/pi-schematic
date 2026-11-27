@@ -27,10 +27,20 @@ when:
   - capture:
       var: child
       from: lastToolResult.tag.childId
+  # Remove an inheritable tool too: recorded names must not survive even if
+  # the mutant happens to apply the current readonly filter to recorded tools.
+  - setParentTools: [spawn, effect, write]
   - setReadonly: true
   - spawn:
       resume: $child
 then:
+  # kills M8: recorded tools must not re-advertise removed hasui or readonly-disabled write
+  - requests:
+      script: sg5
+      index: 1
+      toolsExclude:
+        - hasui
+        - write
   - ledger:
       child: $child
       includes:
@@ -44,11 +54,6 @@ then:
   - requests:
       script: sg5
       count: 3
-  - requests:
-      script: sg5
-      index: 1
-      toolsExclude:
-        - write
   - requests:
       script: sg5
       index: 0

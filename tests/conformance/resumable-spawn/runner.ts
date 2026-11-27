@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import type { RequestRecord } from "../../fake-llm/server.js";
-import { UnsupportedByAdapter, type Adapter, type ToolResultObs, type UiPromptObs } from "./adapter.js";
+import { SPAWN_MUTANT_ENV, UnsupportedByAdapter, type Adapter, type ToolResultObs, type UiPromptObs } from "./adapter.js";
 import { InProcessAdapter } from "./adapters/in-process.js";
 import { isRecord, trusted } from "./guards.js";
 import { validateAgainstSchema } from "./schema-validate.js";
@@ -185,7 +185,7 @@ export async function loadRequirements(file = REQUIREMENTS_FILE): Promise<Requir
 	const requirements = isRecord(doc) ? doc.requirements : undefined;
 	return isArray(requirements) ? trusted<RequirementDef[]>(requirements) : [];
 }
-interface MutantDef {
+export interface MutantDef {
 	id: string;
 	scenarios: string[];
 }
@@ -241,12 +241,21 @@ export function formatCoverage(r: CoverageReport): string {
 // ── run model ───────────────────────────────────────────────────────────
 
 type Status = "pass" | "fail" | "skip";
+/** Where the FIRST recorded failure came from (mutant gate kill attribution).
+ *  `assertion` = a `when` expect step or `then` assertion (`phase`+`index` identify it); `error` = abort/timeout/capture/DSL/invalid;
+ *  `invariant` = global post-run checks (exhaustion, unconsumed script, unjoined background); `step` = a non-assertion step recorded a failure. */
+export interface FailureLocation {
+	kind: "assertion" | "error" | "invariant" | "step";
+	phase?: "when" | "then";
+	index?: number;
+}
 export interface ScenarioResult {
 	id: string;
 	status: Status;
 	failures: string[];
 	skipReason?: string;
 	durationMs: number;
+	firstFailure?: FailureLocation;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -332,6 +341,10 @@ interface Mark {
 class Run {
 	vars: Record<string, string> = {};
 	failures: string[] = [];
+	/** Parallel to `failures`: where each failure was recorded. */
+	failureLocs: FailureLocation[] = [];
+	/** Location attributed to failures recorded right now. */
+	loc: FailureLocation = { kind: "invariant" };
 	marks = new Map<string, Mark>();
 	background = new Map<string, Promise<unknown>>();
 	/** Background steps that have settled (resolved or rejected). */
@@ -354,8 +367,13 @@ class Run {
 		this.a = a;
 	}
 
-	fail(msg: string): void {
+	fail(msg: string, loc: FailureLocation = this.loc): void {
 		this.failures.push(msg);
+		this.failureLocs.push(loc);
+	}
+	truncate(n: number): void {
+		this.failures.length = n;
+		this.failureLocs.length = n;
 	}
 
 	/** A background rejection is crash fallout only if the step was still running when a crash step began
@@ -902,7 +920,7 @@ class Run {
 				const prior = this.failures.length;
 				const alternatives: string[][] = [];
 				for (const branch of c) {
-					this.failures.length = prior;
+					this.truncate(prior);
 					for (const nested of branch) {
 						await this.assertion(nested);
 					}
@@ -911,7 +929,7 @@ class Run {
 						return;
 					}
 				}
-				this.failures.length = prior;
+				this.truncate(prior);
 				this.fail(`anyOf: no alternative passed:\n${alternatives.map((failures, i) => `  alternative ${i + 1}: ${failures.join("; ")}`).join("\n")}`);
 				return;
 			}
@@ -943,6 +961,9 @@ class Run {
 
 export interface RunOptions {
 	createAdapter?: AdapterFactory;
+	/** Mutant switch (test-only contract, see adapter.ts SPAWN_MUTANT_ENV). string = set during the run, null = force-unset
+	 *  (baseline hygiene), undefined = leave the process environment untouched. The previous value is restored afterwards. */
+	mutant?: string | null;
 }
 
 async function runInside(sc: Scenario, adapter: Adapter, run: Run): Promise<void> {
@@ -953,13 +974,15 @@ async function runInside(sc: Scenario, adapter: Adapter, run: Run): Promise<void
 		run.armedLength.set(name, steps.length);
 		await adapter.fake.arm(name, steps);
 	}
-	for (const step of sc.when) {
+	for (const [i, step] of sc.when.entries()) {
+		run.loc = "expect" in step ? { kind: "assertion", phase: "when", index: i } : { kind: "step", phase: "when", index: i };
 		await run.step(step);
 		for (const e of (await adapter.fake.state()).exhausted) {
 			run.exhaustedSeen.add(e);
 		}
 	}
 	// Let background work settle before judging: unjoined background steps are a scenario bug.
+	run.loc = { kind: "invariant" };
 	for (const [name, p] of run.background) {
 		const settled = await Promise.race([
 			p.then(
@@ -981,10 +1004,12 @@ async function runInside(sc: Scenario, adapter: Adapter, run: Run): Promise<void
 			run.fail(`background step ${name} was never joined and is still running`);
 		}
 	}
-	for (const a of sc.then) {
+	for (const [i, a] of sc.then.entries()) {
+		run.loc = { kind: "assertion", phase: "then", index: i };
 		await run.assertion(a);
 	}
 	// Global invariants.
+	run.loc = { kind: "invariant" };
 	const st = await adapter.fake.state();
 	for (const e of st.exhausted) {
 		run.exhaustedSeen.add(e);
@@ -1010,21 +1035,79 @@ async function runInside(sc: Scenario, adapter: Adapter, run: Run): Promise<void
 	}
 }
 
+/** True while a mutant-managed runScenario is in flight (the switch lives in the shared process env). */
+let mutantRunActive = false;
+
 export async function runScenario(sc: Scenario, opts: RunOptions = {}): Promise<ScenarioResult> {
 	const started = performance.now();
-	const done = (status: Status, failures: string[], skipReason?: string): ScenarioResult => ({
-		id: sc.id,
-		status,
-		failures,
-		...(has(skipReason) ? { skipReason } : {}),
-		durationMs: performance.now() - started,
-	});
+	let run: Run | undefined;
+	const done = (status: Status, failures: string[], skipReason?: string, firstFailure?: FailureLocation): ScenarioResult => {
+		const first = firstFailure ?? (failures.length ? (run?.failureLocs[0] ?? { kind: "error" as const }) : undefined);
+		return {
+			id: sc.id,
+			status,
+			failures,
+			...(has(skipReason) ? { skipReason } : {}),
+			...(first ? { firstFailure: first } : {}),
+			durationMs: performance.now() - started,
+		};
+	};
 	const factory = opts.createAdapter ?? defaultAdapterFactory;
+	// The switch lives in the shared process env: two overlapping mutant-managed runs would clobber each other's value
+	// (and the restore order). The gate runs scenarios serially; refuse concurrent use loudly instead of mis-attributing.
+	if (opts.mutant !== undefined && mutantRunActive) {
+		throw new Error("runScenario({ mutant }) is not reentrant: another mutant-managed run is in progress (run mutant scenarios serially)");
+	}
+	if (opts.mutant === undefined) {
+		return runScenarioInner(sc, factory, done, (createdRun) => {
+			run = createdRun;
+		});
+	}
+	mutantRunActive = true;
+	try {
+		return await withEnv(SPAWN_MUTANT_ENV, opts.mutant ?? undefined, () =>
+			runScenarioInner(sc, factory, done, (createdRun) => {
+				run = createdRun;
+			}),
+		);
+	} finally {
+		mutantRunActive = false;
+	}
+}
+
+/** Runs `fn` with `process.env[key]` set to `value` (undefined = unset), restoring the previous state afterwards. */
+async function withEnv<T>(key: string, value: string | undefined, fn: () => Promise<T>): Promise<T> {
+	const had = Object.prototype.hasOwnProperty.call(process.env, key);
+	const prev = process.env[key];
+	if (value === undefined) {
+		Reflect.deleteProperty(process.env, key);
+	} else {
+		process.env[key] = value;
+	}
+	try {
+		return await fn();
+	} finally {
+		if (had) {
+			process.env[key] = prev;
+		} else {
+			Reflect.deleteProperty(process.env, key);
+		}
+	}
+}
+
+async function runScenarioInner(
+	sc: Scenario,
+	factory: AdapterFactory,
+	done: (status: Status, failures: string[], skipReason?: string, firstFailure?: FailureLocation) => ScenarioResult,
+	setRun: (run: Run) => void,
+): Promise<ScenarioResult> {
 	const invalid = await validateScenarioValue(sc);
 	if (invalid.length) {
 		return done(
 			"fail",
 			invalid.map((e) => `invalid scenario: ${e}`),
+			undefined,
+			{ kind: "error" },
 		);
 	}
 	const dir = await mkdtemp(join(tmpdir(), "pi-schematic-conformance-"));
@@ -1037,6 +1120,7 @@ export async function runScenario(sc: Scenario, opts: RunOptions = {}): Promise<
 			: done("fail", [`core scenario requires adapter support: ${adapter.name}`]);
 	}
 	const run = new Run(sc, adapter);
+	setRun(run);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		const timeoutMs = sc.timeoutMs ?? adapter.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -1053,7 +1137,7 @@ export async function runScenario(sc: Scenario, opts: RunOptions = {}): Promise<
 		if (e instanceof UnsupportedByAdapter && (tier === "host" || adapter.skipUnsupported === true)) {
 			return done("skip", [], `unsupported by adapter ${adapter.name}: ${e.message}`);
 		}
-		run.fail(`scenario aborted: ${e instanceof Error ? (e.stack ?? String(e)) : String(e)}`);
+		run.fail(`scenario aborted: ${e instanceof Error ? (e.stack ?? String(e)) : String(e)}`, { kind: "error" });
 		return done("fail", run.failures);
 	} finally {
 		if (timer) {

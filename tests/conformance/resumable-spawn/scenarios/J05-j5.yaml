@@ -24,18 +24,25 @@ when:
       background: bg
   - waitFor:
       openStreams: 1
-  - abort: {}
-  - join: bg
   - capture:
       var: child
-      from: lastToolResult.tag.childId
-  # D7: the aborted child-run result carries exactly one resumeEligible tag
+      from: ledger[0].childId
+  - abort: {}
+  - join: bg
+  # kills M17: abort after a completed effect is still resumeEligible, never terminal
   - expect:
-      lastToolResult:
-        isError: true
-        tag:
-          disposition: resumeEligible
-          childId: $child
+      ledger:
+        child: $child
+        events: [started, "failed:resumeEligible"]
+  # D7: the aborted child-run result carries exactly one resumeEligible tag naming the child
+  - expect:
+      toolResults:
+        of: bg
+        count: 1
+        each:
+          isError: true
+          tag: exactlyOne
+          contains: "[spawn disposition=resumeEligible child=$child]"
   - spawn:
       resume: $child
 then:

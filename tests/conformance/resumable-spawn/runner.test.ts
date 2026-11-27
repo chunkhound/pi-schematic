@@ -869,3 +869,296 @@ describe("host-tier steps in the runner (fake adapter)", () => {
 		expect(r.status).toBe("skip");
 	});
 });
+
+// ── mutant gate ─────────────────────────────────────────────────────────
+import type { FailureLocation } from "./runner.js";
+import { formatGate, gateExitCode, parseKillAnnotations, prepareGate, runGate } from "./mutant-gate.js";
+import { SPAWN_MUTANT_ENV } from "./adapter.js";
+
+describe("mutant gate", () => {
+	const SRC = `id: T1
+requirements: [R-X]
+when:
+  - spawn: { prompt: p }
+  # kills M1: first
+  - expect: { effects: { count: 0 } }
+then:
+  # kills M1: second
+  - effects: { count: 1 }
+  # kills M2: third
+  - effects: { count: 2 }
+`;
+	const scen = (id: string): Scenario => ({ id, requirements: ["R-RST-1"], when: [{ spawn: { prompt: "p" } }], then: [{ effects: { count: 0 } }] });
+	const loadedOf = (...ids: string[]) => ids.map((id) => ({ file: `${id}.yaml`, scenario: scen(id), errors: [] }));
+	const res = (status: "pass" | "fail", firstFailure?: FailureLocation): ScenarioResult => ({
+		id: "x",
+		status,
+		failures: status === "fail" ? ["boom"] : [],
+		durationMs: 0,
+		...(firstFailure === undefined ? {} : { firstFailure }),
+	});
+	const srcFor = (m: string) => () => Promise.resolve(`id: S\\nwhen: []\\nthen:\\n  # kills ${m}: x\\n  - effects: { count: 0 }\\n`.replace(/\\n/g, "\n"));
+	const input = (mutants = [{ id: "M1", scenarios: ["A", "B"] }]) => ({ mutants, loaded: loadedOf("A", "B"), readSource: srcFor(mutants[0]?.id ?? "") });
+	const at: FailureLocation = { kind: "assertion", phase: "then", index: 0 };
+	const siteNames = (sites: { phase: string; index: number }[] | undefined) => sites?.map((x) => `${x.phase}[${String(x.index)}]`);
+
+	test("annotation → next assertion by source line (when-expect and then)", () => {
+		const { annotations, errors } = parseKillAnnotations(SRC);
+		expect(errors).toEqual([]);
+		expect(siteNames(annotations.get("M1"))).toEqual(["when[1]", "then[0]"]);
+		expect(siteNames(annotations.get("M2"))).toEqual(["then[1]"]);
+	});
+	test("annotation before a non-assertion step or at the end is a static error", () => {
+		expect(parseKillAnnotations("when:\n  # kills M1: x\n  - spawn: { prompt: p }\nthen:\n  - effects: { count: 0 }\n").errors.join()).toMatch(/non-assertion/);
+		expect(parseKillAnnotations("when: []\nthen:\n  - effects: { count: 0 }\n# kills M1: trailing\n").errors.join()).toMatch(/not followed/);
+	});
+	test("static: <2 killers, unknown killer, missing annotation all fail the gate without running anything", async () => {
+		let ran = 0;
+		const run = () => {
+			ran++;
+			return Promise.resolve(res("pass"));
+		};
+		const one = await runGate({ ...input([{ id: "M1", scenarios: ["A"] }]) }, run);
+		expect(one.status).toBe("fail");
+		expect(one.staticErrors.join()).toMatch(/at least 2/);
+		const unknown = await runGate({ ...input([{ id: "M1", scenarios: ["A", "ZZ"] }]) }, run);
+		expect(unknown.staticErrors.join()).toMatch(/ZZ is not a known scenario/);
+		const missing = await runGate({ ...input(), readSource: srcFor("M7") }, run);
+		expect(missing.staticErrors.join()).toMatch(/no `# kills M1:` annotation/);
+		expect(ran).toBe(0);
+	});
+	test("baseline failure → not yet meaningful, never green; exit code non-zero unless allowed", async () => {
+		const r = await runGate(input(), () => Promise.resolve(res("fail", at)));
+		expect(r.status).toBe("not-yet-meaningful");
+		expect(r.mutants[0]?.verdict).toBe("not-yet-meaningful");
+		expect(gateExitCode(r, false)).toBe(2);
+		expect(gateExitCode(r, true)).toBe(0);
+		expect(formatGate(r)).toMatch(/NOT YET MEANINGFUL/);
+	});
+	test("failure at the tagged assertion under the mutant → killed (baseline passes)", async () => {
+		const seen: (string | null)[] = [];
+		const r = await runGate(input(), (_s, m) => {
+			seen.push(m);
+			return Promise.resolve(m === null ? res("pass") : res("fail", at));
+		});
+		expect(r.status).toBe("pass");
+		expect(r.mutants[0]?.verdict).toBe("killed");
+		expect(r.mutants[0]?.killers.map((k) => k.verdict)).toEqual(["killed", "killed"]);
+		expect(seen.slice(0, 1)).toEqual([null]);
+		expect(gateExitCode(r, false)).toBe(0);
+	});
+	test("failure at another assertion / capture or DSL error / invariant → accident, not counted", async () => {
+		const others: (FailureLocation | undefined)[] = [
+			{ kind: "assertion", phase: "then", index: 3 },
+			{ kind: "assertion", phase: "when", index: 0 },
+			{ kind: "error" },
+			{ kind: "invariant" },
+			{ kind: "step", phase: "when", index: 0 },
+			undefined,
+		];
+		for (const other of others) {
+			const r = await runGate(input(), (_s, m) => Promise.resolve(m === null ? res("pass") : res("fail", other)));
+			expect(r.mutants[0]?.verdict, JSON.stringify(other)).toBe("accident-only");
+			expect(r.status).toBe("fail");
+			expect(gateExitCode(r, true)).toBe(1);
+		}
+	});
+	test("mutant passes → survivor; one proper kill among accidents still kills", async () => {
+		const surv = await runGate(input(), () => Promise.resolve(res("pass")));
+		expect(surv.mutants[0]?.verdict).toBe("survived");
+		expect(surv.status).toBe("fail");
+		const mixed = await runGate(input(), (s, m) => Promise.resolve(m === null ? res("pass") : s.id === "A" ? res("fail", at) : res("fail", { kind: "error" })));
+		expect(mixed.mutants[0]?.verdict).toBe("killed");
+		expect(mixed.mutants[0]?.killers.map((k) => k.verdict)).toEqual(["killed", "accident"]);
+	});
+	test("a survivor beside a not-yet-meaningful killer is not judged (pre-impl vacuous pass)", async () => {
+		const r = await runGate(input(), (s) => Promise.resolve(s.id === "A" ? res("pass") : res("fail", at)));
+		expect(r.mutants[0]?.verdict).toBe("not-yet-meaningful");
+		// …but the survivor is still printed, so it is visible before P6 completes.
+		expect(formatGate(r)).toMatch(/A survived/);
+	});
+	test("once any mutant is killed, MUTANTS_ALLOW_PREIMPL no longer turns not-yet-meaningful green", async () => {
+		const mutants = [
+			{ id: "M1", scenarios: ["A", "B"] },
+			{ id: "M2", scenarios: ["A", "B"] },
+		];
+		const src = () => Promise.resolve("when: []\nthen:\n  # kills M1: x\n  # kills M2: y\n  - effects: { count: 0 }\n");
+		// B: red baseline. A: passes baseline; M1 killed at the tag, M2 survives (partial killer sets keep it not-yet-meaningful).
+		const run = (s: Scenario, m: string | null) =>
+			Promise.resolve(s.id === "B" ? res("fail", at) : m === null ? res("pass") : m === "M1" ? res("fail", at) : res("pass"));
+		const r = await runGate({ mutants, loaded: loadedOf("A", "B"), readSource: src }, run);
+		expect(r.mutants.map((x) => x.verdict)).toEqual(["killed", "not-yet-meaningful"]);
+		expect(r.status).toBe("not-yet-meaningful");
+		expect(gateExitCode(r, true)).toBe(2);
+		expect(formatGate(r)).toMatch(/A survived/);
+	});
+	test("skip under the mutant, or skipped baseline, is never a kill", async () => {
+		const skip: ScenarioResult = { id: "x", status: "skip", failures: [], skipReason: "tier", durationMs: 0 };
+		const r1 = await runGate(input(), () => Promise.resolve(skip));
+		expect(r1.mutants[0]?.verdict).toBe("not-yet-meaningful");
+		expect(gateExitCode(r1, false)).toBe(2);
+		const r2 = await runGate(input(), (_s, m) => Promise.resolve(m === null ? res("pass") : skip));
+		expect(r2.mutants[0]?.verdict).toBe("not-yet-meaningful");
+	});
+	test("a kill at the tag of a DIFFERENT mutant is an accident", async () => {
+		const src = () => Promise.resolve("when: []\nthen:\n  # kills M1: x\n  - effects: { count: 0 }\n  # kills M2: y\n  - effects: { count: 1 }\n");
+		const r = await runGate({ mutants: [{ id: "M1", scenarios: ["A", "B"] }], loaded: loadedOf("A", "B"), readSource: src }, (_s, m) =>
+			Promise.resolve(m === null ? res("pass") : res("fail", { kind: "assertion", phase: "then", index: 1 })),
+		);
+		expect(r.mutants[0]?.verdict).toBe("accident-only");
+	});
+	test("matrix cases share the file's annotations; static: empty gate, duplicate killers, unmapped tag, malformed id", async () => {
+		const mx = ["A[x]", "A[y]"];
+		const loaded = mx.map((id) => ({ file: "A.yaml", scenario: scen(id), errors: [] }));
+		const ok = await runGate({ mutants: [{ id: "M1", scenarios: mx }], loaded, readSource: srcFor("M1") }, (_s, m) =>
+			Promise.resolve(m === null ? res("pass") : res("fail", at)),
+		);
+		expect(ok.staticErrors).toEqual([]);
+		expect(ok.mutants[0]?.killers.map((k) => k.verdict)).toEqual(["killed", "killed"]);
+		const run = () => Promise.resolve(res("pass"));
+		const empty = await runGate({ mutants: [], loaded: loadedOf("A"), readSource: srcFor("M1") }, run);
+		expect(empty.status).toBe("fail");
+		expect(empty.staticErrors.join()).toMatch(/no mutants/);
+		expect(gateExitCode(empty, true)).toBe(1);
+		expect((await runGate({ ...input([{ id: "M1", scenarios: ["A", "A", "B"] }]) }, run)).staticErrors.join()).toMatch(/duplicate killer/);
+		const stale = {
+			mutants: [
+				{ id: "M1", scenarios: ["A", "B"] },
+				{ id: "M2", scenarios: ["B", "C"] },
+			],
+			loaded: loadedOf("A", "B", "C"),
+			readSource: (f: string) =>
+				Promise.resolve(
+					f === "A.yaml"
+						? "when: []\nthen:\n  # kills M1: x\n  # kills M2: stale\n  - effects: { count: 0 }\n"
+						: "when: []\nthen:\n  # kills M1: x\n  # kills M2: y\n  - effects: { count: 0 }\n",
+				),
+		};
+		expect((await runGate(stale, run)).staticErrors.join()).toMatch(/A\.yaml: `# kills M2:`.*no scenario of this file is mapped to M2/);
+		expect((await runGate({ ...input([{ id: "m1", scenarios: ["A", "B"] }]) }, run)).staticErrors.join()).toMatch(/mutant ids must be/);
+	});
+	test("annotation placement: comments between items, inside multi-line items, trailing, before the block", () => {
+		const between = parseKillAnnotations(
+			"when:\n  - spawn: { prompt: p }\n  # kills M1: a\n  # unrelated note\n\n  - expect: { effects: { count: 0 } }\nthen:\n# kills M2: col0\n- effects:\n    count: 1\n",
+		);
+		expect(between.errors).toEqual([]);
+		expect(siteNames(between.annotations.get("M1"))).toEqual(["when[1]"]);
+		expect(siteNames(between.annotations.get("M2"))).toEqual(["then[0]"]);
+	});
+	test("annotation placement: inside multi-line items, trailing, outside the block", () => {
+		// Inside a multi-line item the "next item" would be the FOLLOWING assertion — a silent mis-attribution.
+		expect(parseKillAnnotations("when: []\nthen:\n- ledger:\n    # kills M1: inside\n    events: [started]\n- effects: { count: 0 }\n").errors.join()).toMatch(
+			/inside then\[0\]/,
+		);
+		expect(parseKillAnnotations("when: []\nthen:\n  - effects: { count: 0 }  # kills M1: trailing\n").errors.join()).toMatch(/trailing/);
+		// Last `when` item is a step; a tag before `then:` would otherwise silently land on then[0].
+		expect(parseKillAnnotations("when:\n  - spawn: { prompt: p }\n# kills M1: misplaced\nthen:\n  - effects: { count: 0 }\n").errors.join()).toMatch(
+			/outside the `then:` block/,
+		);
+		expect(parseKillAnnotations("# kills M1: header\nwhen: []\nthen:\n  - effects: { count: 0 }\n").errors.join()).toMatch(/outside the `then:` block/);
+	});
+	test("concurrent mutant-managed runs are refused (shared process env)", async () => {
+		const sc: Scenario = { id: "C", requirements: ["R-RST-1"], when: [{ mark: "m" }], then: [{ effects: { count: 0 } }] };
+		let release: () => void = () => undefined;
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		const slow = () => stubAdapter({ effects: () => gate.then(() => []) }).a;
+		const first = runScenario(sc, { createAdapter: slow, mutant: "M1" });
+		await expect(runScenario(sc, { createAdapter: slow, mutant: "M2" })).rejects.toThrow(/not reentrant/);
+		release();
+		expect((await first).status).toBe("pass");
+		expect(process.env[SPAWN_MUTANT_ENV]).toBeUndefined();
+	});
+	test("first-failure attribution: then-assertion after a when-expect failure, anyOf, invariant, timeout", async () => {
+		const count = (n: number) => ({ effects: { count: n } });
+		const mk = (when: Step[], then: Assertion[], extra: Partial<Scenario> = {}): Scenario => ({ id: "L", requirements: ["R-RST-1"], when, then, ...extra });
+		const run = (sc: Scenario, a = stubAdapter().a) => runScenario(sc, { createAdapter: () => a, mutant: null });
+		expect((await run(mk([{ mark: "m" }, { expect: count(3) }], [count(4)]))).firstFailure).toEqual({ kind: "assertion", phase: "when", index: 1 });
+		expect((await run(mk([{ mark: "m" }], [count(0), { anyOf: [[count(1)], [count(2)]] }, count(9)]))).firstFailure).toEqual({
+			kind: "assertion",
+			phase: "then",
+			index: 1,
+		});
+		const exhausted = stubAdapter({
+			fake: {
+				...stubAdapter().a.fake,
+				state: () =>
+					Promise.resolve({
+						cursors: {},
+						defaultCursor: 0,
+						outage: { mode: "off" as const },
+						openStreams: 0,
+						exhausted: ["s"],
+						crashRequested: false,
+						requestCount: 0,
+						pendingTimers: 0,
+					}),
+			},
+		}).a;
+		expect((await run(mk([{ mark: "m" }], [count(0)]), exhausted)).firstFailure).toEqual({ kind: "invariant" });
+		const hang = stubAdapter({ effects: () => new Promise<never>(() => undefined) }).a;
+		expect((await run(mk([{ mark: "m" }], [count(0)], { timeoutMs: 50 }), hang)).firstFailure).toEqual({ kind: "error" });
+	});
+
+	const envScenario: Scenario = {
+		id: "E",
+		requirements: ["R-RST-1"],
+		when: [{ mark: "m" }],
+		then: [{ effects: { count: 0 } }, { effects: { count: 5 } }, { effects: { count: 6 } }],
+	};
+	test("runScenario reports the first failing location and sets/restores the mutant env", async () => {
+		const seenEnv: (string | undefined)[] = [];
+		const factory = () =>
+			stubAdapter({
+				effects: () => {
+					seenEnv.push(process.env[SPAWN_MUTANT_ENV]);
+					return Promise.resolve([]);
+				},
+			}).a;
+		Reflect.deleteProperty(process.env, SPAWN_MUTANT_ENV);
+		const r = await runScenario(envScenario, { createAdapter: factory, mutant: "M7" });
+		expect(r.firstFailure, r.failures.join("\n")).toEqual({ kind: "assertion", phase: "then", index: 1 });
+		expect(seenEnv.length).toBeGreaterThan(0);
+		expect(new Set(seenEnv)).toEqual(new Set(["M7"]));
+		expect(process.env[SPAWN_MUTANT_ENV]).toBeUndefined();
+	});
+	test("runScenario with mutant null or omitted leaves the ambient mutant env in effect", async () => {
+		const seenEnv: (string | undefined)[] = [];
+		const factory = () =>
+			stubAdapter({
+				effects: () => {
+					seenEnv.push(process.env[SPAWN_MUTANT_ENV]);
+					return Promise.resolve([]);
+				},
+			}).a;
+		process.env[SPAWN_MUTANT_ENV] = "M3";
+		try {
+			seenEnv.length = 0;
+			await runScenario(envScenario, { createAdapter: factory, mutant: null });
+			expect(new Set(seenEnv)).toEqual(new Set([undefined]));
+			expect(process.env[SPAWN_MUTANT_ENV]).toBe("M3");
+			seenEnv.length = 0;
+			await runScenario(envScenario, { createAdapter: factory });
+			expect(new Set(seenEnv)).toEqual(new Set(["M3"]));
+		} finally {
+			Reflect.deleteProperty(process.env, SPAWN_MUTANT_ENV);
+		}
+	});
+	test("runScenario restores env even when the scenario aborts; abort/DSL errors have kind=error", async () => {
+		const sc: Scenario = {
+			id: "E2",
+			requirements: ["R-RST-1"],
+			when: [{ capture: { var: "v", from: "ledger[0].childId" } }],
+			then: [{ effects: { count: 0 } }],
+		};
+		const r = await runScenario(sc, { createAdapter: () => stubAdapter().a, mutant: "M2" });
+		expect(r.status).toBe("fail");
+		expect(r.firstFailure).toEqual({ kind: "error" });
+		expect(process.env[SPAWN_MUTANT_ENV]).toBeUndefined();
+	});
+	test("real scenario set is statically valid (every mutant ≥2 killers, annotated)", async () => {
+		const prep = await prepareGate({ mutants: await loadMutants(), loaded: await loadScenarioDir(SCENARIOS_DIR) });
+		expect(prep.errors).toEqual([]);
+	});
+});

@@ -23,6 +23,7 @@ when:
   - restart:
       reason: startup
 then:
+  # kills M3: a crash before prompt completion leaves no started event to report if it was appended too late
   - notifications:
       since: restartMark
       contains:

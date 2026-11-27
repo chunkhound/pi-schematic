@@ -11,11 +11,11 @@ when:
   - capture: { var: child, from: "ledger[0].childId" }
   - abort: {}
   - join: bg
-  # D7: the aborted child-run result carries exactly one resumeEligible tag naming the child
-  - expect: { toolResults: { of: bg, count: 1, each: { isError: true, tag: exactlyOne, contains: "[spawn disposition=resumeEligible child=$child]" } } }
   - expect: { requests: { script: sc6, count: 1 } }
   # kills M17: an abort recorded as terminal is not resumable, so this resume would be refused
   - expect: { ledger: { child: $child, events: [started, "failed:resumeEligible"] } }
+  # D7: the aborted child-run result carries exactly one resumeEligible tag naming the child
+  - expect: { toolResults: { of: bg, count: 1, each: { isError: true, tag: exactlyOne, contains: "[spawn disposition=resumeEligible child=$child]" } } }
   - expect: { store: { child: $child, exists: true } }
   - spawn: { resume: $child }
 then:

@@ -1,10 +1,14 @@
 # F2 | core | delete eligible artifact → resume | missing; no creation/request
 id: F2
+matrix:
+  case:
+    - { name: http, step: { http: { status: 503 } } }
+    - { name: socket, step: refuse }
 title: resuming a child whose artifact was deleted is refused without creating a file or making a request
 requirements: [R-REJ-1, R-MSG-5]
 given:
   scripts:
-    sf2: [{ http: { status: 503 } }, { reply: "must not be served" }]
+    sf2: ["${case.step}", { reply: "must not be served" }]
   allowUnconsumed: [sf2]
 when:
   - spawn: { prompt: "⟦script:sf2⟧ F2 task" }
@@ -12,11 +16,19 @@ when:
   - deleteArtifact: { child: $child }
   - expect: { store: { count: 0 } }
   - mark: m
-  - spawn: { resume: $child }
+  # If M1 opens a blank child, its first request uses `default`, not sf2.
+  # Supply a safe reply for that request AND the parent's later follow-up to avoid accidental script exhaustion.
+  - prompt:
+      text: try resuming the missing child
+      script:
+        - toolCall: { name: spawn, args: { resume: $child } }
+        - reply: "safe response for either the correct parent or the erroneous blank child"
+        - reply: "parent follow-up after erroneous blank child"
 then:
-  - lastToolResult: { isError: true, contains: $child, notContains: "[spawn disposition=resumeEligible", tag: none }
-  # kills M1: open() without an existence check silently creates a fresh session and sends a request
-  - store: { child: $child, exists: false }
+  # kills M1: unchecked open silently creates a NEW id, so check the whole store (not just $child)
   - store: { count: 0 }
+  - store: { child: $child, exists: false }
+  - lastToolResult: { isError: true, contains: $child, tag: none }
   - noRequests: { script: sf2, since: m }
+  - parentRequests: { since: m, count: 2 }
   - ledger: { child: $child, events: [started, "failed:resumeEligible"] }

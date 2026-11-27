@@ -25,6 +25,11 @@ when:
       group: other
       thinking: high
 then:
+  # kills M7: honoring group other switches the resumed wire model from fake-a to fake-b
+  - requests:
+      script: sg4
+      index: 1
+      model: fake-a
   - ledger:
       child: $child
       events:
@@ -38,7 +43,3 @@ then:
   - requests:
       script: sg4
       count: 2
-  - requests:
-      script: sg4
-      index: 1
-      model: fake-a

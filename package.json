@@ -42,6 +42,7 @@
     "test:coverage": "vitest run --project unit --coverage",
     "test:e2e": "vitest run --project e2e",
     "test:conformance": "vitest run --project conformance",
+    "test:mutants": "node --import ./register-loader.mjs tests/conformance/resumable-spawn/mutants-cli.ts",
     "test:conformance:host": "vitest run --project conformance-host",
     "test:all": "npm run test && npm run test:e2e",
     "test:snapshots:check": "vitest run --project unit --update=none tests/unit/render-snapshots.test.ts",

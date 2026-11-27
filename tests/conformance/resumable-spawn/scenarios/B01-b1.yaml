@@ -9,9 +9,9 @@ when:
   - spawn: { prompt: "⟦script:sb1⟧ B1 task" }
   - capture: { var: child, from: "ledger[0].childId" }
 then:
+  # kills M2: deleting the child file on success removes this exact artifact
+  - store: { child: $child, exists: true }
   - lastToolResult: { isError: false, tag: none, contains: "ok" }
   - ledger: { child: $child, events: [started, succeeded] }
-  # kills M2: deleting the child file on success leaves the store empty
-  - store: { child: $child, exists: true }
   - store: { count: 1 }
   - requests: { script: sb1, count: 1 }

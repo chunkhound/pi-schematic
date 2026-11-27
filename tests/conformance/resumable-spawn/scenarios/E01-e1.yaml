@@ -11,9 +11,17 @@ when:
   - mark: beforeResume
   - spawn: { resume: $child }
 then:
+  # kills M10: omitting the continuation leaves the original task as the last user message
+  - requests:
+      {
+        script: se1,
+        since: beforeResume,
+        count: 1,
+        index: -1,
+        lastUserNotContains: "E1-ORIGINAL-TASK",
+        anyMessage: { role: user, matches: '^(?![\s\S]*E1-ORIGINAL-TASK)[\s\S]*\S[\s\S]*$$' },
+      }
   - lastToolResult: { isError: false, tag: none, contains: "fin" }
   - requests: { script: se1, count: 3 }
-  # kills M10: the continuation request must not repeat the original task text.
-  - requests: { script: se1, since: beforeResume, index: -1, lastUserNotContains: "E1-ORIGINAL-TASK" }
   # Retained pre-resume history still contains the original prompt.
   - requests: { script: se1, since: beforeResume, index: -1, anyMessage: { role: user, contains: "E1-ORIGINAL-TASK" } }

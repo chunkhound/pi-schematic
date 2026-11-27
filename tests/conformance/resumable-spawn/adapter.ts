@@ -8,6 +8,10 @@ export const TAG_REGEX = /\[spawn disposition=(\w+) child=([\w.-]+)\]/g;
 /** Feature-owned identifiers, shared with the implementation contract. */
 export const SPAWN_LEDGER_CUSTOM_TYPE = "pi-schematic-spawn";
 export const SPAWN_STORE_DIRNAME = "spawn";
+/** Test-only mutant switch (04-test-plan §8). The P6 implementation reads `process.env[SPAWN_MUTANT_ENV]` AT CALL TIME and,
+ *  when it is exactly one mutant id (`M1`..`M19`), injects that mutant's defect; unset/empty = correct behaviour.
+ *  The runner sets it in the process env around a scenario (in-process adapter shares it; the host adapter pins it into the pi child env). */
+export const SPAWN_MUTANT_ENV = "PI_SCHEMATIC_SPAWN_MUTANT";
 export interface TagMatch {
 	disposition: string;
 	childId: string;

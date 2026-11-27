@@ -1,29 +1,18 @@
 id: K2
-title: K2 isolation and retention
+title: raw spawn ledger payload never enters parent model context
 tier: core
-requirements:
-  - R-ISO-1
+requirements: [R-ISO-1]
 given:
-  parent:
-    persisted: true
-    model: fake/fake-a
+  parent: { persisted: true, model: fake/fake-a }
   scripts:
-    k2:
-      - http:
-          status: 503
+    k2: [{ http: { status: 503 } }]
 when:
-  - spawn:
-      prompt: ⟦script:k2⟧ ledger
-  - prompt:
-      text: parent follow-up
-      script:
-        - reply: ok
+  - spawn: { prompt: "⟦script:k2⟧ ledger" }
+  - mark: followup
+  - prompt: { text: parent follow-up, script: [{ reply: ok }] }
 then:
-  - ledger:
-      empty: false
-  - parentRequests:
-      noMessage:
-        contains: '"childId":'
-  - parentRequests:
-      noMessage:
-        contains: '"toolCallId":'
+  # kills M12: serializing the ledger into context leaks its raw field names, even with pretty JSON whitespace
+  - parentRequests: { since: followup, count: 1, noMessage: { matches: '"(?:childId|toolCallId)"\s*:' } }
+  # Ledger precondition AFTER the M12 killer: an M12 that also changes how entries are stored must die at the leak check.
+  - ledger: { events: [started, "failed:resumeEligible"] }
+  - requests: { script: k2, count: 1 }
