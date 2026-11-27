@@ -1,0 +1,10 @@
+id: F2N-tag
+title: NEGATIVE — toolResults tag matcher rejects a success result without a tag when exactlyOne is required
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ reply: "alpha" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - toolResults: { of: all, any: { tag: exactlyOne } }

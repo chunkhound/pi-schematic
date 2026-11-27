@@ -1,0 +1,10 @@
+id: F3N-any-absent
+title: NEGATIVE — anyMessage for text that is absent
+requirements: [R-RES-2]
+given:
+  scripts:
+    s1: [{ reply: "done" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ work" }
+then:
+  - requests: { script: s1, anyMessage: { contains: "absent-text-qq" } }

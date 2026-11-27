@@ -1,0 +1,12 @@
+id: N3-wrong-assertion
+title: NEGATIVE — assertions that cannot hold must produce diffs (tag expected on a success; unknown ledger events)
+requirements: [R-MSG-4]
+given:
+  scripts:
+    s1: [{ reply: "ok" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - lastToolResult: { tag: exactlyOne }
+  - ledger: { child: nope, events: [started, succeeded] }
+  - store: { child: nope, exists: true }

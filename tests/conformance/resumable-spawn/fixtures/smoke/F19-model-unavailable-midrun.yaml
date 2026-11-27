@@ -1,0 +1,14 @@
+id: F19-model-unavailable-midrun
+title: setModelAvailable(false) mid-scenario makes the registry drop the model, so group route resolution fails
+requirements: [R-CFG-2]
+given:
+  groups: { g: ["fake/fake-b"] }
+  scripts:
+    s1: [{ reply: "never" }]
+  allowUnconsumed: [s1]
+when:
+  - setModelAvailable: { model: fake/fake-b, available: false }
+  - spawn: { prompt: "⟦script:s1⟧ go", group: g }
+then:
+  - lastToolResult: { isError: true }
+  - noRequests: { script: s1 }

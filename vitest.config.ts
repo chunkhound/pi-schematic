@@ -41,7 +41,7 @@ export default defineConfig({
 			{
 				test: {
 					name: "unit",
-					include: ["tests/unit/**/*.test.ts", "tests/fake-llm/**/*.test.ts"],
+					include: ["tests/unit/**/*.test.ts", "tests/fake-llm/**/*.test.ts", "tests/conformance/resumable-spawn/runner.test.ts"],
 					testTimeout: 30_000,
 					hookTimeout: 30_000,
 				},

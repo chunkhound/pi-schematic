@@ -1,0 +1,10 @@
+id: F2N-unknown-bg
+title: NEGATIVE — toolResults of an unknown background name is an error
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ reply: "alpha" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - toolResults: { of: nope, count: 1 }

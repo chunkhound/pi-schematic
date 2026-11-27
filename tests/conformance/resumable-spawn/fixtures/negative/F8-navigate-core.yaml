@@ -1,0 +1,11 @@
+id: F8N-navigate-core
+title: NEGATIVE — navigateBranch in tier core is unsupported → FAIL
+requirements: [R-RST-1]
+given:
+  scripts:
+    s1: [{ reply: "x" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+  - navigateBranch: some-id
+then:
+  - effects: { equals: [] }

@@ -1,0 +1,10 @@
+id: F2N-wrong
+title: NEGATIVE — toolResults count/each/any mismatches each report
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ reply: "alpha" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - toolResults: { of: all, count: 5, each: { isError: true }, any: { contains: "zzz" } }

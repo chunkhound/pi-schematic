@@ -1,0 +1,12 @@
+id: F5-session-list
+title: children are not in the parent's session list (and the parent is)
+requirements: [R-PER-1]
+given:
+  scripts:
+    s1: [{ reply: "x" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+  - capture: { var: pid, from: "sessionList[0].id" }
+then:
+  - sessionList: { child: nobody, absent: true, count: 1 }
+  - sessionList: { child: "$pid", absent: false }

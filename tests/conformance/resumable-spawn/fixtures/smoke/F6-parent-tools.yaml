@@ -1,0 +1,13 @@
+id: F6-parent-tools
+title: given.parent.tools and setParentTools change the parent's tool list
+requirements: [R-CFG-1]
+given:
+  parent: { tools: [effect, spawn] }
+  defaultScript: [{ reply: "p1" }, { reply: "p2" }]
+when:
+  - prompt: { text: "first" }
+  - setParentTools: [spawn]
+  - prompt: { text: "second" }
+then:
+  - parentRequests: { index: 0, toolsInclude: [effect, spawn] }
+  - parentRequests: { index: -1, toolsInclude: [spawn], toolsExclude: [effect] }

@@ -1,0 +1,8 @@
+id: F13N-parent-exception
+title: NEGATIVE — the parent's own LLM request failing fails the scenario
+requirements: [R-REG-1]
+when:
+  - outage: { mode: refuse }
+  - prompt: { text: "hi" }
+then:
+  - effects: { equals: [] }

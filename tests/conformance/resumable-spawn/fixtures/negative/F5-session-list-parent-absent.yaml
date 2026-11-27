@@ -1,0 +1,11 @@
+id: F5N-parent-absent
+title: NEGATIVE — asserting the parent id absent from its own session list fails
+requirements: [R-PER-1]
+given:
+  scripts:
+    s1: [{ reply: "x" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+  - capture: { var: pid, from: "sessionList[0].id" }
+then:
+  - sessionList: { child: "$pid", absent: true }

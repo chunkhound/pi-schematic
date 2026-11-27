@@ -1,0 +1,10 @@
+id: F6N-wrong
+title: NEGATIVE — tool-list assertions that do not hold; unknown tool in setParentTools errors
+requirements: [R-CFG-1]
+given:
+  parent: { tools: [effect, spawn] }
+  defaultScript: [{ reply: "p1" }]
+when:
+  - prompt: { text: "first" }
+then:
+  - parentRequests: { toolsExclude: [effect] }

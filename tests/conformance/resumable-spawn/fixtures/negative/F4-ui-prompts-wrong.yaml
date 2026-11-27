@@ -1,0 +1,10 @@
+id: F4N-wrong
+title: NEGATIVE — uiPrompts count/each/any mismatches; each over zero prompts is vacuous
+requirements: [R-ACK-1]
+given:
+  ui: { present: true, confirmAnswer: yes }
+  parent: { tools: [ask] }
+when:
+  - llmTool: { name: ask, args: { title: "Proceed?", message: "really do it" } }
+then:
+  - uiPrompts: { count: 3, each: { titleContains: "Other" }, any: { messageContains: "zzz" } }

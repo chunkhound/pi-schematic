@@ -1,0 +1,14 @@
+id: S2-effect-then-reply
+title: Child runs the effect probe once, then answers; vars and marks work
+requirements: [R-RES-2]
+given:
+  scripts:
+    s1: [{ toolCall: { name: effect, args: { key: k1 } } }, { reply: "done k1" }]
+when:
+  - mark: before
+  - spawn: { prompt: "⟦script:s1⟧ work" }
+  - capture: { var: txt, from: lastToolResult.text }
+then:
+  - effects: { equals: [k1] }
+  - requests: { script: s1, count: 2, toolResultContains: "ok:k1" }
+  - lastToolResult: { isError: false, tag: none, contains: "done k1" }
