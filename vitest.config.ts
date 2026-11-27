@@ -63,6 +63,15 @@ export default defineConfig({
 					hookTimeout: 30_000,
 				},
 			},
+			{
+				test: {
+					name: "conformance-host",
+					include: ["tests/conformance/resumable-spawn/conformance.test.ts"],
+					env: { CONFORMANCE_ADAPTER: "host" },
+					testTimeout: 120_000,
+					hookTimeout: 120_000,
+				},
+			},
 		],
 	},
 });

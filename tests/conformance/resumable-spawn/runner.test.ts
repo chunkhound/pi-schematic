@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { InProcessAdapter } from "./adapters/in-process.js";
 import { foldLedger, scanStore } from "./adapters/shared.js";
 import { startFakeLlm } from "../../fake-llm/server.js";
-import { observeToolResult, parseTags, TAG_REGEX } from "./adapter.js";
+import { type Adapter, type FakeLlmControl, observeToolResult, parseTags, TAG_REGEX } from "./adapter.js";
 import {
 	checkRequirementCoverage,
 	type ScenarioResult,
@@ -21,7 +21,7 @@ import {
 	SCENARIOS_DIR,
 	validateScenarioValue,
 } from "./runner.js";
-import type { Assertion, Scenario, Tier } from "./types.js";
+import type { Assertion, Scenario, Step, Tier } from "./types.js";
 
 const byId = async (dir: string, id: string) => {
 	const l = (await loadScenarioDir(dir)).find((x) => x.scenario?.id === id);
@@ -667,5 +667,205 @@ describe("abort, marks, capture, scoped outage, ledger modes, nested artifacts",
 			await fake.close();
 			await rm(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+// ── host-tier runner behaviour (fake adapter; no pi process) ───────────────
+
+type StubAdapter = Adapter & { calls: string[] };
+function stubAdapter(overrides: Partial<Adapter> = {}) {
+	const calls: string[] = [];
+	let crashRequested = false;
+	const fake: FakeLlmControl = {
+		url: "http://stub",
+		arm: () => Promise.resolve(),
+		setDefault: () => Promise.resolve(),
+		outage: () => Promise.resolve(),
+		release: () => Promise.resolve(),
+		reset: () => Promise.resolve(),
+		requests: () => Promise.resolve([]),
+		state: () =>
+			Promise.resolve({
+				cursors: {},
+				defaultCursor: 0,
+				outage: { mode: "off" },
+				openStreams: 0,
+				exhausted: [],
+				crashRequested,
+				requestCount: 0,
+				pendingTimers: 0,
+			}),
+	};
+	const a: StubAdapter = {
+		name: "stub",
+		tiers: ["core", "host"],
+		fake,
+		calls,
+		start: () => Promise.resolve(),
+		stop: () => Promise.resolve(),
+		abortCurrent: () => Promise.resolve(),
+		crash: () => {
+			calls.push("crash");
+			return Promise.resolve();
+		},
+		restart: (r: string) => {
+			calls.push(`restart:${r}`);
+			return Promise.resolve();
+		},
+		navigateBranch: (id: string) => {
+			calls.push(`navigate:${id}`);
+			return Promise.resolve();
+		},
+		newSession: () => Promise.resolve(),
+		switchSession: () => Promise.resolve(),
+		callTools: () => Promise.resolve([]),
+		prompt: () => Promise.resolve(),
+		command: () => Promise.resolve(),
+		setReadonly: () => Promise.resolve(),
+		setModelAvailable: () => Promise.resolve(),
+		setParentModel: () => Promise.resolve(),
+		deleteArtifact: () => Promise.resolve(),
+		ageArtifacts: () => Promise.resolve(),
+		setParentTools: () => Promise.resolve(),
+		stdio: () => ({ stdout: "", stderr: "noise" }),
+		spawn: async () => {
+			calls.push("spawn");
+			await new Promise((_r, rej) =>
+				setTimeout(() => {
+					rej(new Error("pi process exited"));
+				}, 30),
+			);
+			return [];
+		},
+		toolResults: () => [],
+		lastToolResult: () => undefined,
+		ledger: () => Promise.resolve([]),
+		store: () => Promise.resolve([]),
+		notifications: () => [],
+		uiPrompts: () => [],
+		sessionList: () => Promise.resolve([]),
+		effects: () => Promise.resolve([]),
+		parentSessionDigest: () => Promise.resolve("d"),
+		parentSessionHandle: () => undefined,
+		...overrides,
+	};
+	return {
+		a,
+		setCrashRequested: (v: boolean) => {
+			crashRequested = v;
+		},
+	};
+}
+const hostScenario = (when: Step[], then: Assertion[] = [{ effects: { count: 0 } }], extra: Partial<Scenario> = {}): Scenario => ({
+	id: "HX",
+	tier: "host",
+	requirements: ["R-RST-1"],
+	when,
+	then,
+	...extra,
+});
+
+describe("host-tier steps in the runner (fake adapter)", () => {
+	test("crash/restart/navigateBranch/stdio steps dispatch to the adapter", async () => {
+		const { a } = stubAdapter();
+		const r = await runScenario(hostScenario([{ navigateBranch: "x" }, { crash: {} }, { restart: { reason: "reload" } }], [{ stdio: { empty: true } }]), {
+			createAdapter: () => a,
+		});
+		expect(a.calls).toEqual(["navigate:x", "crash", "restart:reload"]);
+		expect(r.status).toBe("fail");
+		expect(r.failures.join("\n")).toMatch(/stdio must be empty[\s\S]*noise/);
+	});
+	test("join after crash tolerates the killed background step; without a crash a rejection fails", async () => {
+		const when = (crash: boolean) => [{ spawn: { prompt: "p", background: "bg" } }, ...(crash ? [{ crash: {} }] : []), { join: "bg" }];
+		const ok = await runScenario(hostScenario(when(true)), { createAdapter: () => stubAdapter().a });
+		expect(ok.failures.filter((f) => f.includes("pi process exited"))).toEqual([]);
+		const bad = await runScenario(hostScenario(when(false)), { createAdapter: () => stubAdapter().a });
+		expect(bad.failures.join("\n")).toMatch(/scenario aborted[\s\S]*pi process exited/);
+	});
+	test("crash tolerance covers only steps still running at the crash: an earlier rejection stays an error", async () => {
+		// The background spawn rejects after 30 ms; the crash happens only after it already failed.
+		const when = [{ spawn: { prompt: "p", background: "bg" } }, { waitFor: { timeoutMs: 80, requests: 1 } }];
+		const late = await runScenario(hostScenario([...when.slice(0, 1), { mark: "m" }, { crash: {} }, { join: "bg" }]), { createAdapter: () => stubAdapter().a });
+		expect(late.failures.join("\n")).not.toMatch(/pi process exited/);
+		const { a } = stubAdapter();
+		const sleepStep = async () => {
+			await new Promise((r) => setTimeout(r, 60));
+		};
+		a.newSession = sleepStep; // `newSession` as a plain 60 ms delay step in the stub
+		const early = await runScenario(hostScenario([when[0], { newSession: {} }, { crash: {} }, { join: "bg" }]), { createAdapter: () => a });
+		expect(early.failures.join("\n")).toMatch(/scenario aborted[\s\S]*pi process exited/);
+		const { a: b } = stubAdapter();
+		b.newSession = sleepStep;
+		const unjoined = await runScenario(hostScenario([when[0], { newSession: {} }, { crash: {} }]), { createAdapter: () => b });
+		expect(unjoined.failures.join("\n")).toMatch(/background step bg rejected and was never joined/);
+	});
+	test("notifications `since` judges only notifications after the mark", async () => {
+		const notes: { level: string; text: string }[] = [{ level: "info", text: "pre-crash noise" }];
+		const { a } = stubAdapter({
+			notifications: () => [...notes],
+			crash: () => {
+				notes.push({ level: "info", text: "after" });
+				return Promise.resolve();
+			},
+		});
+		const sc = (then: Assertion[]) => hostScenario([{ mark: "m" }, { crash: {} }], then);
+		expect((await runScenario(sc([{ notifications: { since: "m", count: 1, contains: [{ text: "after" }] } }]), { createAdapter: () => a })).failures).toEqual(
+			[],
+		);
+		const pre = await runScenario(sc([{ notifications: { since: "m", contains: [{ text: "pre-crash" }] } }]), {
+			createAdapter: () => stubAdapter({ notifications: () => [...notes] }).a,
+		});
+		expect(pre.failures.join("\n")).toMatch(/notification missing since m/);
+		const none = await runScenario(sc([{ notifications: { since: "m", none: true } }]), { createAdapter: () => a });
+		expect(none.failures.join("\n")).toMatch(/notifications since m must be empty/);
+		const vacuous = await runScenario(sc([{ notifications: { since: "m" } }]), { createAdapter: () => a });
+		expect(vacuous.failures.join("\n")).toMatch(/checks nothing/);
+		const unknown = await runScenario(sc([{ notifications: { since: "nope", none: true } }]), { createAdapter: () => a });
+		expect(unknown.failures.join("\n")).toMatch(/no mark named nope/);
+	});
+	test("an unjoined background step that rejected after a crash is not a failure", async () => {
+		const r = await runScenario(hostScenario([{ spawn: { prompt: "p", background: "bg" } }, { crash: {} }, { waitFor: { timeoutMs: 100, requests: 0 } }]), {
+			createAdapter: () => stubAdapter().a,
+		});
+		expect(r.failures.join("\n")).not.toMatch(/never joined/);
+	});
+	test("crashParent invariant: handled once a crash step ran, unhandled otherwise", async () => {
+		const mk = () => {
+			const s = stubAdapter();
+			s.setCrashRequested(true);
+			return s.a;
+		};
+		const handled = await runScenario(hostScenario([{ crash: {} }]), { createAdapter: mk });
+		expect(handled.failures.join("\n")).not.toMatch(/did not handle/);
+		const unhandled = await runScenario(hostScenario([{ mark: "m" }]), { createAdapter: mk });
+		expect(unhandled.failures.join("\n")).toMatch(/requested a parent crash/);
+	});
+	test("fake state is read through the adapter's async control (waitFor, exhausted invariant)", async () => {
+		const { a } = stubAdapter();
+		let polls = 0;
+		a.fake.state = () => {
+			polls++;
+			return Promise.resolve({
+				cursors: {},
+				defaultCursor: 0,
+				outage: { mode: "off" },
+				openStreams: polls >= 3 ? 1 : 0,
+				exhausted: polls >= 3 ? ["s"] : [],
+				crashRequested: false,
+				requestCount: 0,
+				pendingTimers: 0,
+			});
+		};
+		const r = await runScenario(hostScenario([{ waitFor: { openStreams: 1 } }]), { createAdapter: () => a });
+		expect(polls).toBeGreaterThanOrEqual(3);
+		expect(r.failures.join("\n")).toMatch(/script exhausted/);
+	});
+	test("UnsupportedByAdapter from a host-tier adapter that skipUnsupported is a skip", async () => {
+		const { UnsupportedByAdapter } = await import("./adapter.js");
+		const { a } = stubAdapter({
+			navigateBranch: () => Promise.reject(new UnsupportedByAdapter("nope")),
+		});
+		const r = await runScenario(hostScenario([{ navigateBranch: "x" }]), { createAdapter: () => a });
+		expect(r.status).toBe("skip");
 	});
 });

@@ -20,8 +20,32 @@ const REQUIREMENTS_FILE = join(HERE, "requirements.yaml");
 const MUTANTS_FILE = join(HERE, "mutants.yaml");
 
 /** The adapter owns its fake LLM (`adapter.fake`): in-process starts one inline, the host adapter a separate process. */
-type AdapterFactory = (ctx: { dir: string }) => Adapter;
+export type AdapterFactory = (ctx: { dir: string }) => Adapter;
 const defaultAdapterFactory: AdapterFactory = ({ dir }) => new InProcessAdapter({ dir });
+
+export type AdapterMode = "mixed" | "host" | "in-process";
+
+/** Selects the adapter without loading host-only dependencies for in-process runs. */
+export async function adapterForMode(mode = process.env.CONFORMANCE_ADAPTER ?? "mixed"): Promise<{
+	mode: AdapterMode;
+	runsOnHost: (sc: Scenario) => boolean;
+	skipped: (sc: Scenario) => boolean;
+	factoryFor: (sc: Scenario) => AdapterFactory | undefined;
+}> {
+	if (mode !== "mixed" && mode !== "host" && mode !== "in-process") {
+		throw new Error(`CONFORMANCE_ADAPTER must be mixed|host|in-process, got ${mode}`);
+	}
+	const hostModule = mode === "in-process" ? undefined : await import("./adapters/host.js");
+	const hostFactory: AdapterFactory | undefined = hostModule === undefined ? undefined : ({ dir }) => new hostModule.HostAdapter({ dir });
+	const runsOnHost = (sc: Scenario): boolean => mode === "host" || (mode === "mixed" && sc.tier === "host");
+	const skipped = (sc: Scenario): boolean => mode === "in-process" && sc.tier === "host";
+	return {
+		mode,
+		runsOnHost,
+		skipped,
+		factoryFor: (sc) => (runsOnHost(sc) ? hostFactory : undefined),
+	};
+}
 
 // ── loading + validation ────────────────────────────────────────────────
 

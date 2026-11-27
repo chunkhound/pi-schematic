@@ -51,7 +51,7 @@ export interface UiPromptObs {
 export interface SessionListObs {
 	id: string;
 }
-interface StdioObs {
+export interface StdioObs {
 	stdout: string;
 	stderr: string;
 }
