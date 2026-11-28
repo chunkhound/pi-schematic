@@ -1,0 +1,576 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/handoff_request.json",
+  "title": "schematic:handoff_request",
+  "description": "Required handoff request lifecycle. A1 and A5 are amendments pending upstream acceptance.",
+  "type": "object",
+  "required": ["v", "ts", "sessionId", "action"],
+  "properties": {
+    "action": {
+      "enum": ["requested", "promoted", "fulfilled", "cancelled", "cleared"]
+    }
+  },
+  "oneOf": [
+    {
+      "title": "requested",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "command"
+        },
+        "instructionSource": {
+          "const": "human"
+        },
+        "action": {
+          "const": "requested"
+        }
+      },
+      "required": ["requestId", "action", "source", "instructionSource", "eligible", "enforcementAttempts", "maxAttempts", "readonly"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "promoted",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "topic_boundary"
+        },
+        "instructionSource": {
+          "const": "model"
+        },
+        "action": {
+          "const": "promoted"
+        }
+      },
+      "required": ["requestId", "action", "source", "instructionSource", "eligible", "enforcementAttempts", "maxAttempts", "readonly"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "fulfilled (command)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "command"
+        },
+        "instructionSource": {
+          "const": "human"
+        },
+        "action": {
+          "const": "fulfilled"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "requestId",
+        "action",
+        "source",
+        "instructionSource",
+        "eligible",
+        "enforcementAttempts",
+        "maxAttempts",
+        "readonly",
+        "handoffId",
+        "durationMs"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "cancelled (command)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "command"
+        },
+        "instructionSource": {
+          "const": "human"
+        },
+        "action": {
+          "const": "cancelled"
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": ["requestId", "action", "source", "instructionSource", "eligible", "enforcementAttempts", "maxAttempts", "readonly", "durationMs"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "cleared (command)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "command"
+        },
+        "instructionSource": {
+          "const": "human"
+        },
+        "action": {
+          "const": "cleared"
+        },
+        "clearCause": {
+          "enum": ["tree", "new", "replaced"],
+          "description": "Amendment pending upstream acceptance: A1 adds replaced."
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "requestId",
+        "action",
+        "source",
+        "instructionSource",
+        "eligible",
+        "enforcementAttempts",
+        "maxAttempts",
+        "readonly",
+        "clearCause",
+        "durationMs"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "cleared: successor not persisted (command)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "command"
+        },
+        "instructionSource": {
+          "const": "human"
+        },
+        "action": {
+          "const": "cleared"
+        },
+        "clearCause": {
+          "const": "successor_not_persisted",
+          "description": "Amendment pending upstream acceptance: A1."
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "requestId",
+        "action",
+        "source",
+        "instructionSource",
+        "eligible",
+        "enforcementAttempts",
+        "maxAttempts",
+        "readonly",
+        "clearCause",
+        "handoffId",
+        "durationMs"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "fulfilled (topic_boundary)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "topic_boundary"
+        },
+        "instructionSource": {
+          "const": "model"
+        },
+        "action": {
+          "const": "fulfilled"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "requestId",
+        "action",
+        "source",
+        "instructionSource",
+        "eligible",
+        "enforcementAttempts",
+        "maxAttempts",
+        "readonly",
+        "handoffId",
+        "durationMs"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "cancelled (topic_boundary)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "topic_boundary"
+        },
+        "instructionSource": {
+          "const": "model"
+        },
+        "action": {
+          "const": "cancelled"
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": ["requestId", "action", "source", "instructionSource", "eligible", "enforcementAttempts", "maxAttempts", "readonly", "durationMs"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "cleared (topic_boundary)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "topic_boundary"
+        },
+        "instructionSource": {
+          "const": "model"
+        },
+        "action": {
+          "const": "cleared"
+        },
+        "clearCause": {
+          "enum": ["tree", "new", "replaced"],
+          "description": "Amendment pending upstream acceptance: A1 adds replaced."
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "requestId",
+        "action",
+        "source",
+        "instructionSource",
+        "eligible",
+        "enforcementAttempts",
+        "maxAttempts",
+        "readonly",
+        "clearCause",
+        "durationMs"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "cleared: successor not persisted (topic_boundary)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Amendment pending upstream acceptance: A1 (opaque request ID)."
+        },
+        "eligible": {
+          "type": ["boolean", "null"],
+          "description": "Amendment pending upstream acceptance: A5 (null when no usage sample was already obtained)."
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "source": {
+          "const": "topic_boundary"
+        },
+        "instructionSource": {
+          "const": "model"
+        },
+        "action": {
+          "const": "cleared"
+        },
+        "clearCause": {
+          "const": "successor_not_persisted",
+          "description": "Amendment pending upstream acceptance: A1."
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "requestId",
+        "action",
+        "source",
+        "instructionSource",
+        "eligible",
+        "enforcementAttempts",
+        "maxAttempts",
+        "readonly",
+        "clearCause",
+        "handoffId",
+        "durationMs"
+      ],
+      "unevaluatedProperties": false
+    }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["v", "ts", "sessionId"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

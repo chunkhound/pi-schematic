@@ -1,0 +1,406 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/readonly_guard.json",
+  "title": "schematic:readonly_guard",
+  "description": "One actual readonly guard decision. allow and sandbox occur for bash only. enforcement is the observed guard posture, not machine capability or proof a blocked call launched a sandbox. Unprobed tool/invalid-input blocks report classifier_only without probing; this does not assert OS sandbox unavailability (contract section 3.6).",
+  "type": "object",
+  "required": ["v", "ts", "sessionId", "decision"],
+  "properties": {
+    "decision": {
+      "enum": ["block", "sandbox", "allow"]
+    }
+  },
+  "oneOf": [
+    {
+      "title": "tool block, classifier only (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "enforcement": {
+          "const": "classifier_only"
+        },
+        "tool": {
+          "enum": ["write", "edit", "powershell"]
+        },
+        "decision": {
+          "const": "block"
+        },
+        "blockKind": {
+          "const": "tool"
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "blockKind"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "tool block, os sandbox (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "enforcement": {
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "enum": ["write", "edit", "powershell"]
+        },
+        "decision": {
+          "const": "block"
+        },
+        "blockKind": {
+          "const": "tool"
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "blockKind", "sandbox"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "bash block, classifier only (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "enforcement": {
+          "const": "classifier_only"
+        },
+        "tool": {
+          "const": "bash"
+        },
+        "decision": {
+          "const": "block"
+        },
+        "blockKind": {
+          "enum": ["classifier", "shell_launch", "invalid_input"]
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "blockKind"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "bash block, os sandbox (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "enforcement": {
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "const": "bash"
+        },
+        "decision": {
+          "const": "block"
+        },
+        "blockKind": {
+          "enum": ["classifier", "shell_launch", "invalid_input"]
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "blockKind", "sandbox"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "bash sandboxed (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "enforcement": {
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "const": "bash"
+        },
+        "decision": {
+          "const": "sandbox"
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "sandbox"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "bash allowed (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "enforcement": {
+          "const": "classifier_only"
+        },
+        "tool": {
+          "const": "bash"
+        },
+        "decision": {
+          "const": "allow"
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "tool block, classifier only (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "const": "classifier_only"
+        },
+        "tool": {
+          "enum": ["write", "edit", "powershell"]
+        },
+        "decision": {
+          "const": "block"
+        },
+        "blockKind": {
+          "const": "tool"
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "blockKind"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "tool block, os sandbox (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "enum": ["write", "edit", "powershell"]
+        },
+        "decision": {
+          "const": "block"
+        },
+        "blockKind": {
+          "const": "tool"
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "blockKind", "sandbox"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "bash block, classifier only (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "const": "classifier_only"
+        },
+        "tool": {
+          "const": "bash"
+        },
+        "decision": {
+          "const": "block"
+        },
+        "blockKind": {
+          "enum": ["classifier", "shell_launch", "invalid_input"]
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "blockKind"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "bash block, os sandbox (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "const": "bash"
+        },
+        "decision": {
+          "const": "block"
+        },
+        "blockKind": {
+          "enum": ["classifier", "shell_launch", "invalid_input"]
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "blockKind", "sandbox"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "bash sandboxed (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "const": "bash"
+        },
+        "decision": {
+          "const": "sandbox"
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement", "sandbox"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "bash allowed (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "const": "classifier_only"
+        },
+        "tool": {
+          "const": "bash"
+        },
+        "decision": {
+          "const": "allow"
+        }
+      },
+      "required": ["tool", "origin", "spawnId", "decision", "enforcement"],
+      "unevaluatedProperties": false
+    }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["v", "ts", "sessionId"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

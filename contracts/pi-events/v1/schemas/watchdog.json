@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/watchdog.json",
+  "title": "schematic:watchdog",
+  "description": "One injected watchdog nudge.",
+  "type": "object",
+  "required": ["v", "ts", "sessionId", "kind"],
+  "properties": {
+    "kind": {
+      "enum": ["default", "topic_boundary", "requested_handoff"]
+    }
+  },
+  "oneOf": [
+    {
+      "title": "advisory",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "contextPercent": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "topicSet": {
+          "type": "boolean"
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": ["default", "topic_boundary"]
+        },
+        "handoffRequiredNow": {
+          "const": false
+        },
+        "eligible": {
+          "type": "boolean"
+        }
+      },
+      "required": ["kind", "handoffRequiredNow", "eligible", "contextPercent", "topicSet", "readonly"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "requested handoff, counted",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "contextPercent": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "topicSet": {
+          "type": "boolean"
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "requested_handoff"
+        },
+        "handoffRequiredNow": {
+          "const": true
+        },
+        "eligible": {
+          "const": true
+        }
+      },
+      "required": ["kind", "handoffRequiredNow", "eligible", "contextPercent", "topicSet", "readonly"],
+      "unevaluatedProperties": false,
+      "$comment": "handoffRequiredNow true is the eligible hand-off-now nudge: its injection marks the run for enforcement counting at settle (eligibleNudgeDelivered). Verified against watchdog.ts and handoff/boundary.ts: an eligible requested nudge always sets that mark, also while the request's handoff call is recorded (toolCalled), because the settle sees toolCalled reset by any failed handoff first. The only eligible requested nudge that is then not counted is one whose request ends (fulfilled, cleared, cancelled) before that settle; the flag describes the nudge as injected, not a later outcome. So no 'eligible but not counted' variant is needed."
+    },
+    {
+      "title": "requested handoff, ineligible",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "contextPercent": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "topicSet": {
+          "type": "boolean"
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "kind": {
+          "const": "requested_handoff"
+        },
+        "handoffRequiredNow": {
+          "const": false
+        },
+        "eligible": {
+          "const": false
+        }
+      },
+      "required": ["kind", "handoffRequiredNow", "eligible", "contextPercent", "topicSet", "readonly"],
+      "unevaluatedProperties": false
+    }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["v", "ts", "sessionId"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

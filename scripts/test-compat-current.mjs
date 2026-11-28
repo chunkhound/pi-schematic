@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createCompatCopy, latestPiDependencies, prepareCompatCopy, resolveLatestPi, writeCompatArtifacts, writeCompatDiagnostics } from "./compat-fixture.mjs";
 import { repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
+import { CONFORMANCE_LANES, RESULTS_DIR, resultsPath, vitestResultArgs } from "./conformance-report.mjs";
 import { assertSynchronizedPackageVersions } from "./dependency-graph-assertions.mjs";
 
 const ROOT = repoRootFromScript(import.meta.url);
@@ -32,6 +33,9 @@ export const COMPAT_UNIT_FILES = [
 	"tests/unit/module-evaluation-order.test.ts",
 	"tests/unit/pi-module-identity.test.ts",
 	"tests/unit/test-host.test.ts",
+	"tests/unit/public-events.test.ts",
+	"tests/unit/public-events-internal.test.ts",
+	"tests/unit/conformance-report.test.ts",
 ];
 
 // Vitest ignores a file filter that matches no file when another filter matches, so a listed file
@@ -78,12 +82,25 @@ async function main() {
 			writeFileSync(join(artifactDir, "dependency-graph.json"), JSON.stringify(graph, null, 2));
 		}
 		const piVersion = assertSynchronizedPackageVersions(graph, PI_SYNC_PACKAGES);
-		assertSynchronizedPackageVersions(graph, ["typebox"]);
+		const typeboxVersion = assertSynchronizedPackageVersions(graph, ["typebox"]);
+		// The resolved host, not a floating "current" label: printed before the lane runs, and kept
+		// in versions.txt with the lockfile when COMPAT_ARTIFACT_DIR is set.
+		process.stdout.write(`Current Pi lane resolved pi=${piVersion} typebox=${typeboxVersion} node=${process.version}.\n`);
 
 		await runNpmWithRetry(copy, ["run", "typecheck"]);
 		await runNpmWithRetry(copy, ["exec", "audit-ci", "--", "--config", "audit-ci.jsonc"]);
-		runChecked(process.execPath, ["./node_modules/vitest/vitest.mjs", "run", "--project", "unit", ...COMPAT_UNIT_FILES], { cwd: copy });
-		runChecked(process.execPath, ["./node_modules/vitest/vitest.mjs", "run", "--project", "e2e"], { cwd: copy });
+		// Both runs also write Vitest JSON results; the pi-events conformance report on both lanes
+		// against the resolved host reads them instead of running the fixture suites again.
+		const results = join(copy, RESULTS_DIR);
+		const vitest = (lane, files) =>
+			runChecked(
+				process.execPath,
+				["./node_modules/vitest/vitest.mjs", "run", "--project", CONFORMANCE_LANES[lane].project, ...vitestResultArgs(resultsPath(results, lane)), ...files],
+				{ cwd: copy },
+			);
+		vitest("deterministic", COMPAT_UNIT_FILES);
+		vitest("real-host", []);
+		runChecked(process.execPath, ["./scripts/conformance-report.mjs", "--real-host", "--results", results], { cwd: copy });
 		writeCompatArtifacts(artifactDir, copy, { piVersion, typeboxVersion: latestPi.typeboxVersion });
 		process.stdout.write(`Current synchronized Pi compatibility passed at ${piVersion}.\n`);
 	} catch (error) {

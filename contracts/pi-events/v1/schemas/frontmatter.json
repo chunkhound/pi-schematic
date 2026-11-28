@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/frontmatter.json",
+  "title": "schematic:frontmatter",
+  "description": "Decision-level skill/prompt frontmatter facts. A4 removes ignored_headless (pending upstream acceptance).",
+  "type": "object",
+  "required": ["v", "ts", "sessionId", "outcome"],
+  "properties": {
+    "outcome": {
+      "enum": ["applied", "blocked_streaming", "selection_failed", "invalid"]
+    }
+  },
+  "oneOf": [
+    {
+      "title": "applied selection",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "const": "applied"
+        },
+        "fields": {
+          "enum": [["model"], ["model", "thinking"], ["model-group"], ["model-group", "thinking"]]
+        },
+        "route": {
+          "$ref": "#/$defs/successRoute"
+        }
+      },
+      "required": ["kind", "fields", "outcome", "route"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "applied thinking only",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "const": "applied"
+        },
+        "fields": {
+          "const": ["thinking"]
+        },
+        "route": {
+          "$ref": "#/$defs/successRoute"
+        }
+      },
+      "required": ["kind", "fields", "outcome"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "applied readonly",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "const": "applied"
+        },
+        "fields": {
+          "const": ["readonly"]
+        }
+      },
+      "required": ["kind", "fields", "outcome"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "selection failed",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "const": "selection_failed"
+        },
+        "fields": {
+          "enum": [["model"], ["model", "thinking"], ["model-group"], ["model-group", "thinking"]]
+        },
+        "route": {
+          "$ref": "#/$defs/errorRoute"
+        },
+        "routeErrorReason": {
+          "enum": ["empty", "no-usable-models", "missing-modality", "constraint-unsatisfied", "set_model_failed"]
+        }
+      },
+      "required": ["kind", "fields", "outcome", "route"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "blocked while streaming",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "const": "blocked_streaming"
+        },
+        "fields": {
+          "enum": [
+            ["model"],
+            ["model-group"],
+            ["thinking"],
+            ["readonly"],
+            ["model", "model-group"],
+            ["model", "readonly"],
+            ["model", "thinking"],
+            ["model-group", "readonly"],
+            ["model-group", "thinking"],
+            ["thinking", "readonly"],
+            ["model", "model-group", "readonly"],
+            ["model", "model-group", "thinking"],
+            ["model", "thinking", "readonly"],
+            ["model-group", "thinking", "readonly"],
+            ["model", "model-group", "thinking", "readonly"]
+          ]
+        }
+      },
+      "required": ["kind", "fields", "outcome"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "invalid",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "const": "invalid"
+        },
+        "fields": {
+          "enum": [[], ["model"], ["model-group"], ["thinking"], ["readonly"]]
+        }
+      },
+      "required": ["kind", "fields", "outcome"],
+      "unevaluatedProperties": false
+    }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["v", "ts", "sessionId"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    },
+    "successRoute": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "routed"
+            },
+            "group": {
+              "type": "string",
+              "minLength": 1
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1
+            },
+            "modelId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "thinking": {
+              "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+            }
+          },
+          "required": ["status", "group", "provider", "modelId", "thinking"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "explicit-model"
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1
+            },
+            "modelId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "thinking": {
+              "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+            }
+          },
+          "required": ["status", "provider", "modelId"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "errorRoute": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "const": "error"
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modelId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "thinking": {
+          "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        }
+      },
+      "required": ["status"],
+      "additionalProperties": false
+    }
+  }
+}

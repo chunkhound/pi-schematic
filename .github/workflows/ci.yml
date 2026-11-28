@@ -85,14 +85,15 @@ jobs:
         run: npx audit-ci --config audit-ci.jsonc
 
       # Unit suite (unit tests + snapshot tests + property-based tests). The ubuntu newest lane
-      # also collects V8 coverage and uploads the report.
+      # also collects V8 coverage and uploads the report. Both keep the usual reporters and also
+      # write Vitest JSON results, which the pi-events conformance report reads below.
       - name: Unit tests
         if: ${{ !(matrix.os == 'ubuntu-latest' && matrix.track == 'newest') }}
-        run: npm test
+        run: npm test -- --reporter=default --reporter=github-actions --reporter=json --outputFile.json=test-results/pi-events/unit.json
 
       - name: Unit tests with coverage
         if: matrix.os == 'ubuntu-latest' && matrix.track == 'newest'
-        run: npm run test:coverage
+        run: npm run test:coverage -- --reporter=default --reporter=github-actions --reporter=json --outputFile.json=test-results/pi-events/unit.json
 
       # The coverage comment compares the totals with the PR's base commit, measured by the same unit run.
       - name: Check out the base commit
@@ -142,7 +143,28 @@ jobs:
       # Issue #12 concerns the line-host harness's cross-platform run only, not the real-host suite:
       # https://github.com/chunkhound/pi-schematic/issues/12
       - name: E2E tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --reporter=default --reporter=github-actions --reporter=json --outputFile.json=test-results/pi-events/e2e.json
+
+      # pi-events/v1 conformance: reports the portable fixture corpus results of the unit run
+      # (deterministic lane) and the E2E run (real-host lane) above against
+      # contracts/pi-events/v1/coverage.json (passing/partial/pending requirements, excluded
+      # fixtures, named lane exclusions), without running any test again. It fails when a fixture
+      # fails, when a lane's test file did not run or failed, or when a lane's results are missing.
+      # Each OS runs the readonly real-host fixture of its own sandbox backend (bwrap, sandbox-exec
+      # or classifier only); the others are reported as exclusions.
+      - name: pi-events conformance report
+        if: ${{ !cancelled() }}
+        run: node scripts/conformance-report.mjs --real-host --results test-results/pi-events --json test-results/pi-events/conformance-report.json
+
+      - name: Upload pi-events conformance report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pi-events-conformance-${{ matrix.os }}-${{ matrix.track }}-attempt-${{ github.run_attempt }}
+          path: test-results/pi-events/
+          if-no-files-found: warn
+          overwrite: true
+          retention-days: 30
 
       # The packed extension is exercised from a foreign cwd with the latest host.
       - name: Packed latest Pi host contract

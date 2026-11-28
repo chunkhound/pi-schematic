@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/model_groups_loaded.json",
+  "title": "schematic:model_groups_loaded",
+  "description": "Model Groups loaded and validated at session start.",
+  "type": "object",
+  "required": ["v", "ts", "sessionId"],
+  "oneOf": [
+    {
+      "title": "loaded",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "groupCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "projectScopeEnabled": {
+          "type": "boolean"
+        },
+        "unavailableCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "overrideCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "emptyModalityCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "staleModalityOverrideCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "loadIssueCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "groupCount",
+        "projectScopeEnabled",
+        "unavailableCount",
+        "overrideCount",
+        "emptyModalityCount",
+        "staleModalityOverrideCount",
+        "loadIssueCount"
+      ],
+      "unevaluatedProperties": false
+    }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["v", "ts", "sessionId"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

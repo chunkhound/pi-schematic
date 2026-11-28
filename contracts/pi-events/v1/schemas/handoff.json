@@ -1,0 +1,585 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/handoff.json",
+  "title": "schematic:handoff",
+  "description": "One handoff lifecycle phase. Producer shape: closed per phase.",
+  "type": "object",
+  "required": ["v", "ts", "sessionId", "phase"],
+  "properties": {
+    "phase": {
+      "enum": ["refused", "rejected", "staged", "completed", "failed", "abandoned"]
+    }
+  },
+  "allOf": [
+    {
+      "$comment": "instructionSource human means a /handoff direction supplied the instruction, so a required request was pending: trigger requested.",
+      "anyOf": [
+        {
+          "properties": {
+            "trigger": {
+              "const": "requested"
+            }
+          }
+        },
+        {
+          "properties": {
+            "instructionSource": {
+              "const": "model"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "$comment": "enforcementAttempts appears on staged/rejected exactly when a required request was pending (trigger requested); never on other phases (each variant forbids it).",
+      "anyOf": [
+        {
+          "properties": {
+            "phase": {
+              "enum": ["refused", "completed", "failed", "abandoned"]
+            }
+          }
+        },
+        {
+          "properties": {
+            "trigger": {
+              "const": "requested"
+            }
+          },
+          "required": ["enforcementAttempts"]
+        },
+        {
+          "properties": {
+            "trigger": {
+              "const": "model"
+            }
+          },
+          "not": {
+            "required": ["enforcementAttempts"]
+          }
+        }
+      ]
+    }
+  ],
+  "oneOf": [
+    {
+      "title": "refused",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "refused"
+        },
+        "handoffId": {
+          "const": null
+        },
+        "refuseReason": {
+          "enum": ["not_alone", "extra_call", "failed_in_run", "readonly_blocked"]
+        }
+      },
+      "required": ["toolCallId", "trigger", "instructionSource", "readonly", "phase", "handoffId", "refuseReason"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "rejected before the usage read",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "rejected"
+        },
+        "handoffId": {
+          "const": null
+        },
+        "rejectReason": {
+          "const": "already_staged"
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["toolCallId", "trigger", "instructionSource", "readonly", "phase", "handoffId", "rejectReason"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "rejected: empty instruction",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "rejected"
+        },
+        "handoffId": {
+          "const": null
+        },
+        "rejectReason": {
+          "const": "empty_instruction"
+        },
+        "contextTokens": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "contextPercent": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["toolCallId", "trigger", "instructionSource", "readonly", "phase", "handoffId", "rejectReason", "contextTokens", "contextPercent"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "rejected: usage unavailable",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "rejected"
+        },
+        "handoffId": {
+          "const": null
+        },
+        "rejectReason": {
+          "const": "usage_unavailable"
+        },
+        "contextTokens": {
+          "const": null
+        },
+        "contextPercent": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["toolCallId", "trigger", "instructionSource", "readonly", "phase", "handoffId", "rejectReason", "contextTokens", "contextPercent"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "rejected: below threshold",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "rejected"
+        },
+        "handoffId": {
+          "const": null
+        },
+        "rejectReason": {
+          "const": "below_threshold"
+        },
+        "contextTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "contextPercent": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["toolCallId", "trigger", "instructionSource", "readonly", "phase", "handoffId", "rejectReason", "contextTokens", "contextPercent"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "staged",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "staged"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contextTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "contextPercent": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "instructionBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contextBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "discardRequested": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notebookPages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "topicSet": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "toolCallId",
+        "trigger",
+        "instructionSource",
+        "readonly",
+        "phase",
+        "handoffId",
+        "contextTokens",
+        "contextPercent",
+        "instructionBytes",
+        "contextBytes",
+        "discardRequested",
+        "notebookPages",
+        "topicSet"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "completed",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "completed"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "successorRan": {
+          "type": "boolean"
+        },
+        "pagesKept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pagesDiscarded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "discardNotPersisted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "toolCallId",
+        "trigger",
+        "instructionSource",
+        "readonly",
+        "phase",
+        "handoffId",
+        "successorRan",
+        "pagesKept",
+        "pagesDiscarded",
+        "discardNotPersisted",
+        "durationMs"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "failed: successor not persisted",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "failed"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "failReason": {
+          "const": "successor_not_persisted"
+        },
+        "contextCut": {
+          "const": true
+        },
+        "requestStillPending": {
+          "const": false
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "toolCallId",
+        "trigger",
+        "instructionSource",
+        "readonly",
+        "phase",
+        "handoffId",
+        "failReason",
+        "contextCut",
+        "requestStillPending",
+        "durationMs"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "failed without a cut",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "failed"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "failReason": {
+          "enum": ["aborted", "turn_failed", "result_missing", "no_boundary", "not_persisted"]
+        },
+        "contextCut": {
+          "const": false
+        },
+        "requestStillPending": {
+          "type": "boolean"
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "toolCallId",
+        "trigger",
+        "instructionSource",
+        "readonly",
+        "phase",
+        "handoffId",
+        "failReason",
+        "contextCut",
+        "requestStillPending",
+        "durationMs"
+      ],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "abandoned",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "enum": ["model", "requested"]
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "phase": {
+          "const": "abandoned"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "abandonCause": {
+          "enum": ["tree", "new"]
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": ["toolCallId", "trigger", "instructionSource", "readonly", "phase", "handoffId", "abandonCause", "durationMs"],
+      "unevaluatedProperties": false
+    }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["v", "ts", "sessionId"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

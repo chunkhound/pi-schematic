@@ -20,6 +20,21 @@
     "name": "ChunkHound",
     "url": "https://github.com/chunkhound"
   },
+  "exports": {
+    ".": "./index.ts",
+    "./events": {
+      "types": "./event-types.ts"
+    },
+    "./package.json": "./package.json",
+    "./*": "./*"
+  },
+  "typesVersions": {
+    "*": {
+      "events": [
+        "./event-types.ts"
+      ]
+    }
+  },
   "files": [
     "/*.ts",
     "!/vitest.config.ts",
@@ -28,6 +43,9 @@
     "notebook/",
     "spawn/",
     "time/",
+    "contracts/pi-events/v1/manifest.json",
+    "contracts/pi-events/v1/schemas/",
+    "docs/contracts/pi-events-v1.md",
     "CHANGELOG.md"
   ],
   "peerDependencies": {
@@ -46,6 +64,8 @@
     "test:snapshots:update": "vitest run --project unit --update=all tests/unit/render-snapshots.test.ts",
     "test:compat:current": "node ./scripts/test-compat-current.mjs",
     "test:package-host": "node ./scripts/test-package-host.mjs",
+    "test:conformance": "node ./scripts/conformance-report.mjs",
+    "test:conformance:real-host": "node ./scripts/conformance-report.mjs --real-host",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "knip": "knip",

@@ -1,0 +1,584 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/notebook.json",
+  "title": "schematic:notebook",
+  "description": "Notebook write/read/index/topic/rebuild facts. pageHash is never emitted by this producer. A2 is pending upstream acceptance.",
+  "type": "object",
+  "required": ["v", "ts", "sessionId", "op"],
+  "properties": {
+    "op": {
+      "enum": ["write", "read", "index", "topic_set", "rebuilt"]
+    }
+  },
+  "oneOf": [
+    {
+      "title": "write stored (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "op": {
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "const": "stored"
+        },
+        "overwrite": {
+          "type": "boolean"
+        },
+        "storedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storedLines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "clipped": {
+          "type": "boolean"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "inputBytes", "outcome", "overwrite", "storedBytes", "storedLines", "clipped"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "write rejected by size (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "op": {
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "const": "rejected"
+        },
+        "rejectReason": {
+          "enum": ["first_line_too_long", "empty_after_truncation"]
+        },
+        "overwrite": {
+          "type": "boolean"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "inputBytes", "outcome", "rejectReason", "overwrite"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "read found (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "op": {
+          "const": "read"
+        },
+        "found": {
+          "const": true
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readClipped": {
+          "type": "boolean"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "found", "bytes", "readClipped"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "read missing (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "op": {
+          "const": "read"
+        },
+        "found": {
+          "const": false
+        },
+        "bytes": {
+          "const": 0
+        },
+        "readClipped": {
+          "const": false
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "found", "bytes", "readClipped"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "index (parent)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "op": {
+          "const": "index"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "write stored (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "const": "stored"
+        },
+        "overwrite": {
+          "type": "boolean"
+        },
+        "storedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storedLines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "clipped": {
+          "type": "boolean"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "inputBytes", "outcome", "overwrite", "storedBytes", "storedLines", "clipped"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "write rejected by size (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "const": "rejected"
+        },
+        "rejectReason": {
+          "enum": ["first_line_too_long", "empty_after_truncation"]
+        },
+        "overwrite": {
+          "type": "boolean"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "inputBytes", "outcome", "rejectReason", "overwrite"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "read found (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "const": "read"
+        },
+        "found": {
+          "const": true
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readClipped": {
+          "type": "boolean"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "found", "bytes", "readClipped"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "read missing (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "const": "read"
+        },
+        "found": {
+          "const": false
+        },
+        "bytes": {
+          "const": 0
+        },
+        "readClipped": {
+          "const": false
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "found", "bytes", "readClipped"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "index (child)",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "const": "index"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "write rejected: invalidated child",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "const": "rejected"
+        },
+        "rejectReason": {
+          "const": "invalidated"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "inputBytes", "outcome", "rejectReason"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "topic set without a boundary",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "op": {
+          "const": "topic_set"
+        },
+        "topicSource": {
+          "enum": ["human", "agent"]
+        },
+        "topicOutcome": {
+          "enum": ["set", "unchanged", "refused"]
+        },
+        "boundary": {
+          "const": false
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "topicSource", "topicOutcome", "boundary"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "topic changed",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "op": {
+          "const": "topic_set"
+        },
+        "topicSource": {
+          "enum": ["human", "agent"]
+        },
+        "topicOutcome": {
+          "const": "changed"
+        },
+        "boundary": {
+          "type": "boolean"
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "topicSource", "topicOutcome", "boundary"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "rebuilt",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "const": "parent"
+        },
+        "spawnId": {
+          "const": null
+        },
+        "op": {
+          "const": "rebuilt"
+        },
+        "rebuildCause": {
+          "enum": ["tree", "handoff", "session_start", "new"],
+          "description": "Amendment pending upstream acceptance: A2 adds session_start and new."
+        }
+      },
+      "required": ["op", "origin", "spawnId", "pageCount", "epoch", "rebuildCause"],
+      "unevaluatedProperties": false
+    }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["v", "ts", "sessionId"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

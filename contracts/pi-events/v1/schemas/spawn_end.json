@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/spawn_end.json",
+  "title": "schematic:spawn_end",
+  "description": "Exactly one per spawn invocation. A3 (unknown rejection) is an amendment pending upstream acceptance.",
+  "type": "object",
+  "required": ["v", "ts", "sessionId", "outcome"],
+  "properties": {
+    "outcome": {
+      "enum": ["success", "aborted", "error", "invalidated", "rejected"]
+    }
+  },
+  "oneOf": [
+    {
+      "title": "rejected before route",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "attempts": {
+          "const": 0
+        },
+        "childSessionId": {
+          "const": null
+        },
+        "outcome": {
+          "const": "rejected"
+        },
+        "errorKind": {
+          "enum": ["no_model", "constraint_invalid"]
+        }
+      },
+      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "rejected: route",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "attempts": {
+          "const": 0
+        },
+        "childSessionId": {
+          "const": null
+        },
+        "outcome": {
+          "const": "rejected"
+        },
+        "errorKind": {
+          "const": "route"
+        },
+        "routeErrorReason": {
+          "enum": ["empty", "no-usable-models", "missing-modality", "constraint-unsatisfied"]
+        }
+      },
+      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "rejected: session create",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "attempts": {
+          "const": 0
+        },
+        "childSessionId": {
+          "const": null
+        },
+        "outcome": {
+          "const": "rejected"
+        },
+        "errorKind": {
+          "const": "session_create"
+        },
+        "route": {
+          "$ref": "#/$defs/route"
+        }
+      },
+      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind", "route"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "rejected: unknown",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "attempts": {
+          "const": 0
+        },
+        "childSessionId": {
+          "const": null
+        },
+        "outcome": {
+          "const": "rejected"
+        },
+        "errorKind": {
+          "const": "unknown",
+          "description": "Amendment pending upstream acceptance: A3."
+        },
+        "route": {
+          "$ref": "#/$defs/route"
+        }
+      },
+      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "child: success, aborted or invalidated",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "attempts": {
+          "const": 1
+        },
+        "childSessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "route": {
+          "$ref": "#/$defs/route"
+        },
+        "thinkingEffective": {
+          "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        },
+        "statsUnavailable": {
+          "const": true
+        },
+        "resultBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "enum": ["success", "aborted", "invalidated"]
+        }
+      },
+      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "route", "thinkingEffective", "resultBytes", "truncated"],
+      "unevaluatedProperties": false
+    },
+    {
+      "title": "child: error",
+      "allOf": [
+        {
+          "$ref": "#/$defs/base"
+        }
+      ],
+      "properties": {
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "attempts": {
+          "const": 1
+        },
+        "childSessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "route": {
+          "$ref": "#/$defs/route"
+        },
+        "thinkingEffective": {
+          "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        },
+        "statsUnavailable": {
+          "const": true
+        },
+        "resultBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "outcome": {
+          "const": "error"
+        },
+        "errorKind": {
+          "enum": ["child_error", "no_output", "prompt", "cleanup", "unknown"]
+        }
+      },
+      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "route", "thinkingEffective", "resultBytes", "truncated", "errorKind"],
+      "unevaluatedProperties": false
+    }
+  ],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "required": ["v", "ts", "sessionId"],
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    },
+    "route": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "inherited"
+            }
+          },
+          "required": ["status"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "routed"
+            },
+            "group": {
+              "type": "string",
+              "minLength": 1
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1
+            },
+            "modelId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["status", "group", "provider", "modelId"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {
+              "const": "unknown-fallback"
+            },
+            "requestedGroup": {
+              "type": "string",
+              "minLength": 1
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1
+            },
+            "modelId": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["status", "requestedGroup", "provider", "modelId"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}
