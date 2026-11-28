@@ -1,0 +1,62 @@
+{
+  "id": "HO-REJ-004",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Context below the threshold is rejected below_threshold with the estimated tokens (percent \u00d7 window), not a fresh read",
+  "requirements": ["HO-REJ-below_threshold"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": null,
+      "percent": 10,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "go"
+      }
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "rejected",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": null,
+          "rejectReason": "below_threshold",
+          "contextTokens": 20000,
+          "contextPercent": 10
+        }
+      }
+    ],
+    "observations": {
+      "tool.h1": {
+        "ok": false,
+        "error": "Context at ~10% (~20000 tokens estimated from context usage); handoff unavailable yet. Continue working and retry."
+      }
+    }
+  }
+}

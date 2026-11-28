@@ -10,7 +10,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REPO_ROOT } from "../paths.js";
 import { isObserverListenerError, REAL_HOST_TEST_TIMEOUT_MS, withRealHost } from "./real-host.js";
-import { isJsonObject, OBSERVED_EVENT_CHANNELS, PROBE_COMMAND, PROBE_PING_CHANNEL } from "./real-host-protocol.js";
+import { cutHandoffId, isJsonObject, OBSERVED_EVENT_CHANNELS, PROBE_COMMAND, PROBE_PING_CHANNEL, type ObservedEventRecord } from "./real-host-protocol.js";
+import { HANDOFF_SUCCESSOR_CUSTOM_TYPE } from "../../handoff/format.js";
+
+/** The payloads the observer recorded on `channel`, in delivery order. */
+function payloadsOn(records: ObservedEventRecord[], channel: string): Record<string, unknown>[] {
+	return records.flatMap((record) => (record.kind === "event" && record.channel === channel && isJsonObject(record.payload) ? [record.payload] : []));
+}
 
 describe("public events on the real pi.events bus", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, () => {
 	it("the observer error filter accepts only the intentional thrower's error", () => {
@@ -57,5 +63,53 @@ describe("public events on the real pi.events bus", { timeout: REAL_HOST_TEST_TI
 			]);
 			const { entries: after } = await host.entries();
 			expect(after, "the observer adds no session entries").toStrictEqual(before);
+		}));
+
+	it("a /handoff answered by a lone handoff call emits staged then completed, joined by handoffId to the persisted cut and successor", async (t) =>
+		withRealHost(t, async (host) => {
+			await host.arm([{ name: "handoff", arguments: { context: "SENTINEL-CONTEXT-E2E" } }]);
+			await host.turn("/handoff SENTINEL-DIRECTION-E2E", 1);
+
+			const records = host.observedEvents();
+			const { entries } = await host.entries();
+			const cutIds = entries.flatMap((entry) => {
+				const id = cutHandoffId(entry);
+				return id === null ? [] : [id];
+			});
+			const successorIds = entries.flatMap((entry) =>
+				entry.type === "custom_message" && entry.customType === HANDOFF_SUCCESSOR_CUSTOM_TYPE && isJsonObject(entry.details) ? [entry.details.handoffId] : [],
+			);
+			const [handoffId] = cutIds;
+			expect(typeof handoffId, "exactly one persisted cut").toBe("string");
+			expect(successorIds, "the persisted successor joins the cut").toStrictEqual([handoffId]);
+
+			// One staged lifecycle, closed once, joined to the persisted cut and successor; the
+			// request opens and is fulfilled by that handoff.
+			const pick = (payload: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.map((key) => [key, payload[key]]));
+			const handoffs = payloadsOn(records, "schematic:handoff");
+			const requests = payloadsOn(records, "schematic:handoff_request");
+			expect({
+				handoffs: handoffs.map((payload) => pick(payload, ["phase", "handoffId", "trigger", "instructionSource", "successorRan"])),
+				durationOk: handoffs.map((payload) => (typeof payload.durationMs === "number" ? payload.durationMs >= 0 : "none")),
+				requests: requests.map((payload) => pick(payload, ["action", "source", "handoffId"])),
+				sameRequest: requests.length === 2 && typeof requests[0].requestId === "string" && requests[0].requestId === requests[1].requestId,
+			}).toStrictEqual({
+				handoffs: [
+					{ phase: "staged", handoffId, trigger: "requested", instructionSource: "human", successorRan: undefined },
+					{ phase: "completed", handoffId, trigger: "requested", instructionSource: "human", successorRan: true },
+				],
+				durationOk: ["none", true],
+				requests: [
+					{ action: "requested", source: "command", handoffId: undefined },
+					{ action: "fulfilled", source: "command", handoffId },
+				],
+				sameRequest: true,
+			});
+
+			const schematic = records.filter((record) => record.kind === "event" && record.channel.startsWith("schematic:"));
+			expect(
+				{ leaks: JSON.stringify(schematic).includes("SENTINEL"), unfrozen: schematic.filter((record) => record.kind === "event" && !record.deepFrozen) },
+				"no instruction or context text reaches a payload, and every payload is deeply frozen",
+			).toStrictEqual({ leaks: false, unfrozen: [] });
 		}));
 });

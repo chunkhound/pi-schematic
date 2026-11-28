@@ -3,8 +3,9 @@
 
 import type { ActionHandler } from "../world.js";
 import { COMMON_ACTIONS } from "./common.js";
+import { HANDOFF_ACTIONS } from "./handoff.js";
 
-const families: Record<string, ActionHandler>[] = [COMMON_ACTIONS];
+const families: Record<string, ActionHandler>[] = [COMMON_ACTIONS, HANDOFF_ACTIONS];
 
 function merge(registries: Record<string, ActionHandler>[]): Record<string, ActionHandler> {
 	const merged: Record<string, ActionHandler> = {};

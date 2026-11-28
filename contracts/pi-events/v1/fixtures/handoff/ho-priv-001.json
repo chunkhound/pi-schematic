@@ -1,0 +1,121 @@
+{
+  "id": "HO-PRIV-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Instruction, context, direction and page names never reach any handoff or request payload, across staging, completion and failure",
+  "requirements": ["PRIV-SENTINEL", "PRIV-KEYS"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids", "branch-persistence"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "SENTINEL-PAGE-P",
+        "content": "SENTINEL-BODY-P"
+      }
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "SENTINEL-DIRECTION-P ünï"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "SENTINEL-IGNORED-P",
+        "context": "SENTINEL-CONTEXT-P",
+        "discardPages": ["SENTINEL-PAGE-P"]
+      }
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ],
+      "drop": "successor"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h2",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h2",
+      "args": {
+        "nextInstruction": "SENTINEL-INSTRUCTION-P"
+      }
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h2"
+        }
+      ]
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    }
+  ],
+  "assert": {
+    "terminals": "atMostOne",
+    "forbidPayloadText": ["SENTINEL", "ünï"],
+    "count": [
+      {
+        "select": "event(schematic:handoff,staged)",
+        "n": 2
+      },
+      {
+        "select": "event(schematic:handoff,failed)",
+        "n": 1
+      },
+      {
+        "select": "event(schematic:handoff,completed)",
+        "n": 1
+      }
+    ]
+  }
+}

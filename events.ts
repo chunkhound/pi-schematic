@@ -152,6 +152,34 @@ export function emitPublic<C extends SchematicEventChannel>(owner: object, chann
 	}
 }
 
+/**
+ * A fact captured at its decision point whose emission waits until the owning transition's internal
+ * reactions are done (contract docs/contracts/pi-events-v1.md §5). Build it with `publicFact`, emit a transition's facts in order with
+ * `emitFacts`. A fact never throws.
+ */
+export type PublicFact = () => void;
+
+/** A fact that does nothing (an absent lifecycle, or one already settled). */
+export const NO_FACT: PublicFact = () => undefined;
+
+/** Capture `payload` now as a fact for `channel`; `ts` is stamped when the fact is emitted. */
+export function publicFact<C extends SchematicEventChannel>(owner: object, channel: C, payload: PublicEventInput<C>): PublicFact {
+	return () => {
+		emitPublic(owner, channel, payload);
+	};
+}
+
+/** Emit `facts` in order. Never throws. */
+export function emitFacts(facts: readonly PublicFact[]): void {
+	for (const fact of facts) {
+		try {
+			fact();
+		} catch {
+			// A fact never throws; this guards the caller anyway.
+		}
+	}
+}
+
 /** Immutable identity and start clock of one lifecycle, captured at its opening decision. */
 export interface LifecycleContext {
 	/** The originating parent session; late facts keep it instead of a replacement session's. */

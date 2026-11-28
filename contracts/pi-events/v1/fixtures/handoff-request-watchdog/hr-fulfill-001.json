@@ -1,0 +1,173 @@
+{
+  "id": "HR-FULFILL-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Confirmed cut with a pending request: rebuilt/handoff \u2192 request fulfilled (handoff ID) \u2192 handoff completed",
+  "requirements": ["HR-FULFILLED"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids", "branch-persistence"],
+  "given": {
+    "sessionId": "s-hr",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "go"
+    },
+    {
+      "act": "advanceClock",
+      "ms": 5
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {}
+    },
+    {
+      "act": "advanceClock",
+      "ms": 5
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ]
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "requestId": "req-1",
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600005,
+          "sessionId": "s-hr",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "enforcementAttempts": 0,
+          "instructionBytes": 2,
+          "contextBytes": 0,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600010,
+          "sessionId": "s-hr",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600010,
+          "sessionId": "s-hr",
+          "requestId": "req-1",
+          "action": "fulfilled",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": null,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "durationMs": 10
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600010,
+          "sessionId": "s-hr",
+          "phase": "completed",
+          "toolCallId": "h1",
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "successorRan": true,
+          "pagesKept": 0,
+          "pagesDiscarded": 0,
+          "discardNotPersisted": 0,
+          "durationMs": 5
+        }
+      }
+    ]
+  }
+}

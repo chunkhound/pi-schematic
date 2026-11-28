@@ -1,0 +1,78 @@
+{
+  "id": "HO-REF-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A handoff sharing its message with another call is refused not_alone at its tool_call; nothing is staged",
+  "requirements": ["HO-REF-not_alone", "HO-REF-PRECEDENCE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "r1",
+          "name": "read"
+        },
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "go"
+      }
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "refused",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": null,
+          "refuseReason": "not_alone"
+        }
+      }
+    ],
+    "absent": ["event(schematic:handoff,staged)"],
+    "observations": {
+      "tool.h1": {
+        "ok": true,
+        "value": {
+          "blocked": true,
+          "reason": "Not run: handoff must be the only tool call in its message. The other calls in this message were handled on their own; call handoff alone in your next message.",
+          "terminate": true
+        }
+      }
+    }
+  }
+}

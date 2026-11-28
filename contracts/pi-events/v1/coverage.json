@@ -13,7 +13,7 @@
       "fixtures": ["OBS-ISOLATION-001", "PRIV-COMMON-001", "EV-SESSION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-SESSION-NULL",
@@ -22,7 +22,7 @@
       "fixtures": ["EV-SESSION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-FRESH",
@@ -31,7 +31,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-FREEZE",
@@ -40,7 +40,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-NO-CONTEXT-GROWTH",
@@ -49,7 +49,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-REALHOST-BUS",
@@ -59,331 +59,310 @@
       "suites": ["tests/e2e/public-events.test.ts"],
       "lanes": ["real-host"],
       "status": "partial",
-      "note": "Partial: tests/e2e/public-events.test.ts proves an ordinary extension on the real pi.events bus receives frozen payloads another extension emits and that the observer subscribes to exactly the contract's channels; no schematic:* real-host fixture exists yet (later layers of the #119 stack)."
+      "note": "Partial: tests/e2e/public-events.test.ts proves an ordinary extension on the real pi.events bus receives frozen payloads another extension emits, that the observer subscribes to exactly the contract's channels, and (handoff join test) that schematic-emitted handoff and handoff_request facts reach the real bus joined to the persisted cut and successor; no schematic:* real-host fixture exists yet (later layers of the #119 stack)."
     },
     {
       "id": "HO-REF-not_alone",
       "family": "handoff",
       "description": "Refusal not_alone: no stage, null handoffId, no duration; existing precedence",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HO-REF-001"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "HO-REF-extra_call",
       "family": "handoff",
       "description": "Refusal extra_call: no stage, null handoffId, no duration; existing precedence",
-      "fixtures": [],
+      "fixtures": ["HO-REF-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-REF-failed_in_run",
       "family": "handoff",
       "description": "Refusal failed_in_run: no stage, null handoffId, no duration; existing precedence",
-      "fixtures": [],
+      "fixtures": ["HO-REF-003"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Additional fixtures (PROP-TRACE-001) arrive in a later layer of the #119 stack."
     },
     {
       "id": "HO-REF-readonly_blocked",
       "family": "handoff",
       "description": "Refusal readonly_blocked: no stage, null handoffId, no duration; existing precedence",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HO-REF-004"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "HO-REF-PRECEDENCE",
       "family": "handoff",
       "description": "Competing refusal conditions follow existing precedence; readonly handoff refusal emits only the handoff fact",
-      "fixtures": [],
+      "fixtures": ["HO-REF-001", "HO-REF-004", "HO-REF-005"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-REJ-already_staged",
       "family": "handoff",
       "description": "Rejection already_staged: existing error unchanged; usage fields per §2.5",
-      "fixtures": [],
+      "fixtures": ["HO-REJ-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-REJ-empty_instruction",
       "family": "handoff",
       "description": "Rejection empty_instruction: existing error unchanged; usage fields per §2.5",
-      "fixtures": [],
+      "fixtures": ["HO-REJ-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-REJ-usage_unavailable",
       "family": "handoff",
       "description": "Rejection usage_unavailable: existing error unchanged; usage fields per §2.5",
-      "fixtures": [],
+      "fixtures": ["HO-REJ-003"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-REJ-below_threshold",
       "family": "handoff",
       "description": "Rejection below_threshold: existing error unchanged; usage fields per §2.5",
-      "fixtures": [],
+      "fixtures": ["HO-REJ-004"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-REJ-NO-TERMINATE-STAGED",
       "family": "handoff",
       "description": "A second rejected call does not terminate the first staged lifecycle",
-      "fixtures": [],
+      "fixtures": ["HO-REJ-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-STAGE-FIELDS",
       "family": "handoff",
       "description": "Staged trigger, instruction source, readonly, metrics, UTF-8 byte sizes, discard/page counts, topic presence",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HO-STAGE-001"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "HO-STAGE-NO-EARLY-TERMINAL",
       "family": "handoff",
       "description": "No terminal at tool return or draft submission",
-      "fixtures": [],
+      "fixtures": ["HO-END-006", "HO-REJ-001", "HO-STAGE-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-END-COMPLETED",
       "family": "handoff",
       "description": "Completed with successor turn and with run settling before it; cut/successor ID joins",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HO-END-001", "HO-END-002"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host lane: tests/e2e/public-events.test.ts joins staged/completed handoffId (and the fulfilled request) to the persisted cut and successor details.handoffId. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "HO-END-FAIL-aborted",
       "family": "handoff",
       "description": "Failed aborted with contextCut, request survival, duration",
-      "fixtures": [],
+      "fixtures": ["HO-END-003"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-END-FAIL-turn_failed",
       "family": "handoff",
       "description": "Failed turn_failed with contextCut, request survival, duration",
-      "fixtures": [],
+      "fixtures": ["HO-END-004"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-END-FAIL-result_missing",
       "family": "handoff",
       "description": "Failed result_missing with contextCut, request survival, duration",
-      "fixtures": [],
+      "fixtures": ["HO-END-005"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-END-FAIL-no_boundary",
       "family": "handoff",
       "description": "Failed no_boundary with contextCut, request survival, duration",
-      "fixtures": [],
+      "fixtures": ["HO-END-006"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-END-FAIL-not_persisted",
       "family": "handoff",
       "description": "Failed not_persisted with contextCut, request survival, duration",
-      "fixtures": [],
+      "fixtures": ["HO-END-007", "HO-END-010", "HR-CANCEL-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-END-FAIL-successor_not_persisted",
       "family": "handoff",
       "description": "Failed successor_not_persisted with contextCut, request survival, duration",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HO-END-008", "HO-END-009"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "HO-END-ABANDON-tree",
       "family": "handoff",
       "description": "Abandoned by /tree",
-      "fixtures": [],
+      "fixtures": ["HO-END-011"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HO-END-ABANDON-new",
       "family": "handoff",
       "description": "Abandoned by /new",
-      "fixtures": [],
+      "fixtures": ["HO-END-012", "HO-END-013", "HO-END-014"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Deterministic host keeps one instance across /new; pi loads a fresh instance, whose predecessor emits the terminals from session_shutdown(new) (same builders, idempotent)."
     },
     {
       "id": "HO-END-ONE-TERMINAL",
       "family": "handoff",
       "description": "Repeated settlement callbacks yield exactly one terminal",
-      "fixtures": [],
+      "fixtures": ["HO-END-001", "HO-END-002", "HO-END-003", "HO-END-008", "HO-END-011", "HO-END-012", "HO-END-013", "HO-END-014"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HR-REQUESTED",
       "family": "handoff-request-watchdog",
       "description": "requested from /handoff with source/instructionSource/eligible(null)/counters",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HO-END-010", "HR-REQ-001", "HR-REQ-002"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "HR-PROMOTED",
       "family": "handoff-request-watchdog",
       "description": "promoted from a topic boundary",
-      "fixtures": [],
+      "fixtures": ["HR-PROMOTE-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HR-FULFILLED",
       "family": "handoff-request-watchdog",
       "description": "fulfilled with the completing handoffId",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HR-FULFILL-001"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host lane: tests/e2e/public-events.test.ts joins staged/completed handoffId (and the fulfilled request) to the persisted cut and successor details.handoffId. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "HR-CANCELLED",
       "family": "handoff-request-watchdog",
       "description": "cancelled when the enforcement budget runs out",
-      "fixtures": [],
+      "fixtures": ["HR-CANCEL-001", "HR-CANCEL-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HR-CLEARED-tree",
       "family": "handoff-request-watchdog",
       "description": "cleared/tree (A1 where applicable)",
-      "fixtures": [],
+      "fixtures": ["HO-END-011", "HR-PROMOTE-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HR-CLEARED-new",
       "family": "handoff-request-watchdog",
       "description": "cleared/new (A1 where applicable)",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HO-END-012", "HO-END-013", "HO-END-014"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "HR-CLEARED-replaced",
       "family": "handoff-request-watchdog",
       "description": "cleared/replaced (A1 where applicable)",
-      "fixtures": [],
+      "fixtures": ["HR-REPLACE-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "HR-CLEARED-successor_not_persisted",
       "family": "handoff-request-watchdog",
       "description": "cleared/successor_not_persisted (A1 where applicable)",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HR-LOST-001"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "HR-REPLACE-ORDER",
       "family": "handoff-request-watchdog",
       "description": "Replacement: old cleared/replaced before new requested; distinct IDs; fresh counters/clock",
-      "fixtures": [],
+      "fixtures": ["HR-REPLACE-001", "HR-REPLACE-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "WD-default",
       "family": "handoff-request-watchdog",
       "description": "One default event per injected nudge",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["WD-DEFAULT-001"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "WD-topic_boundary",
       "family": "handoff-request-watchdog",
       "description": "One topic_boundary event per injected nudge",
-      "fixtures": [],
+      "fixtures": ["WD-BOUNDARY-001", "WD-SUPPRESS-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "WD-requested_handoff",
       "family": "handoff-request-watchdog",
       "description": "One requested_handoff event per injected nudge",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HR-CANCEL-001", "HR-PROMOTE-001", "WD-REQ-001"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "WD-SUPPRESSED",
       "family": "handoff-request-watchdog",
       "description": "No event for throttled, readonly-suppressed, ineligible, already-staged or budget-exhausted nudges",
-      "fixtures": [],
+      "fixtures": ["WD-DEFAULT-001", "WD-SUPPRESS-001", "WD-SUPPRESS-002", "WD-SUPPRESS-003", "WD-SUPPRESS-004", "WD-SUPPRESS-005"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Throttle, below-30%, readonly suppression, advised human boundary and per-callback counting (WD-DEFAULT-001, WD-SUPPRESS-001/002). Direct fixtures: already-staged handoff with a pending request (WD-SUPPRESS-003: a rejected /handoff and an already_staged call inject and emit nothing; the staged run is not counted), budget exhaustion (WD-SUPPRESS-004: no requested_handoff nudge or fact after cancellation; repeated and later settles emit nothing) and a model-staged handoff without a request (WD-SUPPRESS-005). Every watchdog event is matched to a context hook whose observation shows the injected nudge, and every suppressed hook to an empty one."
     },
     {
       "id": "WD-COUNTER",
       "family": "handoff-request-watchdog",
       "description": "Counter advances once per eligible nudged settled run",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HR-CANCEL-001", "HR-REPLACE-001", "WD-REQ-001", "WD-SUPPRESS-002", "WD-SUPPRESS-003", "WD-SUPPRESS-004"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "SP-START-PUBLISHED",
@@ -695,19 +674,19 @@
       "id": "NB-REBUILD-tree",
       "family": "notebook",
       "description": "rebuilt/tree (A2 for session_start/new)",
-      "fixtures": [],
+      "fixtures": ["HO-END-011"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Additional fixtures (NB-REBUILD-003, NB-RACE-002, NB-RACE-004) arrive in a later layer of the #119 stack."
     },
     {
       "id": "NB-REBUILD-handoff",
       "family": "notebook",
       "description": "rebuilt/handoff (A2 for session_start/new)",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["HO-END-001", "HO-END-002", "HO-END-007"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Handoff fixtures assert rebuilt/handoff count/epoch after a discard (HO-END-001/002) and on a lost successor (HO-END-007). Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "NB-REBUILD-session_start",
@@ -1001,19 +980,19 @@
       "id": "PRIV-SENTINEL",
       "family": "common",
       "description": "No user-content sentinel appears in any payload value",
-      "fixtures": ["PRIV-COMMON-001"],
+      "fixtures": ["HO-PRIV-001", "HO-STAGE-001", "PRIV-COMMON-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "PRIV-KEYS",
       "family": "common",
       "description": "No sentinel appears as a payload key",
-      "fixtures": ["PRIV-COMMON-001"],
+      "fixtures": ["HO-PRIV-001", "PRIV-COMMON-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-BEHAVIOR",
@@ -1022,7 +1001,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-THROWER",
@@ -1031,7 +1010,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-MUTATOR",
@@ -1040,7 +1019,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-RETAINER",
@@ -1049,7 +1028,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-ASYNC",
@@ -1058,7 +1037,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-TRANSPORT",
@@ -1067,7 +1046,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "BEST-STALE",
@@ -1076,7 +1055,7 @@
       "fixtures": ["BEST-STALE-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "BEST-EXIT",

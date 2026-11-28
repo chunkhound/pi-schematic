@@ -1,0 +1,230 @@
+{
+  "$comment": "Direct already-staged suppression fixture without a pending request: staging does not by itself inject or report a nudge, and the rejected /handoff command opens no request.",
+  "id": "WD-SUPPRESS-005",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Model-staged handoff without a request: while staged, a throttled context hook and a rejected /handoff emit no watchdog fact; a band crossing injects one default nudge reporting the sample's ineligibility; after completion the throttled hook emits nothing",
+  "requirements": ["WD-SUPPRESSED"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids", "branch-persistence"],
+  "given": {
+    "sessionId": "s-wd",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 70000,
+      "percent": 35,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.band0"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "SENTINEL-INSTR-WD"
+      }
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.stagedThrottled"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "SENTINEL-DIR-WD",
+      "as": "command.again"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.stagedAfterRejectedCommand"
+    },
+    {
+      "act": "setContextUsage",
+      "usage": {
+        "tokens": 20000,
+        "percent": 55,
+        "contextWindow": 36000
+      }
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.stagedBand1Ineligible"
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ]
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.afterCompleted"
+    }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "contextPercent": 35,
+          "topicSet": false,
+          "readonly": false,
+          "kind": "default",
+          "handoffRequiredNow": false,
+          "eligible": true
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "contextTokens": 70000,
+          "contextPercent": 35,
+          "instructionBytes": 17,
+          "contextBytes": 0,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "contextPercent": 55,
+          "topicSet": false,
+          "readonly": false,
+          "kind": "default",
+          "handoffRequiredNow": false,
+          "eligible": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "durationMs": 0,
+          "phase": "completed",
+          "successorRan": true,
+          "pagesKept": 0,
+          "pagesDiscarded": 0,
+          "discardNotPersisted": 0
+        }
+      }
+    ],
+    "observations": {
+      "ctx.band0": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": "Context at 35% — choose your next step by topic fit.\nNo active notebook topic is set. Assign a short stable topic soon. If the work stays within that topic, prefer spawn for noisy subtasks. If the work shifts beyond it, prefer a deliberate handoff."
+        }
+      ],
+      "ctx.stagedThrottled": [],
+      "command.again": {
+        "ok": false,
+        "error": "A handoff is in progress; wait for it to complete before requesting another handoff."
+      },
+      "ctx.stagedAfterRejectedCommand": [],
+      "ctx.stagedBand1Ineligible": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": "Context at 55% — topic discipline matters now.\nNo active notebook topic is set. Assign a short stable topic soon. If the work stays within that topic, prefer spawn for noisy subtasks. If the work shifts beyond it, continue working until handoff is available."
+        }
+      ],
+      "ctx.afterCompleted": [],
+      "tool.h1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Handoff staged. This context is cut when the turn ends, and the successor continues in the same run."
+            }
+          ],
+          "details": {},
+          "terminate": true
+        }
+      },
+      "host.notifications": [
+        {
+          "message": "Handoff complete.",
+          "type": "info"
+        }
+      ]
+    }
+  }
+}

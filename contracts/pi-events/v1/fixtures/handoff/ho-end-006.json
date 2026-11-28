@@ -1,0 +1,118 @@
+{
+  "id": "HO-END-006",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A run that settles without the handoff's turn_end fails no_boundary; turn_start alone does not fail it",
+  "requirements": ["HO-END-FAIL-no_boundary", "HO-STAGE-NO-EARLY-TERMINAL"],
+  "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "go"
+      }
+    },
+    {
+      "act": "advanceClock",
+      "ms": 4
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "instructionBytes": 2,
+          "contextBytes": 0,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600004,
+          "sessionId": "s-ho",
+          "phase": "failed",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "failReason": "no_boundary",
+          "contextCut": false,
+          "requestStillPending": false,
+          "durationMs": 4
+        }
+      }
+    ],
+    "observations": {
+      "host.notifications": [
+        {
+          "message": "Handoff failed: the turn ended without writing the cut. The handoff can be retried.",
+          "type": "error"
+        }
+      ]
+    }
+  }
+}

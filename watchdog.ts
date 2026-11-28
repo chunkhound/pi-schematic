@@ -14,6 +14,8 @@ import type { NotebookTopicBoundaryHint } from "./notebook/topic.js";
 import { normalizeContextPercent } from "./handoff/eligibility.js";
 import { READONLY_HANDOFF_RETRY_ADVICE, buildReadonlyHandoffWaitNotice, buildReadonlyRequestedHandoffContinuation } from "./notifications.js";
 import { STATUS_KEY_HANDOFF } from "./tui.js";
+import { emitFacts, emitPublic, eventSessionId, type SessionSource } from "./events.js";
+import { requestTerminalFact } from "./handoff/events.js";
 
 /** Max settled runs in which the eligible handoff nudge was sent before a
  * required handoff auto-clears. 5 gives the model several response
@@ -91,17 +93,23 @@ Save durable findings to the notebook before handoff.`;
 No active notebook topic is set. ${noTopicUrgency}`;
 }
 
+type NudgeKind = "default" | "topic_boundary" | "requested_handoff";
+
 /** Pick the watchdog message; `nudgedHandoff` is the request an eligible required-handoff nudge is for. */
-function selectNudge(state: NudgeState, percent: number | null, eligible: boolean): { text: string; nudgedHandoff: RequestedHandoff | null } {
+function selectNudge(state: NudgeState, percent: number | null, eligible: boolean): { text: string; kind: NudgeKind; nudgedHandoff: RequestedHandoff | null } {
 	const pct = percent === null ? null : Math.round(percent);
 	const requestedHandoff = state.pendingRequestedHandoff;
 	if (requestedHandoff) {
-		return { text: buildRequestedHandoffNudge(state, requestedHandoff, eligible), nudgedHandoff: eligible ? requestedHandoff : null };
+		return {
+			text: buildRequestedHandoffNudge(state, requestedHandoff, eligible),
+			kind: "requested_handoff",
+			nudgedHandoff: eligible ? requestedHandoff : null,
+		};
 	}
 	if (state.pendingTopicBoundaryHint) {
-		return { text: buildBoundaryNudge(state.pendingTopicBoundaryHint, eligible), nudgedHandoff: null };
+		return { text: buildBoundaryNudge(state.pendingTopicBoundaryHint, eligible), kind: "topic_boundary", nudgedHandoff: null };
 	}
-	return { text: buildDefaultNudge(pct, state.activeNotebookTopic, eligible), nudgedHandoff: null };
+	return { text: buildDefaultNudge(pct, state.activeNotebookTopic, eligible), kind: "default", nudgedHandoff: null };
 }
 
 /** Build a watchdog message using the caller's current handoff eligibility. */
@@ -109,16 +117,41 @@ export function buildNudge(state: NudgeState, percent: number | null, eligible: 
 	return selectNudge(state, percent, eligible).text;
 }
 
+/** A selected nudge, with the public `schematic:watchdog` fact of its injection. */
+interface RecordedNudge {
+	text: string;
+	/** Emit the injected nudge's public fact; call once the context hook has applied its state changes. */
+	emitInjected(): void;
+}
+
 /**
  * Build the watchdog message the context hook sends. When it is the eligible
  * required-handoff nudge, mark it sent so `agent_settled` counts this run.
  */
-export function buildAndRecordNudge(state: NudgeState, percent: number | null, eligible: boolean): string {
-	const { text, nudgedHandoff } = selectNudge(state, percent, eligible);
+export function buildAndRecordNudge(state: SchematicState, ctx: SessionSource, percent: number | null, eligible: boolean): RecordedNudge {
+	const { text, kind, nudgedHandoff } = selectNudge(state, percent, eligible);
 	if (nudgedHandoff) {
 		nudgedHandoff.eligibleNudgeDelivered = true;
 	}
-	return text;
+	const fact = {
+		sessionId: eventSessionId(ctx),
+		contextPercent: percent,
+		topicSet: state.activeNotebookTopic !== null,
+		readonly: state.readonlyEnabled,
+	};
+	return {
+		text,
+		emitInjected: () => {
+			if (kind !== "requested_handoff") {
+				emitPublic(state, "schematic:watchdog", { ...fact, kind, handoffRequiredNow: false, eligible });
+			} else if (nudgedHandoff !== null) {
+				// The hand-off-now nudge: it marks this run, which the settle counts (settleCountsAttempt).
+				emitPublic(state, "schematic:watchdog", { ...fact, kind, handoffRequiredNow: true, eligible: true });
+			} else {
+				emitPublic(state, "schematic:watchdog", { ...fact, kind, handoffRequiredNow: false, eligible: false });
+			}
+		},
+	};
 }
 
 /**
@@ -153,10 +186,16 @@ export function registerWatchdog(pi: ExtensionAPI, state: SchematicState): void 
 		}
 		if (exhausted) {
 			const notice = buildHandoffCancellationNotice(state.readonlyEnabled);
+			// Budget evidence is not a fresh eligibility sample: eligible stays null.
+			const cancelled = requestTerminalFact(state, requestedHandoff, { action: "cancelled" });
 			state.pendingRequestedHandoff = null;
-			if (ctx.hasUI) {
-				ctx.ui.setStatus(STATUS_KEY_HANDOFF, undefined);
-				ctx.ui.notify(notice, "warning");
+			try {
+				if (ctx.hasUI) {
+					ctx.ui.setStatus(STATUS_KEY_HANDOFF, undefined);
+					ctx.ui.notify(notice, "warning");
+				}
+			} finally {
+				emitFacts([cancelled]);
 			}
 		}
 	});

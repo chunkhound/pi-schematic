@@ -1,0 +1,64 @@
+{
+  "id": "WD-BOUNDARY-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A topic boundary outside readonly emits one topic_boundary nudge (ineligible below the threshold) and is consumed",
+  "requirements": ["WD-topic_boundary"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-wd",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 2000,
+      "percent": 1,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "a"
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "b"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.after"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "kind": "topic_boundary",
+          "handoffRequiredNow": false,
+          "eligible": false,
+          "contextPercent": 1,
+          "topicSet": true,
+          "readonly": false
+        }
+      }
+    ],
+    "observations": {
+      "ctx.after": []
+    }
+  }
+}

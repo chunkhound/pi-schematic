@@ -9,6 +9,8 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { ModelGroupsBootValidation, ResolvedModelGroup } from "./model-groups/types.js";
 import type { FrontmatterEntry, FrontmatterIssue } from "./frontmatter-cache.js";
 import type { NotebookTopicBoundaryHint } from "./notebook/topic.js";
+import type { HandoffFailReason, HandoffRefuseReason } from "./event-types.js";
+import type { LifecycleContext } from "./events.js";
 
 /** A handoff accepted by the tool, kept until its turn_end boundary is confirmed or failed. */
 export interface StagedHandoff {
@@ -30,6 +32,33 @@ export interface StagedHandoff {
 	declineReason: string | null;
 }
 
+/**
+ * Public-event identity of one staged handoff (process memory only, never persisted), kept beside
+ * the staged handoff so its own shape is unchanged. Captured when the tool accepts the call.
+ */
+export interface StagedHandoffRecord {
+	/** Originating session and the handoff's start clock (acceptance). */
+	readonly lifecycle: LifecycleContext;
+	readonly trigger: "model" | "requested";
+	readonly instructionSource: "human" | "model";
+	/** The typed reason `turn_end` declined the cut for; set with `declineReason`. */
+	declineKind: Exclude<HandoffFailReason, "successor_not_persisted"> | null;
+	/** Set once the handoff's single terminal fact has been captured. */
+	settled: boolean;
+}
+
+const stagedRecords = new WeakMap<StagedHandoff, StagedHandoffRecord>();
+
+/** Attach public-event identity to a freshly staged handoff. */
+export function recordStagedHandoff(staged: StagedHandoff, record: StagedHandoffRecord): void {
+	stagedRecords.set(staged, record);
+}
+
+/** The public-event identity of `staged`, if the handoff tool staged it. */
+export function stagedHandoffRecord(staged: StagedHandoff): StagedHandoffRecord | undefined {
+	return stagedRecords.get(staged);
+}
+
 /** A required handoff request; lifecycle on `SchematicState.pendingRequestedHandoff`. */
 export interface RequestedHandoff {
 	/** True only after the current session has actually called the handoff tool. */
@@ -42,9 +71,40 @@ export interface RequestedHandoff {
 	nextInstruction: string | null;
 }
 
-/** A required handoff request that has not been called, counted or nudged yet. */
-export function newRequestedHandoff(nextInstruction: string | null): RequestedHandoff {
-	return { toolCalled: false, enforcementAttempts: 0, eligibleNudgeDelivered: false, nextInstruction };
+/**
+ * Public-event identity of one required handoff request (issue #119 amendment A1). Process memory
+ * only: never persisted, and kept beside the request rather than on it, so the request's own shape
+ * is unchanged. Fixed at creation; a replacement gets a fresh record.
+ */
+export interface RequestedHandoffRecord {
+	/** Opaque correlation ID of this request, fresh per request. */
+	readonly requestId: string;
+	readonly source: "command" | "topic_boundary";
+	/** Originating session and the request's start clock. */
+	readonly lifecycle: LifecycleContext;
+	/** The enforcement budget that applies to this request. */
+	readonly maxAttempts: number;
+	/** Set once the request's single terminal fact has been captured. */
+	settled: boolean;
+}
+
+const requestRecords = new WeakMap<RequestedHandoff, RequestedHandoffRecord>();
+
+/**
+ * A required handoff request that has not been called, counted or nudged yet. With `record`, the
+ * request carries public-event identity (`requestedHandoffRecord`); without one it emits no events.
+ */
+export function newRequestedHandoff(nextInstruction: string | null, record?: Omit<RequestedHandoffRecord, "settled">): RequestedHandoff {
+	const request: RequestedHandoff = { toolCalled: false, enforcementAttempts: 0, eligibleNudgeDelivered: false, nextInstruction };
+	if (record !== undefined) {
+		requestRecords.set(request, { ...record, settled: false });
+	}
+	return request;
+}
+
+/** The public-event identity `newRequestedHandoff` gave `request`, if any. */
+export function requestedHandoffRecord(request: RequestedHandoff): RequestedHandoffRecord | undefined {
+	return requestRecords.get(request);
 }
 
 export interface SchematicState {
@@ -78,6 +138,9 @@ export interface SchematicState {
 
 	/** Handoff calls in the current assistant message that must not run; value = refusal reason. */
 	handoffRefusals: Map<string, string>;
+
+	/** The public refusal reason of each `handoffRefusals` entry; set and cleared with it. */
+	handoffRefusalReasons: Map<string, HandoffRefuseReason>;
 
 	/** A handoff failed in the current run; further handoff calls are refused until the run settles or handoff state is invalidated. */
 	handoffFailedInRun: boolean;
@@ -197,6 +260,7 @@ export function createState(): SchematicState {
 		lastContextPercent: null,
 		stagedHandoff: null,
 		handoffRefusals: new Map(),
+		handoffRefusalReasons: new Map(),
 		handoffFailedInRun: false,
 		discardEpochWatermark: 0,
 		pendingRequestedHandoff: null,
@@ -268,6 +332,7 @@ export function resetState(state: SchematicState): void {
 export function invalidateHandoffState(state: SchematicState): void {
 	state.stagedHandoff = null;
 	state.handoffRefusals.clear();
+	state.handoffRefusalReasons.clear();
 	state.handoffFailedInRun = false;
 	state.readonlyNudgeRearmAtSettle = false;
 	// The discard watermark is deliberately NOT reset here. A branch change is

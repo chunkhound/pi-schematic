@@ -1,0 +1,64 @@
+{
+  "id": "HO-REJ-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "An empty instruction is rejected empty_instruction with the validation sample's usage; the error text is unchanged",
+  "requirements": ["HO-REJ-empty_instruction"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 12000.5,
+      "percent": 6.25,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "   ",
+        "context": "SENTINEL-CTX-REJ"
+      }
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL-CTX-REJ"],
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "rejected",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": null,
+          "rejectReason": "empty_instruction",
+          "contextTokens": 12000.5,
+          "contextPercent": 6.25
+        }
+      }
+    ],
+    "observations": {
+      "tool.h1": {
+        "ok": false,
+        "error": "Context at 6%. Empty handoff nextInstruction rejected. Save findings to notebook, then call handoff with the instruction the successor must execute."
+      }
+    }
+  }
+}

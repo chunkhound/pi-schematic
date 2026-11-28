@@ -1,0 +1,147 @@
+{
+  "id": "HO-END-010",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "An ordinary failure with a pending request reports requestStillPending true and leaves the request open",
+  "requirements": ["HO-END-FAIL-not_persisted", "HR-REQUESTED"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids", "branch-persistence"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "do it"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "context": "c"
+      }
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ],
+      "drop": "boundary"
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "atMostOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "requestId": "req-1",
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "enforcementAttempts": 0,
+          "instructionBytes": 5,
+          "contextBytes": 1,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "failed",
+          "toolCallId": "h1",
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "failReason": "not_persisted",
+          "contextCut": false,
+          "requestStillPending": true,
+          "durationMs": 0
+        }
+      }
+    ]
+  }
+}

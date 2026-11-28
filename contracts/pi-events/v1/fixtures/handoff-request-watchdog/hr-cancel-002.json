@@ -1,0 +1,197 @@
+{
+  "id": "HR-CANCEL-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A failed handoff on the exhausting attempt reports requestStillPending false, then the watchdog's settle cancels the request (independent terminal)",
+  "requirements": ["HR-CANCELLED", "HO-END-FAIL-not_persisted"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids", "branch-persistence"],
+  "given": {
+    "sessionId": "s-hr",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "go"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {}
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ],
+      "drop": "boundary"
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "requestId": "req-1",
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "enforcementAttempts": 4,
+          "instructionBytes": 2,
+          "contextBytes": 0,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "phase": "failed",
+          "toolCallId": "h1",
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "failReason": "not_persisted",
+          "contextCut": false,
+          "requestStillPending": false,
+          "durationMs": 0
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "requestId": "req-1",
+          "action": "cancelled",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": null,
+          "enforcementAttempts": 5,
+          "maxAttempts": 5,
+          "readonly": false,
+          "durationMs": 0
+        }
+      }
+    ],
+    "order": [["event(schematic:handoff,failed)", "event(schematic:handoff_request,cancelled)"]]
+  }
+}

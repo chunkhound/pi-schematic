@@ -1,0 +1,136 @@
+{
+  "id": "WD-SUPPRESS-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A staged handoff gets its required nudge counted only once per settled run, however often the context hook runs; budget never counts callbacks",
+  "requirements": ["WD-COUNTER", "WD-SUPPRESSED"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids"],
+  "given": {
+    "sessionId": "s-wd",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    },
+    "newSessionIds": ["s-new"]
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "go"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "newSession"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "requestId": "req-1",
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "requestId": "req-1",
+          "action": "cleared",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": null,
+          "enforcementAttempts": 1,
+          "maxAttempts": 5,
+          "readonly": false,
+          "clearCause": "new",
+          "durationMs": 0
+        }
+      }
+    ]
+  }
+}

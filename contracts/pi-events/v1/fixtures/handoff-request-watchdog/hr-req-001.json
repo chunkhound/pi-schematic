@@ -1,0 +1,60 @@
+{
+  "id": "HR-REQ-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "/handoff opens requested (command/human) with eligible from the status sample; headless uses null; blank and busy commands open nothing",
+  "requirements": ["HR-REQUESTED"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids"],
+  "given": {
+    "sessionId": "s-hr",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 1000,
+      "percent": 1,
+      "contextWindow": 200000
+    },
+    "hasUI": false
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "   "
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "SENTINEL-DIR-1"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "atMostOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "requestId": "req-1",
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": null,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      }
+    ]
+  }
+}

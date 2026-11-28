@@ -91,7 +91,9 @@ import {
 import { STATUS_KEY_HANDOFF, STATUS_KEY_READONLY, STATUS_KEY_TOPIC, WIDGET_KEY_WARNING, updateIndicators } from "./tui.js";
 import { applyReadonlyBashGuard } from "./readonly-bash.js";
 import { appendSandboxBlockNoticeToResult } from "./os-sandbox.js";
-import { bindPublicEvents } from "./events.js";
+import { bindPublicEvents, emitFacts, type PublicFact } from "./events.js";
+import { emitHandoffRefused, handoffResetFacts } from "./handoff/events.js";
+import { notebookRebuiltFact } from "./notebook/events.js";
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -682,6 +684,8 @@ export default function (pi: ExtensionAPI): void {
 		}
 
 		if (event.toolName === HANDOFF_TOOL_NAME && !state.pendingRequestedHandoff) {
+			// One fact: reported as the handoff refusal only, never also as a readonly guard fact.
+			emitHandoffRefused(state, ctx, event.toolCallId, "readonly_blocked");
 			return {
 				block: true as const,
 				reason: READONLY_HANDOFF_BLOCK_REASON,
@@ -858,7 +862,8 @@ export default function (pi: ExtensionAPI): void {
 			}
 			if (state.pendingTopicBoundaryHint) {
 				if (canPromoteBoundary(state, usage)) {
-					promoteBoundary(state, ctx);
+					// canPromoteBoundary required this sample to be eligible.
+					promoteBoundary(state, ctx, true);
 				} else if (markBoundaryAdvisory(state)) {
 					retainIneligibleHumanBoundary = true;
 				} else {
@@ -896,85 +901,116 @@ export default function (pi: ExtensionAPI): void {
 			state.lastWatchdogBand = band;
 		}
 
-		const nudge = buildAndRecordNudge(state, percent, isHandoffEligible(usage));
+		const nudge = buildAndRecordNudge(state, ctx, percent, isHandoffEligible(usage));
 		if (!retainIneligibleHumanBoundary) {
 			state.pendingTopicBoundaryHint = null;
 		}
-		return {
+		const injected = {
 			messages: [
 				...event.messages,
 				...(readonlyNudgeMsg ? [readonlyNudgeMsg] : []),
 				{
-					role: "custom",
+					role: "custom" as const,
 					customType: "pi-schematic-watchdog",
-					content: nudge,
+					content: nudge.text,
 					display: false,
 					timestamp: Date.now(),
 				},
 			],
 		};
+		nudge.emitInjected();
+		return injected;
 	});
 
 	// ── session_start: reset state + readonly rehydration + indicators ──
 	pi.on("session_start", (event, ctx: ExtensionContext) => {
-		// Every start, not only "new": resetState below runs only for /new.
-		state.sandboxedBashCallIds.clear();
+		// Public facts of this start in contract §5 order: the reset terminals (new).
+		const facts: PublicFact[] = [];
+		try {
+			// Every start, not only "new": resetState below runs only for /new.
+			state.sandboxedBashCallIds.clear();
+			if (event.reason === "new") {
+				// Reset terminals (contract §5), captured before the reset erases them; they keep the old session ID.
+				facts.push(...handoffResetFacts(state, "new"));
+				resetState(state);
+				// Clear any stale TUI indicators from the previous session
+				if (ctx.hasUI) {
+					ctx.ui.setStatus(STATUS_KEY_HANDOFF, undefined);
+					ctx.ui.setStatus(STATUS_KEY_TOPIC, undefined);
+					ctx.ui.setStatus(STATUS_KEY_READONLY, undefined);
+					ctx.ui.setWidget(WIDGET_KEY_WARNING, undefined);
+				}
+			}
+
+			registerModelGroupAutocomplete(ctx, state);
+			const validation = refreshModelGroupsState(state, ctx);
+			if (validation && ctx.hasUI) {
+				for (const issue of validation.loadIssues) {
+					const sourcePath = escapeDisplayLabel(issue.sourcePath);
+					const backupPath = issue.backupPath !== undefined && issue.backupPath !== "" ? escapeDisplayLabel(issue.backupPath) : undefined;
+					const detail = escapeDisplayLabel(issue.message);
+					const backupNote =
+						issue.backupFailed === true
+							? `; backup failed${backupPath !== undefined && backupPath !== "" ? ` (${backupPath})` : ""}, original file left untouched`
+							: "";
+					ctx.ui.notify(
+						`Model Groups config ${issue.kind} in ${issue.scope} scope (${sourcePath}); using empty config for that scope${backupNote}; ${detail}`,
+						"warning",
+					);
+				}
+				const { unavailableCount, overrideCount, emptyModalityCount, staleModalityOverrideCount } = summarizeBootValidation(validation.groups);
+				if (unavailableCount > 0 || overrideCount > 0 || emptyModalityCount > 0 || staleModalityOverrideCount > 0) {
+					ctx.ui.notify(
+						`Model Groups boot validation: ${unavailableCount} unavailable model references · ${overrideCount} project overrides · ${emptyModalityCount} groups with no common modalities · ${staleModalityOverrideCount} stale modality overrides`,
+						"warning",
+					);
+				}
+			}
+
+			rehydrateReadonlyState(ctx);
+			updateIndicators(ctx, state);
+		} finally {
+			emitFacts(facts);
+		}
+	});
+
+	// ── session_shutdown: a /new replaces this instance (pi loads a fresh one for the new
+	//    session), so the staged handoff and pending request this instance owns end here, with
+	//    cause new and their own session IDs. Changes no schematic behavior: it only marks those
+	//    two lifecycles' public records settled (so they get exactly one terminal) and emits.
+	//    Pi also replaces the instance on resume, fork, reload and quit; the contract defines no
+	//    abandon/clear cause for those, so their open lifecycles stay unmatched and consumers
+	//    reconcile at their next session_start (docs/contracts/pi-events-v1.md §6). ──
+	pi.on("session_shutdown", (event) => {
 		if (event.reason === "new") {
-			resetState(state);
-			// Clear any stale TUI indicators from the previous session
-			if (ctx.hasUI) {
-				ctx.ui.setStatus(STATUS_KEY_HANDOFF, undefined);
-				ctx.ui.setStatus(STATUS_KEY_TOPIC, undefined);
-				ctx.ui.setStatus(STATUS_KEY_READONLY, undefined);
-				ctx.ui.setWidget(WIDGET_KEY_WARNING, undefined);
-			}
+			emitFacts(handoffResetFacts(state, "new"));
 		}
-
-		registerModelGroupAutocomplete(ctx, state);
-		const validation = refreshModelGroupsState(state, ctx);
-		if (validation && ctx.hasUI) {
-			for (const issue of validation.loadIssues) {
-				const sourcePath = escapeDisplayLabel(issue.sourcePath);
-				const backupPath = issue.backupPath !== undefined && issue.backupPath !== "" ? escapeDisplayLabel(issue.backupPath) : undefined;
-				const detail = escapeDisplayLabel(issue.message);
-				const backupNote =
-					issue.backupFailed === true
-						? `; backup failed${backupPath !== undefined && backupPath !== "" ? ` (${backupPath})` : ""}, original file left untouched`
-						: "";
-				ctx.ui.notify(
-					`Model Groups config ${issue.kind} in ${issue.scope} scope (${sourcePath}); using empty config for that scope${backupNote}; ${detail}`,
-					"warning",
-				);
-			}
-			const { unavailableCount, overrideCount, emptyModalityCount, staleModalityOverrideCount } = summarizeBootValidation(validation.groups);
-			if (unavailableCount > 0 || overrideCount > 0 || emptyModalityCount > 0 || staleModalityOverrideCount > 0) {
-				ctx.ui.notify(
-					`Model Groups boot validation: ${unavailableCount} unavailable model references · ${overrideCount} project overrides · ${emptyModalityCount} groups with no common modalities · ${staleModalityOverrideCount} stale modality overrides`,
-					"warning",
-				);
-			}
-		}
-
-		rehydrateReadonlyState(ctx);
-		updateIndicators(ctx, state);
 	});
 
 	// ── session_tree: invalidate branch-local handoff work, rehydrate the
 	//    branch-scoped notebook state, then rehydrate readonly ──
 	pi.on("session_tree", (_event, ctx: ExtensionContext) => {
-		invalidateHandoffState(state);
-		if (ctx.hasUI) {
-			ctx.ui.setStatus(STATUS_KEY_HANDOFF, undefined);
+		// Public facts of this transition in contract §5 order: the reset terminals (captured before the
+		// invalidation erases them), then the final notebook `rebuilt/tree`.
+		const facts = handoffResetFacts(state, "tree");
+		try {
+			invalidateHandoffState(state);
+			if (ctx.hasUI) {
+				ctx.ui.setStatus(STATUS_KEY_HANDOFF, undefined);
+			}
+			// Notebook persistence is branch-scoped: pages, the committed epoch, and
+			// the discard watermark follow the branch the user navigated to. Reconstruction
+			// runs immediately after invalidation, so the watermark derived from the new
+			// branch replaces the in-memory value before any retry could reuse a staged
+			// epoch from the abandoned branch.
+			reconstructNotebook(state, ctx.sessionManager?.getBranch?.() ?? []);
+			facts.push(notebookRebuiltFact(state, ctx, "tree"));
+			ensureNotebookToolsActive(pi);
+			rehydrateReadonlyState(ctx);
+			updateIndicators(ctx, state);
+		} finally {
+			emitFacts(facts);
 		}
-		// Notebook persistence is branch-scoped: pages, the committed epoch, and
-		// the discard watermark follow the branch the user navigated to. Reconstruction
-		// runs immediately after invalidation, so the watermark derived from the new
-		// branch replaces the in-memory value before any retry could reuse a staged
-		// epoch from the abandoned branch.
-		reconstructNotebook(state, ctx.sessionManager?.getBranch?.() ?? []);
-		ensureNotebookToolsActive(pi);
-		rehydrateReadonlyState(ctx);
-		updateIndicators(ctx, state);
 	});
 
 	// ── update TUI indicators after each turn ───────────────────────
