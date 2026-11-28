@@ -42,6 +42,9 @@ function getCanonicalTempDir(): string {
  * Returns true when sandbox-exec is available (macOS) or bwrap is installed (Linux).
  */
 export function canUseOsSandbox(): boolean {
+	if (backendOverride !== undefined) {
+		return backendOverride !== "none";
+	}
 	const platform = process.platform;
 	if (platform === "darwin") {
 		return _hasSandboxExec();
@@ -55,6 +58,37 @@ export function canUseOsSandbox(): boolean {
 
 let _bwrapResult: boolean | undefined;
 let _sandboxExecResult: boolean | undefined;
+
+/** An OS sandbox backend the readonly bash guard can use. */
+export type OsSandboxBackend = "sandbox-exec" | "bwrap";
+
+let backendOverride: OsSandboxBackend | "none" | undefined;
+
+/**
+ * Test seam: make `canUseOsSandbox` and `probedOsSandboxBackend` report `backend` (`"none"`: no
+ * OS sandbox) without probing; null restores detection. Command wrapping stays platform-based.
+ */
+export function __setOsSandboxBackendForTests(backend: OsSandboxBackend | "none" | null): void {
+	backendOverride = backend ?? undefined;
+}
+
+/**
+ * The backend the readonly bash guard uses, from the cached availability probe only (public
+ * readonly_guard facts): null when no OS sandbox is usable, undefined while this process has not
+ * probed yet. Never probes, so reporting a guard decision runs no command.
+ */
+export function probedOsSandboxBackend(): OsSandboxBackend | null | undefined {
+	if (backendOverride !== undefined) {
+		return backendOverride === "none" ? null : backendOverride;
+	}
+	if (process.platform === "darwin") {
+		return _sandboxExecResult === undefined ? undefined : _sandboxExecResult ? "sandbox-exec" : null;
+	}
+	if (process.platform === "linux") {
+		return _bwrapResult === undefined ? undefined : _bwrapResult ? "bwrap" : null;
+	}
+	return null;
+}
 
 function hasCommand(command: string): boolean {
 	try {

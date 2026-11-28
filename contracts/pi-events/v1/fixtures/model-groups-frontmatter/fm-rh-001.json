@@ -1,0 +1,239 @@
+{
+  "id": "FM-RH-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real host prompt templates: routed model-group applied, invalid thinking, unknown and empty groups selection_failed, explicit model applied without a fabricated thinking level, then deferred readonly: the readonly change precedes its applied fact",
+  "requirements": ["FM-applied", "FM-invalid", "FM-selection_failed", "FM-ROUTE", "FM-DEFERRED", "RO-CHANGE-frontmatter", "MG-LOAD", "EV-REALHOST-BUS"],
+  "requires": ["real-host", "branch-persistence"],
+  "given": {
+    "sessionId": "rh-fm-1"
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only. Skills (/skill:) and blocked_streaming are excluded on this lane: the RPC harness submits only on an idle session and loads prompt templates.",
+  "steps": [
+    {
+      "act": "frontmatterHost",
+      "files": [
+        {
+          "kind": "prompt",
+          "name": "fmg",
+          "frontmatter": "model-group: g"
+        },
+        {
+          "kind": "prompt",
+          "name": "fmbad",
+          "frontmatter": "thinking: bogus"
+        },
+        {
+          "kind": "prompt",
+          "name": "fmmiss",
+          "frontmatter": "model-group: missing"
+        },
+        {
+          "kind": "prompt",
+          "name": "fmempty",
+          "frontmatter": "model-group: e"
+        },
+        {
+          "kind": "prompt",
+          "name": "fmx",
+          "frontmatter": "model: schematic-e2e/schematic-e2e-model\nreadonly: true"
+        }
+      ]
+    },
+    {
+      "act": "modelGroupsHost",
+      "global": {
+        "g": {
+          "models": [
+            {
+              "provider": "schematic-e2e",
+              "modelId": "schematic-e2e-model"
+            }
+          ]
+        },
+        "e": {
+          "models": []
+        }
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "prompt",
+      "text": "/fmg",
+      "runs": 1
+    },
+    {
+      "act": "prompt",
+      "text": "/fmbad",
+      "runs": 1
+    },
+    {
+      "act": "prompt",
+      "text": "/fmmiss",
+      "runs": 0
+    },
+    {
+      "act": "prompt",
+      "text": "/fmempty",
+      "runs": 0
+    },
+    {
+      "act": "prompt",
+      "text": "/fmx",
+      "runs": 1
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "forbidPayloadText": ["fmg", "fmbad", "fmmiss", "fmempty", "fmx", "body"],
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-fm-1",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-fm-1",
+          "groupCount": 2,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 1,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-fm-1",
+          "kind": "prompt",
+          "outcome": "applied",
+          "fields": ["model-group"],
+          "route": {
+            "status": "routed",
+            "group": "g",
+            "provider": "schematic-e2e",
+            "modelId": "schematic-e2e-model",
+            "thinking": "off"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-fm-1",
+          "kind": "prompt",
+          "outcome": "invalid",
+          "fields": ["thinking"]
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-fm-1",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model-group"],
+          "route": {
+            "status": "error"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-fm-1",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model-group"],
+          "route": {
+            "status": "error",
+            "group": "e"
+          },
+          "routeErrorReason": "empty"
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-fm-1",
+          "kind": "prompt",
+          "outcome": "applied",
+          "fields": ["model"],
+          "route": {
+            "status": "explicit-model",
+            "provider": "schematic-e2e",
+            "modelId": "schematic-e2e-model"
+          }
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-fm-1",
+          "source": "frontmatter",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-fm-1",
+          "kind": "prompt",
+          "outcome": "applied",
+          "fields": ["readonly"]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "id": "RO-GUARD-006",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Readonly child bash with an OS sandbox: an allowed command is a child-origin sandbox decision (os_sandbox, bwrap)",
+  "requirements": ["RO-GUARD-CHILD", "RO-GUARD-bash", "RO-GUARD-BACKENDS"],
+  "requires": ["deterministic-core", "deterministic-clock", "os-sandbox-bwrap"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "$comment": "The sandboxed command really runs: requires a working OS sandbox on the machine (bwrap on Linux); the adapter reports os-sandbox-bwrap only where bwrap really works.",
+  "steps": [
+    {
+      "act": "sandboxBackend",
+      "backend": "bwrap"
+    },
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model"
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "done"
+        }
+      ],
+      "calls": [
+        {
+          "tool": "bash",
+          "args": {
+            "command": "true"
+          }
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "sp1",
+      "args": {
+        "prompt": "go"
+      }
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "sp1"
+    }
+  ],
+  "assert": {
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "$partial": {
+            "spawnId": "sp1"
+          }
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "child",
+          "spawnId": "sp1",
+          "decision": "sandbox",
+          "enforcement": "os_sandbox",
+          "sandbox": "bwrap"
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "$partial": {
+            "spawnId": "sp1"
+          }
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:readonly_guard)",
+        "n": 1
+      }
+    ]
+  }
+}

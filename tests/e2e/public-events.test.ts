@@ -20,6 +20,7 @@ import {
 	type ObservedEventRecord,
 } from "./real-host-protocol.js";
 import { HANDOFF_SUCCESSOR_CUSTOM_TYPE } from "../../handoff/format.js";
+import { canUseOsSandbox } from "../../os-sandbox.js";
 
 /** The payloads the observer recorded on `channel`, in delivery order. */
 function payloadsOn(records: ObservedEventRecord[], channel: string): Record<string, unknown>[] {
@@ -62,7 +63,7 @@ describe("public events on the real pi.events bus", { timeout: REAL_HOST_TEST_TI
 			await host.command(`/${PROBE_COMMAND.eventsPing} first`);
 			await host.command(`/${PROBE_COMMAND.eventsPing} second`);
 			const pings = host.observedEvents().filter((record) => record.kind === "event" && record.channel === PROBE_PING_CHANNEL);
-			// Any schematic facts delivered earlier (session start) precede the pings in delivery order.
+			// Session start already delivered schematic's own facts; the pings follow them in delivery order.
 			const head = pings.at(0);
 			const first = head?.kind === "event" ? head.seq : 0;
 			expect(pings).toStrictEqual([
@@ -175,5 +176,80 @@ describe("public events on the real pi.events bus", { timeout: REAL_HOST_TEST_TI
 				leaks: false,
 				unfrozen: 0,
 			});
+		}));
+
+	it("a notebook write and readonly guard decisions reach the real bus with the parent session and no page, body or command text", async (t) =>
+		withRealHost(t, async (host) => {
+			await host.script(
+				[
+					{ name: "notebook_write", arguments: { name: "SENTINEL-PAGE-E2E", content: "SENTINEL-BODY-E2E é\n" } },
+					{ text: "saved", inputTokens: 1000 },
+				],
+				1,
+			);
+			await host.command("/readonly");
+			await host.script(
+				[
+					{ name: "bash", arguments: { command: "ls SENTINEL-CMD-E2E" } },
+					{ name: "write", arguments: { path: "SENTINEL-PATH-E2E", content: "x" } },
+					{ text: "done", inputTokens: 1000 },
+				],
+				1,
+			);
+			const { sessionId } = await host.client.getState();
+			const records = host.observedEvents();
+			const pick = (payload: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.map((key) => [key, payload[key]]));
+			const writes = payloadsOn(records, "schematic:notebook").filter((payload) => payload.op === "write");
+			const readonly = payloadsOn(records, "schematic:readonly");
+			const guards = payloadsOn(records, "schematic:readonly_guard");
+			const schematic = records.filter((record) => record.kind === "event" && record.channel.startsWith("schematic:"));
+			// The backend the real pi process uses on this machine: bash is sandboxed where an OS sandbox works.
+			const backend = canUseOsSandbox()
+				? { enforcement: "os_sandbox", sandbox: process.platform === "darwin" ? "sandbox-exec" : "bwrap" }
+				: { enforcement: "classifier_only" };
+			expect({
+				writes: writes.map((payload) =>
+					pick(payload, ["sessionId", "origin", "spawnId", "outcome", "inputBytes", "storedBytes", "storedLines", "clipped", "overwrite"]),
+				),
+				readonly: readonly.map((payload) => pick(payload, ["sessionId", "source", "enabled", "previous"])),
+				guards: guards.map((payload) => pick(payload, ["sessionId", "origin", "tool", "decision", "blockKind", "enforcement", "sandbox"])),
+				leaks: JSON.stringify(schematic).includes("SENTINEL"),
+				unfrozen: schematic.filter((record) => record.kind === "event" && !record.deepFrozen).length,
+			}).toStrictEqual({
+				writes: [
+					{
+						sessionId,
+						origin: "parent",
+						spawnId: null,
+						outcome: "stored",
+						inputBytes: Buffer.byteLength("SENTINEL-BODY-E2E é\n", "utf8"),
+						storedBytes: Buffer.byteLength("SENTINEL-BODY-E2E é\n", "utf8"),
+						storedLines: 1,
+						clipped: false,
+						overwrite: false,
+					},
+				],
+				readonly: [{ sessionId, source: "command", enabled: true, previous: false }],
+				guards: [
+					{
+						sessionId,
+						origin: "parent",
+						tool: "bash",
+						decision: backend.enforcement === "os_sandbox" ? "sandbox" : "allow",
+						blockKind: undefined,
+						enforcement: backend.enforcement,
+						sandbox: backend.sandbox,
+					},
+					{ sessionId, origin: "parent", tool: "write", decision: "block", blockKind: "tool", enforcement: backend.enforcement, sandbox: backend.sandbox },
+				],
+				leaks: false,
+				unfrozen: 0,
+			});
+		}));
+
+	it("every schematic:* payload the observer receives during a session start is deeply frozen", async (t) =>
+		withRealHost(t, (host) => {
+			const events = host.observedEvents().filter((record) => record.kind === "event" && record.channel.startsWith("schematic:"));
+			expect(events.filter((record) => record.kind === "event" && !record.deepFrozen)).toStrictEqual([]);
 		}));
 });

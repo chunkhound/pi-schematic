@@ -31,7 +31,7 @@ import { openInPager, pagerRuntime, type ResolvedPager } from "./notebook/pager.
 import { HANDOFF_TOOL_NAME, registerHandoffTool } from "./handoff/tool.js";
 import { canPromoteBoundary, discardNonHumanBoundary, markBoundaryAdvisory, promoteBoundary } from "./readonly-boundary.js";
 import { isHandoffEligible, normalizeContextPercent } from "./handoff/eligibility.js";
-import { getReadonlyFromBranch } from "./readonly-rehydration.js";
+import { getReadonlyRestoration } from "./readonly-rehydration.js";
 import { HANDOFF_REQUIRED_STATUS } from "./handoff/copy.js";
 import { registerHandoffCommand } from "./handoff/command.js";
 import { registerHandoffBoundary } from "./handoff/boundary.js";
@@ -89,11 +89,14 @@ import {
 	type FrontmatterIssue,
 } from "./frontmatter-cache.js";
 import { STATUS_KEY_HANDOFF, STATUS_KEY_READONLY, STATUS_KEY_TOPIC, WIDGET_KEY_WARNING, updateIndicators } from "./tui.js";
-import { applyReadonlyBashGuard } from "./readonly-bash.js";
+import { decideReadonlyBashGuard } from "./readonly-bash.js";
 import { appendSandboxBlockNoticeToResult } from "./os-sandbox.js";
 import { bindPublicEvents, emitFacts, type PublicFact } from "./events.js";
 import { emitHandoffRefused, handoffResetFacts } from "./handoff/events.js";
-import { notebookRebuiltFact } from "./notebook/events.js";
+import { emitNotebookTopic, notebookRebuiltFact, topicSetOutcome } from "./notebook/events.js";
+import { emitReadonlyBashGuard, emitReadonlyChange, emitReadonlyToolBlock, readonlyRestorationFact } from "./readonly-events.js";
+import { frontmatterReporter, selectionFields, type FrontmatterReporter } from "./frontmatter-events.js";
+import { modelGroupsLoadedFact } from "./model-groups/events.js";
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -168,11 +171,18 @@ function formatCommandRef(command: PendingCommand): string {
 	return command.type === "skill" ? `/skill:${command.name}` : `/${command.name}`;
 }
 
-function recordFrontmatterIssue(ctx: ExtensionContext, pi: ExtensionAPI, command: PendingCommand, issue: FrontmatterIssue): void {
+function recordFrontmatterIssue(
+	ctx: ExtensionContext,
+	pi: ExtensionAPI,
+	command: PendingCommand,
+	issue: FrontmatterIssue,
+	reporter: FrontmatterReporter,
+): void {
 	pi.appendEntry("pi-schematic-frontmatter-issue", { name: command.name, type: command.type, issue });
 	if (ctx.hasUI) {
 		ctx.ui.notify(formatFrontmatterIssue(formatCommandRef(command), issue), "warning");
 	}
+	reporter.invalid(issue);
 }
 
 // Parallel deferred queues must assign each cache issue to one reporter.
@@ -205,25 +215,32 @@ function consumePendingReadonlyCommands(state: SchematicState, ctx: ExtensionCon
 			return;
 		}
 
+		const reporter = frontmatterReporter(state, ctx, pendingCommand.type);
 		const readonly = pendingCommand.type === "skill" ? cacheLookupSkill(state, pendingCommand.name) : cacheLookupCommand(state, pendingCommand.name);
 		if (readonly === null) {
 			const issue = pendingCommand.type === "skill" ? cacheLookupSkillIssue(state, pendingCommand.name) : cacheLookupCommandIssue(state, pendingCommand.name);
 			if (issue && isReadonlyFrontmatterIssue(issue)) {
-				recordFrontmatterIssue(ctx, pi, pendingCommand, issue);
+				recordFrontmatterIssue(ctx, pi, pendingCommand, issue, reporter);
 			}
 			continue;
 		}
 
 		if (state.readonlyEnabled === readonly) {
+			// The decision succeeded with the posture already equal: no change fact, but its application fact.
+			reporter.appliedReadonly();
 			return;
 		}
 
+		const previous = state.readonlyEnabled;
 		state.readonlyEnabled = readonly;
 		state.readonlyNudgePending = true;
 		pi.appendEntry("pi-schematic-readonly", { enabled: readonly });
 
 		const commandRef = formatCommandRef(pendingCommand);
 		ctx.ui.notify(buildReadonlyFrontmatterNotification(readonly, commandRef), "info");
+		// Contract §5: the actual readonly change, then the frontmatter readonly decision fact.
+		emitReadonlyChange(state, ctx, "frontmatter", previous);
+		reporter.appliedReadonly();
 		return;
 	}
 }
@@ -250,18 +267,21 @@ async function preflightModelSelection(
 	if (!ctx.hasUI || !ctx.model) {
 		return false;
 	}
+	const reporter = frontmatterReporter(state, ctx, pending.type);
 	if (selection.issue && !isReadonlyFrontmatterIssue(selection.issue)) {
-		recordFrontmatterIssue(ctx, pi, pending, selection.issue);
+		recordFrontmatterIssue(ctx, pi, pending, selection.issue, reporter);
 	}
 	const commandRef = formatCommandRef(pending);
 	if (selection.model !== null) {
-		return handleExplicitModelFrontmatter(ctx, pi, selection, selection.model, commandRef);
+		return handleExplicitModelFrontmatter(ctx, pi, selection, selection.model, commandRef, reporter);
 	}
 	if (selection.group !== null) {
-		return handleModelGroupFrontmatter(state, ctx, pi, selection, selection.group, commandRef, ctx.model);
+		return handleModelGroupFrontmatter(state, ctx, pi, selection, selection.group, commandRef, ctx.model, reporter);
 	}
 	if (selection.thinking !== null) {
-		return handleThinkingOnlyFrontmatter(ctx, pi, selection.thinking, commandRef, ctx.model);
+		const thinking = handleThinkingOnlyFrontmatter(ctx, pi, selection.thinking, commandRef, ctx.model);
+		reporter.appliedThinking();
+		return thinking;
 	}
 	return false;
 }
@@ -271,18 +291,19 @@ function splitModelId(raw: string): { provider: string; modelId: string } {
 	return { provider: raw.slice(0, idx), modelId: raw.slice(idx + 1) };
 }
 
-function findExplicitModel(ctx: ExtensionContext, raw: string, commandRef: string): Model<Api> | null {
+/** The explicit model, or why it is unavailable: `missing` (not in the registry) or `unusable` (no configured auth). */
+function findExplicitModel(ctx: ExtensionContext, raw: string, commandRef: string): Model<Api> | "missing" | "unusable" {
 	const { provider, modelId } = splitModelId(raw);
 	const model = ctx.modelRegistry.find(provider, modelId);
 	if (!model) {
 		ctx.ui.notify(buildModelFrontmatterErrorNotification(provider, modelId, commandRef, "not found in registry"), "error");
-		return null;
+		return "missing";
 	}
 	if (isUsableModel(ctx.modelRegistry, model)) {
 		return model;
 	}
 	ctx.ui.notify(buildModelFrontmatterAuthErrorNotification(provider, modelId, commandRef), "error");
-	return null;
+	return "unusable";
 }
 
 function recordExplicitModelSwitch(ctx: ExtensionContext, pi: ExtensionAPI, modelRef: string, thinking: ModelThinkingLevel | null, commandRef: string): void {
@@ -300,23 +321,32 @@ async function handleExplicitModelFrontmatter(
 	selection: Pick<ModelSelection, "group" | "thinking">,
 	modelRef: string,
 	commandRef: string,
+	reporter: FrontmatterReporter,
 ): Promise<boolean> {
 	if (selection.group !== null) {
 		ctx.ui.notify(buildModelGroupOverrideWarningNotification(selection.group, commandRef), "warning");
 	}
+	// Explicit model wins: the shadowed group field is not addressed by this decision.
+	const fields = selectionFields("model", selection.thinking);
+	const { provider, modelId } = splitModelId(modelRef);
 	const model = findExplicitModel(ctx, modelRef, commandRef);
-	if (!model) {
+	if (model === "missing" || model === "unusable") {
+		// A model missing from the registry is no known configuration identifier; neither has a route failure reason.
+		reporter.selectionFailed(fields, model === "missing" ? { status: "error" } : { status: "error", provider, modelId });
 		return true;
 	}
 	const notifyError = () => {
-		const { provider, modelId } = splitModelId(modelRef);
 		ctx.ui.notify(buildModelFrontmatterSetModelErrorNotification(provider, modelId, commandRef), "error");
 	};
 	if (!(await safeSetModel(pi, model, notifyError))) {
+		reporter.selectionFailed(fields, { status: "error", provider, modelId }, "set_model_failed");
 		return true;
 	}
 	const thinking = selection.thinking ? clampThinkingLevel(model, selection.thinking) : null;
 	recordExplicitModelSwitch(ctx, pi, modelRef, thinking, commandRef);
+	// Model-only selection does not read thinking today. Report the successful decision without
+	// inventing an effective level or adding a telemetry-only getter.
+	reporter.applied(fields, { status: "explicit-model", provider, modelId, ...(thinking === null ? {} : { thinking }) });
 	return false;
 }
 
@@ -354,15 +384,19 @@ async function applyModelGroupRoute(
 	selection: Pick<ModelSelection, "thinking">,
 	groupName: string,
 	commandRef: string,
+	reporter: FrontmatterReporter,
 ): Promise<boolean> {
+	const fields = selectionFields("model-group", selection.thinking);
 	const onError = () => {
 		ctx.ui.notify(buildModelGroupSetModelErrorNotification(groupName, route.provider, route.modelId, commandRef), "error");
 	};
 	if (!(await safeSetModel(pi, route.model, onError))) {
+		reporter.selectionFailed(fields, { status: "error", group: groupName, provider: route.provider, modelId: route.modelId }, "set_model_failed");
 		return true;
 	}
 	const thinking = selection.thinking ? clampThinkingLevel(route.model, selection.thinking) : route.thinking;
 	recordModelGroupSwitch(ctx, pi, route, groupName, thinking, commandRef);
+	reporter.applied(fields, { status: "routed", group: groupName, provider: route.provider, modelId: route.modelId, thinking });
 	return false;
 }
 
@@ -384,20 +418,25 @@ async function handleModelGroupFrontmatter(
 	groupName: string,
 	commandRef: string,
 	currentModel: Model<Api>,
+	reporter: FrontmatterReporter,
 ): Promise<boolean> {
+	const fields = selectionFields("model-group", selection.thinking);
 	try {
 		const route = resolveModelGroupRoute(state, ctx, pi, groupName, currentModel);
 		if (route.status !== "unknown-fallback") {
-			return await applyModelGroupRoute(ctx, pi, route, selection, groupName, commandRef);
+			return await applyModelGroupRoute(ctx, pi, route, selection, groupName, commandRef, reporter);
 		}
 		const detail = unknownGroupDetail(state, groupName);
 		ctx.ui.notify(buildModelGroupErrorNotification(groupName, commandRef, detail), "error");
+		// An unknown group is no known configuration identifier and has no route failure reason.
+		reporter.selectionFailed(fields, { status: "error" });
 		return true;
 	} catch (error) {
 		if (!(error instanceof SpawnRouteError)) {
 			throw error;
 		}
 		ctx.ui.notify(buildModelGroupErrorNotification(groupName, commandRef, error.message), "error");
+		reporter.selectionFailed(fields, { status: "error", group: error.group }, error.reason);
 		return true;
 	}
 }
@@ -417,6 +456,7 @@ function handleThinkingOnlyFrontmatter(
 }
 
 function blockStreamingFrontmatter(
+	state: SchematicState,
 	ctx: ExtensionContext,
 	pending: PendingCommand,
 	selection: ModelSelection,
@@ -426,28 +466,38 @@ function blockStreamingFrontmatter(
 	if (!streamingBehavior) {
 		return false;
 	}
+	// The valid directives this gate refuses (the whole input is handled, readonly included).
+	const refused = { model: selection.model !== null, group: selection.group !== null, thinking: selection.thinking !== null, readonly: readonly !== null };
 	if (hasModelSelection(selection)) {
 		ctx.ui.notify(buildStreamingModelSelectionBlockedNotification(formatCommandRef(pending)), "warning");
+		frontmatterReporter(state, ctx, pending.type).blockedStreaming(refused);
 		return true;
 	}
 	if (readonly === null) {
 		return false;
 	}
 	ctx.ui.notify(buildStreamingReadonlyFrontmatterBlockedNotification(formatCommandRef(pending)), "warning");
+	frontmatterReporter(state, ctx, pending.type).blockedStreaming(refused);
 	return true;
 }
 
 function refreshModelGroupsState(state: SchematicState, ctx: ExtensionContext) {
+	return loadModelGroupsState(state, ctx)?.validation ?? null;
+}
+
+/** `refreshModelGroupsState` with the access policy that load used (session-start `model_groups_loaded`). */
+function loadModelGroupsState(state: SchematicState, ctx: ExtensionContext) {
 	state.modelGroups.groups = [];
 	state.modelGroups.validation = null;
 	if (!ctx.cwd || !ctx.modelRegistry) {
 		return null;
 	}
-	const loadedModelGroups = loadModelGroups(createModelGroupsAccess(ctx.cwd, ctx.isProjectTrusted()));
+	const access = createModelGroupsAccess(ctx.cwd, ctx.isProjectTrusted());
+	const loadedModelGroups = loadModelGroups(access);
 	const resolvedModelGroups = validateModelGroups(loadedModelGroups, ctx.modelRegistry);
 	state.modelGroups.groups = resolvedModelGroups;
 	state.modelGroups.validation = { groups: resolvedModelGroups, loadIssues: loadedModelGroups.issues };
-	return state.modelGroups.validation;
+	return { validation: state.modelGroups.validation, access };
 }
 
 // Pi has no extension API to suspend the TUI, so the "pager" result carries
@@ -602,10 +652,11 @@ export default function (pi: ExtensionAPI): void {
 		default: false,
 	});
 
-	function toggleReadonly(ctx: ExtensionContext): void {
+	function toggleReadonly(ctx: ExtensionContext, source: "command" | "shortcut"): void {
 		if (!ctx.hasUI) {
 			return;
 		} // Toggle is a UI-only command, no-op in headless.
+		const previous = state.readonlyEnabled;
 		state.readonlyEnabled = !state.readonlyEnabled;
 		// A pendingRequestedHandoff is a promise to perform a real handoff later; tell
 		// the user which mode the fresh context will follow, then nudge the model.
@@ -620,13 +671,14 @@ export default function (pi: ExtensionAPI): void {
 		pi.appendEntry("pi-schematic-readonly", { enabled: state.readonlyEnabled });
 		updateIndicators(ctx, state);
 		ctx.ui.notify(state.readonlyEnabled ? READONLY_ENABLED_STATUS : READONLY_DISABLED_SUMMARY, "info");
+		emitReadonlyChange(state, ctx, source, previous);
 	}
 
 	pi.registerCommand("readonly", {
 		description: READONLY_COMMAND_DESCRIPTION,
 		handler: (_args, ctx) =>
 			asPromise(() => {
-				toggleReadonly(ctx);
+				toggleReadonly(ctx, "command");
 			}),
 	});
 
@@ -636,21 +688,24 @@ export default function (pi: ExtensionAPI): void {
 		handler: (ctx) =>
 			asPromise(() => {
 				if (ctx.isIdle()) {
-					toggleReadonly(ctx);
+					toggleReadonly(ctx, "shortcut");
 				}
 			}),
 	});
 
-	function rehydrateReadonlyState(ctx: ExtensionContext): void {
+	/** Restore readonly from the branch (or the `--readonly` fallback); returns the restored value and its authority. */
+	function rehydrateReadonlyState(ctx: ExtensionContext): { enabled: boolean; source: "branch" | "flag" } {
 		const wasEnabled = state.readonlyEnabled;
 		const branch = ctx.sessionManager?.getBranch?.() ?? [];
-		state.readonlyEnabled = getReadonlyFromBranch(branch, pi);
+		const restored = getReadonlyRestoration(branch, pi);
+		state.readonlyEnabled = restored.enabled;
 		// Nudge whenever readonly is (or was) active: the handoff summary is
 		// readonly-free by design, so a rebuilt context must relearn the ON posture from
 		// live state, and a toggle to OFF must still be announced.
 		if (state.readonlyEnabled || wasEnabled) {
 			state.readonlyNudgePending = true;
 		}
+		return restored;
 	}
 
 	// ── Readonly: tool_call blocking ────────────────────────────────
@@ -670,6 +725,7 @@ export default function (pi: ExtensionAPI): void {
 		}
 
 		if (event.toolName === "write" || event.toolName === "edit") {
+			emitReadonlyToolBlock(state, ctx, event.toolName);
 			return {
 				block: true as const,
 				reason: READONLY_WRITE_EDIT_BLOCK_REASON,
@@ -677,6 +733,7 @@ export default function (pi: ExtensionAPI): void {
 		}
 
 		if (event.toolName === "powershell") {
+			emitReadonlyToolBlock(state, ctx, "powershell");
 			return {
 				block: true as const,
 				reason: READONLY_POWERSHELL_BLOCK_REASON,
@@ -693,8 +750,10 @@ export default function (pi: ExtensionAPI): void {
 		}
 
 		if (isToolCallEventType("bash", event)) {
-			const result = applyReadonlyBashGuard(event.input.command, ctx.cwd);
+			const decision = decideReadonlyBashGuard(event.input.command, ctx.cwd);
+			const result = decision.result;
 			if (result.action === "block") {
+				emitReadonlyBashGuard(state, ctx, undefined, decision);
 				return { block: true as const, reason: result.reason };
 			}
 			if (result.action === "sandbox") {
@@ -703,6 +762,7 @@ export default function (pi: ExtensionAPI): void {
 				event.input.command = result.sandboxedCommand;
 				state.sandboxedBashCallIds.add(event.toolCallId);
 			}
+			emitReadonlyBashGuard(state, ctx, undefined, decision);
 		}
 	});
 
@@ -749,7 +809,7 @@ export default function (pi: ExtensionAPI): void {
 
 		const selection = resolveModelSelection(state, pending);
 		const readonly = resolveReadonlySelection(state, pending);
-		if (blockStreamingFrontmatter(ctx, pending, selection, readonly, event.streamingBehavior)) {
+		if (blockStreamingFrontmatter(state, ctx, pending, selection, readonly, event.streamingBehavior)) {
 			return { action: "handled" };
 		}
 		if (await preflightModelSelection(state, ctx, pi, pending, selection)) {
@@ -769,6 +829,7 @@ export default function (pi: ExtensionAPI): void {
 			const topicArg = args.trim();
 			if (topicArg) {
 				const result = setActiveNotebookTopic(state, topicArg, "human");
+				const topicOutcome = topicSetOutcome(result);
 				if (ctx.hasUI) {
 					const message = result.boundaryHint
 						? state.readonlyEnabled
@@ -778,6 +839,7 @@ export default function (pi: ExtensionAPI): void {
 					ctx.ui.notify(message, result.boundaryHint ? "warning" : "info");
 				}
 				updateIndicators(ctx, state);
+				emitNotebookTopic(state, ctx, "human", topicOutcome);
 				return;
 			}
 			if (!ctx.hasUI) {
@@ -924,8 +986,10 @@ export default function (pi: ExtensionAPI): void {
 
 	// ── session_start: reset state + readonly rehydration + indicators ──
 	pi.on("session_start", (event, ctx: ExtensionContext) => {
-		// Public facts of this start in contract §5 order: the reset terminals (new).
+		// Public facts of this start in contract §5 order: reset terminals (new), the final notebook rebuild,
+		// Model Groups loaded (if a load occurred), then readonly restoration (if required).
 		const facts: PublicFact[] = [];
+		const readonlyOnEntry = state.readonlyEnabled;
 		try {
 			// Every start, not only "new": resetState below runs only for /new.
 			state.sandboxedBashCallIds.clear();
@@ -941,9 +1005,16 @@ export default function (pi: ExtensionAPI): void {
 					ctx.ui.setWidget(WIDGET_KEY_WARNING, undefined);
 				}
 			}
+			// The notebook's final state: reconstructed by registerNotebookRehydration's earlier
+			// session_start handler, or reset just above for /new (A2: one fact, no intermediate one).
+			facts.push(notebookRebuiltFact(state, ctx, event.reason === "new" ? "new" : "session_start"));
 
 			registerModelGroupAutocomplete(ctx, state);
-			const validation = refreshModelGroupsState(state, ctx);
+			const loaded = loadModelGroupsState(state, ctx);
+			const validation = loaded?.validation ?? null;
+			if (loaded !== null) {
+				facts.push(modelGroupsLoadedFact(state, ctx, loaded.validation, loaded.access));
+			}
 			if (validation && ctx.hasUI) {
 				for (const issue of validation.loadIssues) {
 					const sourcePath = escapeDisplayLabel(issue.sourcePath);
@@ -967,7 +1038,8 @@ export default function (pi: ExtensionAPI): void {
 				}
 			}
 
-			rehydrateReadonlyState(ctx);
+			const restored = rehydrateReadonlyState(ctx);
+			facts.push(readonlyRestorationFact(state, ctx, readonlyOnEntry, restored, true));
 			updateIndicators(ctx, state);
 		} finally {
 			emitFacts(facts);
@@ -991,7 +1063,9 @@ export default function (pi: ExtensionAPI): void {
 	//    branch-scoped notebook state, then rehydrate readonly ──
 	pi.on("session_tree", (_event, ctx: ExtensionContext) => {
 		// Public facts of this transition in contract §5 order: the reset terminals (captured before the
-		// invalidation erases them), then the final notebook `rebuilt/tree`.
+		// invalidation erases them), the final notebook `rebuilt/tree`, then any readonly restoration
+		// fact (final posture against the posture on entry).
+		const readonlyOnEntry = state.readonlyEnabled;
 		const facts = handoffResetFacts(state, "tree");
 		try {
 			invalidateHandoffState(state);
@@ -1006,7 +1080,8 @@ export default function (pi: ExtensionAPI): void {
 			reconstructNotebook(state, ctx.sessionManager?.getBranch?.() ?? []);
 			facts.push(notebookRebuiltFact(state, ctx, "tree"));
 			ensureNotebookToolsActive(pi);
-			rehydrateReadonlyState(ctx);
+			const restored = rehydrateReadonlyState(ctx);
+			facts.push(readonlyRestorationFact(state, ctx, readonlyOnEntry, restored, false));
 			updateIndicators(ctx, state);
 		} finally {
 			emitFacts(facts);

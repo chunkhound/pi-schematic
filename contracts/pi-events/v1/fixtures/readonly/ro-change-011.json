@@ -1,0 +1,102 @@
+{
+  "id": "RO-CHANGE-011",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "/tree with --readonly after /readonly turned it off: the root branch has no readonly entry, so the flag fallback restores readonly (source flag, previous false)",
+  "requirements": ["RO-CHANGE-flag", "RO-CHANGE-RESTORE"],
+  "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "setFlag",
+      "name": "readonly",
+      "value": true
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "navigateTree",
+      "to": "root"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "flag",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "command",
+          "enabled": false,
+          "previous": true,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "tree"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "flag",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      }
+    ]
+  }
+}

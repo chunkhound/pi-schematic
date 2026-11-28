@@ -1,0 +1,131 @@
+{
+  "id": "RO-CHANGE-010",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "/tree: navigating to a branch point before readonly was enabled restores off (branch, previous true) after rebuilt/tree; navigating back to the readonly leaf restores on; same-posture navigation emits nothing",
+  "requirements": ["RO-CHANGE-branch", "RO-CHANGE-RESTORE"],
+  "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "a",
+        "content": "x"
+      }
+    },
+    {
+      "act": "navigateTree",
+      "to": "root"
+    },
+    {
+      "act": "navigateTree",
+      "to": "root"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 1,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 1,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "tree"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "branch",
+          "enabled": false,
+          "previous": true,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "tree"
+        }
+      }
+    ]
+  }
+}

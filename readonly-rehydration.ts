@@ -14,6 +14,18 @@
  * @returns `true` if readonly should be enabled after rehydration
  */
 export function getReadonlyFromBranch(branch: readonly unknown[], pi: { getFlag: (name: string) => unknown }): boolean {
+	return getReadonlyRestoration(branch, pi).enabled;
+}
+
+/**
+ * `getReadonlyFromBranch` with the authority that decided it: `branch` when the branch holds a
+ * readonly entry (or neither it nor the flag enables readonly), `flag` when the `--readonly` CLI
+ * fallback enabled it. Reads the flag only when the branch has no entry, as before.
+ */
+export function getReadonlyRestoration(
+	branch: readonly unknown[],
+	pi: { getFlag: (name: string) => unknown },
+): { enabled: boolean; source: "branch" | "flag" } {
 	// Scan branch in reverse for the most recent readonly entry
 	for (let i = branch.length - 1; i >= 0; i--) {
 		const entry = branch[i];
@@ -25,11 +37,11 @@ export function getReadonlyFromBranch(branch: readonly unknown[], pi: { getFlag:
 			continue;
 		}
 		const d = e.data as Record<string, unknown> | undefined;
-		return d?.enabled === true;
+		return { enabled: d?.enabled === true, source: "branch" };
 	}
 	// No branch entry found — fall back to CLI flag
 	if (pi.getFlag("readonly") === true) {
-		return true;
+		return { enabled: true, source: "flag" };
 	}
-	return false;
+	return { enabled: false, source: "branch" };
 }

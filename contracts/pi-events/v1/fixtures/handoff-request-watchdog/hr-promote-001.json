@@ -50,6 +50,64 @@
     "forbidPayloadText": ["SENTINEL", "sentinel"],
     "trace": [
       {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "human",
+          "topicOutcome": "set",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "human",
+          "topicOutcome": "changed",
+          "boundary": true
+        }
+      },
+      {
         "channel": "schematic:handoff_request",
         "payload": {
           "v": 1,
@@ -109,6 +167,18 @@
           "pageCount": 0,
           "epoch": 0,
           "rebuildCause": "tree"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "source": "branch",
+          "enabled": false,
+          "previous": true,
+          "pendingHandoffRequest": false
         }
       }
     ]

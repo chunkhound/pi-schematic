@@ -19,7 +19,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { SchematicEvent, SchematicEventChannel, SchematicEventMap } from "./event-types.js";
+import type { SchematicEvent, SchematicEventChannel, SchematicEventMap, SchematicOrigin } from "./event-types.js";
 
 /** The bus surface emission needs; `pi.events` satisfies it. */
 export interface PublicEventBus {
@@ -217,6 +217,16 @@ export function eventSessionId(ctx: SessionSource | undefined): string | null {
 	} catch {
 		return null;
 	}
+}
+
+/** Who caused a notebook or readonly-guard fact, with the session it is attributed to. */
+export type EventAttribution = SchematicOrigin & { readonly sessionId: string | null };
+
+/** The attribution of a fact a tool causes now: a child's explicit `eventContext`, else the parent's `ctx`. */
+export function eventAttribution(ctx: SessionSource | undefined, eventContext: ChildEventContext | undefined): EventAttribution {
+	return eventContext === undefined
+		? { sessionId: eventSessionId(ctx), origin: "parent", spawnId: null }
+		: { sessionId: eventContext.sessionId, origin: "child", spawnId: eventContext.spawnId };
 }
 
 /** Capture the session and monotonic start of a lifecycle opening now. */

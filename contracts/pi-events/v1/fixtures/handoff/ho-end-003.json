@@ -67,6 +67,20 @@
     "terminals": "exactlyOne",
     "trace": [
       {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
         "channel": "schematic:handoff",
         "payload": {
           "v": 1,

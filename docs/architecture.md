@@ -139,20 +139,74 @@ Coding-agent guardrail on every OS — not a hardened security boundary. Stronge
 
 **Watchdog** — Band-throttled advisory reminders as context crosses practical pressure bands; high-usage TUI widget reinforces spawn-vs-handoff guidance (topic- and readonly-aware). A requested handoff is not advisory: while it is pending, every LLM call carries a handoff nudge, and the watchdog cancels it after `MAX_HANDOFF_ATTEMPTS` settled runs that sent the eligible handoff nudge without a completed handoff.
 
+## Public events
+
+Schematic publishes content-free lifecycle facts on pi's inter-extension bus (`pi.events`) on eleven
+`schematic:*` channels, for other extensions (telemetry, dashboards, policy). The consumer contract
+is [docs/contracts/pi-events-v1.md](contracts/pi-events-v1.md), with machine-readable schemas,
+manifest, fixtures and coverage under [contracts/pi-events/v1/](../contracts/pi-events/v1/), and a
+type-only TypeScript surface: `import type { SchematicEventMap } from "@chunkhound/pi-schematic/events"`.
+The contract is a **draft**: amendments A1–A6 to issue #119 are pending upstream acceptance.
+
+**Emission.** `events.ts` owns the one entry point, `emitPublic(state, channel, payload)`, bound to
+`pi.events` once in `index.ts`. Call sites build explicit allowlisted payloads (numbers, booleans,
+closed enums, opaque IDs and operator model configuration; never instructions, context, prompts,
+page names or bodies, commands, paths, error text or child output). A fact is captured at its
+decision point (`publicFact`) and emitted (`emitFacts`) only after the owning transition's internal
+reactions, in a `finally`, so a listener sees already-applied state: a `completed` handoff is
+delivered after its cut and successor are on the branch, a `stored` write after its notebook entry.
+No internal work runs through the bus: an in-process reaction subscribes with `onSchematicFact(state, listener)`,
+which runs synchronously at the same emission point, before the bus, with the same frozen payload, isolated
+and never awaited, whether or not a bus is bound.
+
+**Guarantees.** Emission never throws into schematic, never awaits a listener, performs no I/O and
+persists nothing: no session entries, messages, prompt sections or notifications are added, and
+results, details and rendered output are unchanged with or without listeners. Each emission is a
+fresh, recursively frozen copy; every listener of one emission gets the same object. User-content
+length affects only numeric byte-count fields; the content itself never enters a payload. Late
+facts keep the originating `sessionId`.
+Lifecycles (`handoffId`, `requestId`, `spawnId`) have one start and exactly one terminal, owned by a
+single settlement path per lifecycle (handoff settlement in `handoff/`, request settlement in
+`watchdog.ts`/`index.ts`, the spawn invocation owner in `spawn/`). Child-caused notebook and
+readonly-guard facts go to the parent's bus with `origin: "child"` and the spawn's `spawnId`.
+
+**Best-effort limits.** After session replacement or reload pi invalidates the old runtime, and a
+late `pi.events.emit` throws; schematic swallows it and the fact is lost (never retried, never
+replaced by an invented success). A lifecycle open at process exit has no terminal. A listener's
+synchronous prefix runs inside schematic's call and delays it by its own cost. Facts report
+successes and known rejections, not a persistence audit. The readonly guard reports its observed
+enforcement posture: before any bash decision has probed the OS sandbox, tool blocks report
+`classifier_only`.
+
+**Consumer reconciliation.** Track open lifecycles by key. On your own next `session_start`, or at
+process exit, treat every lifecycle still open for the previous session as abandoned with unknown
+cause, and ignore a terminal that arrives later for a key you closed. Join on keys, not on the
+current session, because a late terminal carries the originating session. `handoffId` joins the
+persisted cut (`compaction` entry `details.handoffId`) and successor.
+
+**Verification.** The portable fixture corpus runs on a deterministic in-process lane
+(`tests/unit/public-events.test.ts`) and on the real pi CLI (`tests/e2e/public-events-conformance.test.ts`,
+with an ordinary observer extension on the real bus); `npm run test:conformance:real-host` prints
+the coverage report, including every named exclusion. No-listener overhead is measured, not gated:
+[docs/pi-events-overhead.md](pi-events-overhead.md).
+
 ## Package layout (high level)
 
-| Area                                      | Role                                                                                                                            |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `index.ts`                                | Extension entry: tools, hooks, wiring                                                                                           |
-| `prompt-sections.ts` / `system-prompt.ts` | Prompt-section registry, the static context-management primer and the date section                                              |
-| `spawn/`                                  | Child sessions and live TUI rendering                                                                                           |
-| `model-groups/`                           | Persistence, boot validation, CRUD TUI/autocomplete, spawn routing, prompt section                                              |
-| `notebook/`                               | Page store, tools, topic, rehydration, external pager, prompt sections                                                          |
-| `handoff/`                                | Verbatim next-instruction delivery, model-owned context prep, the turn_end boundary (cut, successor, note), live readonly nudge |
-| `readonly-*.ts` / `os-sandbox.ts`         | Readonly posture, bash policy, sandbox                                                                                          |
-| `watchdog.ts` / `tui.ts` / `state.ts`     | Pressure advisories and required-handoff enforcement, status UI, shared state                                                   |
+| Area                                           | Role                                                                                                                            |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `index.ts`                                     | Extension entry: tools, hooks, wiring                                                                                           |
+| `prompt-sections.ts` / `system-prompt.ts`      | Prompt-section registry, the static context-management primer and the date section                                              |
+| `spawn/`                                       | Child sessions and live TUI rendering                                                                                           |
+| `model-groups/`                                | Persistence, boot validation, CRUD TUI/autocomplete, spawn routing, prompt section                                              |
+| `notebook/`                                    | Page store, tools, topic, rehydration, external pager, prompt sections                                                          |
+| `handoff/`                                     | Verbatim next-instruction delivery, model-owned context prep, the turn_end boundary (cut, successor, note), live readonly nudge |
+| `readonly-*.ts` / `os-sandbox.ts`              | Readonly posture, bash policy, sandbox                                                                                          |
+| `watchdog.ts` / `tui.ts` / `state.ts`          | Pressure advisories and required-handoff enforcement, status UI, shared state                                                   |
+| `events.ts` / `event-types.ts` / `*-events.ts` | Public `schematic:*` event emission, the type-only consumer surface, per-family fact builders                                   |
+| `contracts/pi-events/v1/`                      | Event contract schemas, manifest, portable conformance fixtures and coverage                                                    |
 
 ## See also
 
 - [README](../README.md) — install and primitives
 - [why.md](why.md) — product rationale
+- [Public events contract](contracts/pi-events-v1.md) — `schematic:*` channels for other extensions

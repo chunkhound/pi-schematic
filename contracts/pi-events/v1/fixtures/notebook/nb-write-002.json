@@ -1,0 +1,182 @@
+{
+  "id": "NB-WRITE-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Limits: exactly 2000 lines and exactly 51200 UTF-8 bytes (incl. one multibyte line) store unclipped; 2001 lines clips by lines; 51201 bytes clips by bytes to whole lines",
+  "requirements": ["NB-WRITE-STORED"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "notebookWrites",
+      "writes": [
+        {
+          "callId": "w1",
+          "page": "p1",
+          "generate": {
+            "line": "l",
+            "repeat": 2000
+          }
+        },
+        {
+          "callId": "w2",
+          "page": "p2",
+          "generate": {
+            "line": "l",
+            "repeat": 2001
+          }
+        },
+        {
+          "callId": "w3",
+          "page": "p3",
+          "generate": {
+            "line": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "repeat": 1023,
+            "suffix": "\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        {
+          "callId": "w4",
+          "page": "p4",
+          "generate": {
+            "line": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "repeat": 1023,
+            "suffix": "\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"
+          }
+        },
+        {
+          "callId": "w5",
+          "page": "p5",
+          "generate": {
+            "line": "é",
+            "repeat": 25600,
+            "join": ""
+          }
+        }
+      ]
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 3999,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 3999,
+          "storedLines": 2000,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 2,
+          "epoch": 1,
+          "inputBytes": 4001,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 3999,
+          "storedLines": 2000,
+          "clipped": true
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 3,
+          "epoch": 1,
+          "inputBytes": 51200,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 51200,
+          "storedLines": 1024,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 4,
+          "epoch": 1,
+          "inputBytes": 51201,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 51149,
+          "storedLines": 1023,
+          "clipped": true
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 5,
+          "epoch": 1,
+          "inputBytes": 51200,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 51200,
+          "storedLines": 1,
+          "clipped": false
+        }
+      }
+    ]
+  }
+}

@@ -492,6 +492,26 @@ export default function realHostProbe(pi: ExtensionAPI): void {
 			}),
 	});
 
+	pi.registerCommand(PROBE_COMMAND.newSession, {
+		description: "Replace the session as /new does, through the command context (one session_start); an argument fixes the new session ID",
+		handler: async (args, ctx) => {
+			const id = args.trim();
+			const { cancelled } = await ctx.newSession(
+				id === ""
+					? undefined
+					: {
+							setup: (sessionManager) =>
+								asPromise(() => {
+									sessionManager.newSession({ id });
+								}),
+						},
+			);
+			if (cancelled) {
+				throw new Error("/e2e-new was cancelled");
+			}
+		},
+	});
+
 	pi.registerCommand(PROBE_COMMAND.tools, {
 		description: "Log the names of every registered tool",
 		handler: () =>

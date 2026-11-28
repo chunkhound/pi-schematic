@@ -1,0 +1,68 @@
+{
+  "id": "NB-REBUILD-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Resume: one rebuilt/session_start with the reconstructed page count and committed epoch from the persisted branch",
+  "requirements": ["NB-REBUILD-session_start"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "seedEntry",
+      "customType": "notebook-entry",
+      "data": {
+        "version": 1,
+        "epoch": 3,
+        "name": "a",
+        "content": "x"
+      }
+    },
+    {
+      "act": "seedEntry",
+      "customType": "notebook-entry",
+      "data": {
+        "version": 1,
+        "epoch": 3,
+        "name": "b",
+        "content": "y"
+      }
+    },
+    {
+      "act": "seedEntry",
+      "customType": "notebook-generation",
+      "data": {
+        "version": 1,
+        "epoch": 3
+      }
+    },
+    {
+      "act": "sessionStart",
+      "reason": "resume"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 2,
+          "epoch": 3,
+          "rebuildCause": "session_start"
+        }
+      }
+    ]
+  }
+}

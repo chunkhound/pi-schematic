@@ -1,0 +1,253 @@
+{
+  "id": "RO-RH-003",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real host with no OS sandbox (classifier only): --readonly restores enabled from the flag; bash allow, shell_launch and classifier blocks, edit and write tool blocks, a readonly_blocked handoff refusal (no guard fact for it), then /readonly disables; no command or path text",
+  "requirements": [
+    "RO-CHANGE-flag",
+    "RO-CHANGE-command",
+    "RO-GUARD-bash",
+    "RO-GUARD-edit",
+    "RO-GUARD-write",
+    "RO-GUARD-KIND-tool",
+    "RO-GUARD-KIND-classifier",
+    "RO-GUARD-KIND-shell_launch",
+    "RO-GUARD-BACKENDS",
+    "HO-REF-readonly_blocked",
+    "EV-REALHOST-BUS",
+    "PRIV-SENTINEL"
+  ],
+  "requires": ["real-host", "branch-persistence", "os-sandbox-none"],
+  "given": {
+    "sessionId": "rh-ro-3"
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only. Requires capability os-sandbox-none: the machine's real readonly bash backend; on any other machine this fixture is unsupported (an explicit exclusion, never a pass).",
+  "steps": [
+    {
+      "act": "setFlag",
+      "name": "readonly",
+      "value": true
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "prompt",
+      "script": [
+        {
+          "name": "bash",
+          "id": "b1",
+          "arguments": {
+            "command": "ls"
+          }
+        },
+        {
+          "name": "bash",
+          "id": "b2",
+          "arguments": {
+            "command": "pwsh -c SENTINEL"
+          }
+        },
+        {
+          "name": "bash",
+          "id": "b3",
+          "arguments": {
+            "command": "rm -rf /SENTINEL-x"
+          }
+        },
+        {
+          "name": "edit",
+          "id": "e1",
+          "arguments": {
+            "path": "SENTINEL",
+            "edits": []
+          }
+        },
+        {
+          "name": "write",
+          "id": "x1",
+          "arguments": {
+            "path": "SENTINEL",
+            "content": "SENTINEL"
+          }
+        },
+        {
+          "name": "handoff",
+          "id": "h1",
+          "arguments": {
+            "nextInstruction": "SENTINEL"
+          }
+        }
+      ],
+      "runs": 1
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "source": "flag",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "bash",
+          "decision": "allow",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "bash",
+          "decision": "block",
+          "blockKind": "shell_launch",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "bash",
+          "decision": "block",
+          "blockKind": "classifier",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "edit",
+          "decision": "block",
+          "blockKind": "tool",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "write",
+          "decision": "block",
+          "blockKind": "tool",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "phase": "refused",
+          "toolCallId": "h1",
+          "handoffId": null,
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": true,
+          "refuseReason": "readonly_blocked"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ro-3",
+          "source": "command",
+          "enabled": false,
+          "previous": true,
+          "pendingHandoffRequest": false
+        }
+      }
+    ]
+  }
+}

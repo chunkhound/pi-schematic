@@ -1,0 +1,160 @@
+{
+  "id": "NB-TOPIC-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Topic operations: agent set, agent unchanged, agent refused (no mutation); human changed opens a boundary; human set-same unchanged; no topic text",
+  "requirements": ["NB-TOPIC-set", "NB-TOPIC-unchanged", "NB-TOPIC-refused", "NB-TOPIC-changed", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_topic_set",
+      "callId": "t1",
+      "args": {
+        "topic": "SENTINEL-NB-topic-one"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_topic_set",
+      "callId": "t2",
+      "args": {
+        "topic": "SENTINEL-NB-topic-one"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_topic_set",
+      "callId": "t3",
+      "args": {
+        "topic": "SENTINEL-NB-topic-two"
+      }
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "SENTINEL-NB-topic-two"
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "SENTINEL-NB-topic-two"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "agent",
+          "topicOutcome": "set",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "agent",
+          "topicOutcome": "unchanged",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "agent",
+          "topicOutcome": "refused",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "human",
+          "topicOutcome": "changed",
+          "boundary": true
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "human",
+          "topicOutcome": "unchanged",
+          "boundary": false
+        }
+      }
+    ],
+    "forbidPayloadText": ["SENTINEL-NB", "sentinel-nb"],
+    "observations": {
+      "tool.t3": {
+        "ok": false,
+        "error": "Active notebook topic already exists. Use handoff instead of changing it mid-session."
+      }
+    }
+  }
+}

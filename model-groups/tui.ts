@@ -18,6 +18,7 @@ import {
 	type TUI,
 } from "@earendil-works/pi-tui";
 import { createGroup, deleteGroup, listResolvedModelGroups, moveGroup, renameGroup, summarizeBootValidation, updateGroup } from "./store.js";
+import type { ModelGroupsChange } from "./events.js";
 import {
 	MODEL_GROUP_MODALITIES,
 	ModelGroupsPersistenceError,
@@ -52,6 +53,12 @@ export interface ModelGroupsComponentOptions {
 	notify?: (message: string, type?: "info" | "warning" | "error") => void;
 	initialValidation?: ModelGroupsBootValidation | null;
 	onRefresh?: (validation: ModelGroupsBootValidation) => void;
+	/**
+	 * A logical change completed: its store operation and the normal refresh after it both succeeded
+	 * (public `model_groups_changed`, model-groups/events.ts). `groups` is the refreshed list.
+	 * Cancelled, failed and partially moved changes are not reported. Must not throw.
+	 */
+	onChanged?: (change: ModelGroupsChange, groups: ResolvedModelGroup[]) => void;
 	store?: Partial<ModelGroupsStoreOps>;
 }
 
@@ -173,6 +180,16 @@ export function createModelGroupsComponent(
 		groupNameInput.handleInput("\u001b[F");
 	}
 
+	// Capture immediately after the normal refresh, but let the key handler finish its existing
+	// editor/navigation/focus/render reactions before public listeners run. A preceding successful
+	// rename remains reportable even if a later move fails in the same handler.
+	const pendingChanges: { change: ModelGroupsChange; groups: ResolvedModelGroup[] }[] = [];
+	function changed(change: ModelGroupsChange): void {
+		if (options.onChanged !== undefined) {
+			pendingChanges.push({ change, groups: state.groups });
+		}
+	}
+
 	function refresh(): void {
 		const boot = store.listResolvedModelGroups(access, modelRegistry);
 		state.groups = boot.groups;
@@ -264,6 +281,7 @@ export function createModelGroupsComponent(
 		try {
 			store.renameGroup(group.scope, access, group.name, nextName);
 			refresh();
+			changed({ change: "renamed", scope: group.scope, memberCount: group.models.length });
 			const renamed = state.groups.find((candidate) => candidate.name === nextName && candidate.scope === group.scope);
 			if (renamed) {
 				openEditor(renamed);
@@ -294,6 +312,7 @@ export function createModelGroupsComponent(
 		try {
 			store.moveGroup(access, confirmed.name, newScope);
 			refresh();
+			changed({ change: "moved", scope: newScope, memberCount: confirmed.models.length });
 			const moved = state.groups.find((candidate) => candidate.name === confirmed.name && candidate.scope === newScope);
 			if (moved) {
 				openEditor(moved);
@@ -312,6 +331,7 @@ export function createModelGroupsComponent(
 		try {
 			store.updateGroup(group.scope, access, group.name, def, modelRegistry);
 			refresh();
+			changed({ change: "updated", scope: group.scope, memberCount: def.models.length });
 			return state.groups.find((candidate) => candidate.name === group.name && candidate.scope === group.scope);
 		} catch (error) {
 			notifyError(error);
@@ -461,6 +481,7 @@ export function createModelGroupsComponent(
 						const scope = access.policy === "global-project" ? "project" : "global";
 						store.createGroup(scope, access, name, { models: [] }, modelRegistry);
 						refresh();
+						changed({ change: "created", scope, memberCount: 0 });
 						const created = state.groups.find((group) => group.name === name && group.scope === scope);
 						if (created) {
 							openEditor(created);
@@ -635,6 +656,7 @@ export function createModelGroupsComponent(
 				try {
 					store.deleteGroup(group.scope, access, group.name);
 					refresh();
+					changed({ change: "deleted", scope: group.scope });
 					state.screen = "LIST";
 					state.row = 0;
 				} catch (error) {
@@ -1170,72 +1192,83 @@ export function createModelGroupsComponent(
 			modelSearchInput.invalidate();
 		},
 		handleInput: (data: string) => {
-			if (state.finished) {
-				return;
-			}
-			if (state.screen === "WIZARD_MODEL") {
-				const queryBefore = modelSearchInput.getValue();
-				if (isEsc(data)) {
-					goBack();
-				} else if (isUp(data) || isDown(data) || isEnter(data)) {
-					activeSelect?.handleInput(data);
-				} else if (!queryBefore && (isLeft(data) || isBackspace(data))) {
-					goBack();
-				} else {
-					modelSearchInput.handleInput(data);
-					if (modelSearchInput.getValue() !== queryBefore) {
-						state.row = 0;
-						installModelSelect();
-					}
+			try {
+				handleInput(data);
+			} finally {
+				const completed = pendingChanges.splice(0);
+				for (const { change, groups } of completed) {
+					options.onChanged?.(change, groups);
 				}
-				syncInputFocus();
-				tui.requestRender();
-				return;
 			}
-			if (state.activeTextInput === "group-name") {
-				if (isUp(data) || isDown(data)) {
-					const previousRow = state.row;
-					if (commitName()) {
-						state.activeTextInput = null;
-						state.row = previousRow + (isDown(data) ? 1 : -1);
-						clampRow();
-					}
-				} else if (isEnter(data) || isEsc(data)) {
-					commitName();
-					state.activeTextInput = null;
-				} else {
-					groupNameInput.handleInput(data);
-					state.editName = groupNameInput.getValue();
-				}
-				syncInputFocus();
-				tui.requestRender();
-				return;
-			}
-			if (isDeleteChord(data) && (state.screen === "LIST" || state.screen === "MODEL_EDIT")) {
-				deleteAction();
-			} else if (activeSelect && (state.screen === "LIST" || state.screen.startsWith("WIZARD_")) && (isUp(data) || isDown(data))) {
-				const previousRow = state.row;
-				activeSelect.handleInput(data);
-				state.row = previousRow + (isDown(data) ? 1 : -1);
-				clampRow();
-				activeSelect.setSelectedIndex(state.row);
-			} else if (activeSelect && (state.screen === "LIST" || state.screen.startsWith("WIZARD_")) && isEnter(data)) {
-				activate();
-			} else if (isUp(data)) {
-				state.row--;
-				clampRow();
-			} else if (isDown(data)) {
-				state.row++;
-				clampRow();
-			} else if (state.screen === "MODALITIES" && isSpace(data)) {
-				activate();
-			} else if (isLeft(data) || isEsc(data)) {
+		},
+	};
+
+	function handleInput(data: string): void {
+		if (state.finished) {
+			return;
+		}
+		if (state.screen === "WIZARD_MODEL") {
+			const queryBefore = modelSearchInput.getValue();
+			if (isEsc(data)) {
 				goBack();
-			} else if (isEnter(data)) {
-				activate();
+			} else if (isUp(data) || isDown(data) || isEnter(data)) {
+				activeSelect?.handleInput(data);
+			} else if (!queryBefore && (isLeft(data) || isBackspace(data))) {
+				goBack();
+			} else {
+				modelSearchInput.handleInput(data);
+				if (modelSearchInput.getValue() !== queryBefore) {
+					state.row = 0;
+					installModelSelect();
+				}
 			}
 			syncInputFocus();
 			tui.requestRender();
-		},
-	};
+			return;
+		}
+		if (state.activeTextInput === "group-name") {
+			if (isUp(data) || isDown(data)) {
+				const previousRow = state.row;
+				if (commitName()) {
+					state.activeTextInput = null;
+					state.row = previousRow + (isDown(data) ? 1 : -1);
+					clampRow();
+				}
+			} else if (isEnter(data) || isEsc(data)) {
+				commitName();
+				state.activeTextInput = null;
+			} else {
+				groupNameInput.handleInput(data);
+				state.editName = groupNameInput.getValue();
+			}
+			syncInputFocus();
+			tui.requestRender();
+			return;
+		}
+		if (isDeleteChord(data) && (state.screen === "LIST" || state.screen === "MODEL_EDIT")) {
+			deleteAction();
+		} else if (activeSelect && (state.screen === "LIST" || state.screen.startsWith("WIZARD_")) && (isUp(data) || isDown(data))) {
+			const previousRow = state.row;
+			activeSelect.handleInput(data);
+			state.row = previousRow + (isDown(data) ? 1 : -1);
+			clampRow();
+			activeSelect.setSelectedIndex(state.row);
+		} else if (activeSelect && (state.screen === "LIST" || state.screen.startsWith("WIZARD_")) && isEnter(data)) {
+			activate();
+		} else if (isUp(data)) {
+			state.row--;
+			clampRow();
+		} else if (isDown(data)) {
+			state.row++;
+			clampRow();
+		} else if (state.screen === "MODALITIES" && isSpace(data)) {
+			activate();
+		} else if (isLeft(data) || isEsc(data)) {
+			goBack();
+		} else if (isEnter(data)) {
+			activate();
+		}
+		syncInputFocus();
+		tui.requestRender();
+	}
 }

@@ -11,10 +11,11 @@ import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/pi-coding-
 import { Text } from "@earendil-works/pi-tui";
 import { Type, type Static } from "typebox";
 import { asPromise } from "../as-promise.js";
-import type { ChildEventContext } from "../events.js";
+import { eventAttribution, type ChildEventContext } from "../events.js";
 import type { SchematicState } from "../state.js";
 import { updateIndicators } from "../tui.js";
 import { formatByteCap, formatPageList, formatPagePreview, getPageNames, saveNotebookPage, type TruncationReport } from "./store.js";
+import { emitNotebookIndex, emitNotebookRead, emitNotebookWriteInvalidated, notebookWriteObserver } from "./events.js";
 
 const WRITE_SIZE_SUFFIX =
 	`Content is limited to ${DEFAULT_MAX_LINES} lines / ${formatByteCap(DEFAULT_MAX_BYTES)}. ` +
@@ -75,9 +76,24 @@ export function createNotebookToolDefinitions(
 	},
 ): ToolDefinition[] {
 	const withHints = options?.withPromptHints ?? false;
+	const eventContext = options?.eventContext;
+	// The reset generation this tool set belongs to: a stale child write reports the notebook that
+	// generation's reset discarded (notebook/events.ts).
+	const originEpoch = state.childSessionEpoch;
 	const assertFresh = () => {
 		if (options?.isStale?.() === true) {
 			throw new Error("Spawn invalidated by reset.");
+		}
+	};
+	/** `assertFresh` for a write: a stale child write also reports `rejected/invalidated`. */
+	const assertWriteFresh = (content: unknown) => {
+		try {
+			assertFresh();
+		} catch (error) {
+			if (eventContext !== undefined) {
+				emitNotebookWriteInvalidated(state, eventContext, originEpoch, content);
+			}
+			throw error;
 		}
 	};
 
@@ -129,8 +145,17 @@ export function createNotebookToolDefinitions(
 		},
 
 		async execute(_toolCallId, params: WriteArgs, _signal, onUpdate, ctx) {
-			assertFresh();
-			const saved = await saveNotebookPage(pi, state, params.name, params.content, assertFresh);
+			assertWriteFresh(params.content);
+			const saved = await saveNotebookPage(
+				pi,
+				state,
+				params.name,
+				params.content,
+				() => {
+					assertWriteFresh(params.content);
+				},
+				notebookWriteObserver(state, eventAttribution(ctx, eventContext), params.content),
+			);
 			updateIndicators(ctx, state);
 
 			const report = saved.truncation ? formatTruncationReport(saved.truncation) : null;
@@ -196,13 +221,14 @@ export function createNotebookToolDefinitions(
 			return new Text(text, 0, 0);
 		},
 
-		execute(_toolCallId, params: ReadArgs, _signal, _onUpdate, _ctx) {
+		execute(_toolCallId, params: ReadArgs, _signal, _onUpdate, ctx) {
 			return asPromise(() => {
 				assertFresh();
 				const content = state.notebookPages.get(params.name);
 				const names = getPageNames(state);
 
 				if (content === undefined) {
+					emitNotebookRead(state, eventAttribution(ctx, eventContext), undefined, false);
 					return {
 						content: [
 							{
@@ -215,6 +241,7 @@ export function createNotebookToolDefinitions(
 				}
 
 				const clipped = state.clippedPages.has(params.name);
+				emitNotebookRead(state, eventAttribution(ctx, eventContext), content, clipped);
 				return {
 					content: [
 						{
@@ -258,10 +285,11 @@ export function createNotebookToolDefinitions(
 			return new Text(text, 0, 0);
 		},
 
-		execute() {
+		execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
 			return asPromise(() => {
 				assertFresh();
 				const names = getPageNames(state);
+				emitNotebookIndex(state, eventAttribution(ctx, eventContext));
 				return {
 					content: [
 						{

@@ -1,0 +1,340 @@
+{
+  "$comment": "RACE-* queued child writes during /tree (plan section 4): child provenance and lock order are preserved; counts come from inside the lock after the reconstruction.",
+  "id": "NB-RACE-004",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A child's two notebook writes queued on the lock when /tree arrives: /tree does not invalidate children, so both are stored with the in-lock counts of the reconstructed notebook, child-attributed to the spawn ID, between rebuilt/tree and the success spawn_end",
+  "requirements": ["NB-WRITE-SERIALIZED", "NB-REBUILD-tree"],
+  "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
+  "given": {
+    "sessionId": "s-race",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "newSessionIds": ["s-race-new"]
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model"
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w0",
+      "args": {
+        "name": "a",
+        "content": "1"
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "done"
+        }
+      ],
+      "calls": [
+        {
+          "writes": [
+            {
+              "name": "a",
+              "content": "child é"
+            },
+            {
+              "name": "c",
+              "content": "late"
+            }
+          ],
+          "whileQueued": "tree"
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "sp1",
+      "args": {
+        "prompt": "go"
+      }
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "sp1"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_index",
+      "callId": "i1",
+      "args": {}
+    }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "exactlyOne",
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 1,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 1,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "spawnId": "sp1",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 2,
+          "toolCount": 7,
+          "notebookPages": 1,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "tree"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "origin": "child",
+          "spawnId": "sp1",
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 8,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 8,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "origin": "child",
+          "spawnId": "sp1",
+          "op": "write",
+          "pageCount": 2,
+          "epoch": 1,
+          "inputBytes": 4,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 4,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "spawnId": "sp1",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 4,
+          "truncated": false,
+          "outcome": "success"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "index",
+          "pageCount": 2,
+          "epoch": 1
+        }
+      }
+    ],
+    "observations": {
+      "tool.w0": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Saved notebook page \"a\".\n1\n\nNotebook Pages:\n  a: 1"
+            }
+          ],
+          "details": {
+            "entries": ["a"],
+            "preview": "1",
+            "truncation": null,
+            "clipped": false
+          },
+          "terminate": null
+        }
+      },
+      "tool.sp1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "done"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "success",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      },
+      "tool.i1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Notebook Pages:\n  a: child é\n  c: late"
+            }
+          ],
+          "details": {
+            "entries": ["a", "c"]
+          },
+          "terminate": null
+        }
+      },
+      "child.c1.0.0": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Saved notebook page \"a\".\nchild é\n\nNotebook Pages:\n  a: child é\n  c: late"
+            }
+          ],
+          "details": {
+            "entries": ["a"],
+            "preview": "child é",
+            "truncation": null,
+            "clipped": false
+          }
+        }
+      },
+      "child.c1.0.1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Saved notebook page \"c\".\nlate\n\nNotebook Pages:\n  a: child é\n  c: late"
+            }
+          ],
+          "details": {
+            "entries": ["a", "c"],
+            "preview": "late",
+            "truncation": null,
+            "clipped": false
+          }
+        }
+      }
+    }
+  }
+}

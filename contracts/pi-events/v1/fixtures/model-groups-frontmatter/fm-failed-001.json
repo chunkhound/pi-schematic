@@ -1,0 +1,256 @@
+{
+  "id": "FM-FAILED-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Selection failures: unknown group and missing explicit model carry no identifiers or reason; empty and no-usable-models groups carry the group and reason; an unauthenticated explicit model carries its configuration; no readonly fact follows (the input queued no readonly)",
+  "requirements": ["FM-selection_failed", "FM-ROUTE", "FM-DEFERRED"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "modelGroupsHost",
+      "projectTrusted": true,
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "global": {
+        "fast": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "good",
+              "thinkingLevel": "low"
+            }
+          ]
+        },
+        "empty": {
+          "models": []
+        },
+        "dead": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "noauth"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "act": "frontmatterHost",
+      "files": [
+        {
+          "kind": "prompt",
+          "name": "u1",
+          "frontmatter": "model-group: nope\nreadonly: true"
+        },
+        {
+          "kind": "prompt",
+          "name": "e1",
+          "frontmatter": "model-group: empty"
+        },
+        {
+          "kind": "prompt",
+          "name": "d1",
+          "frontmatter": "model-group: dead\nthinking: low"
+        },
+        {
+          "kind": "prompt",
+          "name": "m1",
+          "frontmatter": "model: prov/missing"
+        },
+        {
+          "kind": "skill",
+          "name": "m2",
+          "frontmatter": "model: prov/noauth\nreadonly: true"
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        },
+        {
+          "provider": "prov",
+          "id": "parent"
+        }
+      ],
+      "keepAgentDir": true
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "input",
+      "text": "/u1"
+    },
+    {
+      "act": "input",
+      "text": "/e1"
+    },
+    {
+      "act": "input",
+      "text": "/d1"
+    },
+    {
+      "act": "input",
+      "text": "/m1"
+    },
+    {
+      "act": "input",
+      "text": "/skill:m2"
+    },
+    {
+      "act": "beforeAgentStart"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "groupCount": 3,
+          "projectScopeEnabled": true,
+          "unavailableCount": 1,
+          "overrideCount": 0,
+          "emptyModalityCount": 1,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model-group"],
+          "route": {
+            "status": "error"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model-group"],
+          "route": {
+            "status": "error",
+            "group": "empty"
+          },
+          "routeErrorReason": "empty"
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model-group", "thinking"],
+          "route": {
+            "status": "error",
+            "group": "dead"
+          },
+          "routeErrorReason": "no-usable-models"
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model"],
+          "route": {
+            "status": "error"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "skill",
+          "outcome": "selection_failed",
+          "fields": ["model"],
+          "route": {
+            "status": "error",
+            "provider": "prov",
+            "modelId": "noauth"
+          }
+        }
+      }
+    ],
+    "observations": {
+      "event.input": {
+        "ok": true,
+        "value": [
+          {
+            "action": "handled"
+          }
+        ]
+      }
+    }
+  }
+}

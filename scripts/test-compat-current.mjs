@@ -34,6 +34,8 @@ export const COMPAT_UNIT_FILES = [
 	"tests/unit/pi-module-identity.test.ts",
 	"tests/unit/test-host.test.ts",
 	"tests/unit/public-events.test.ts",
+	"tests/unit/public-events-mutations.test.ts",
+	"tests/unit/public-events-properties.test.ts",
 	"tests/unit/public-events-internal.test.ts",
 	"tests/unit/conformance-report.test.ts",
 	"tests/unit/event-schemas.test.ts",

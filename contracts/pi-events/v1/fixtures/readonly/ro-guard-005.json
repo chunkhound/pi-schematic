@@ -1,0 +1,153 @@
+{
+  "id": "RO-GUARD-005",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Readonly child bash (classifier only): blocked and invalid-input commands are child-origin guard facts with the spawn ID and the parent session; a filtered write tool is unavailable and fabricates no guard fact",
+  "requirements": ["RO-GUARD-CHILD", "RO-GUARD-bash", "RO-GUARD-KIND-classifier", "RO-GUARD-KIND-invalid_input", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "sandboxBackend",
+      "backend": "none"
+    },
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model"
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "done"
+        }
+      ],
+      "calls": [
+        {
+          "tool": "bash",
+          "args": {
+            "command": "touch /SENTINEL-RO-child/file"
+          }
+        },
+        {
+          "tool": "bash",
+          "args": {
+            "command": ["SENTINEL-RO-array"]
+          }
+        },
+        {
+          "tool": "write",
+          "args": {
+            "path": "/x",
+            "content": "y"
+          }
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "sp1",
+      "args": {
+        "prompt": "go"
+      }
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "sp1"
+    }
+  ],
+  "assert": {
+    "trace": [
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "$partial": {
+            "spawnId": "sp1",
+            "readonly": true
+          }
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "child",
+          "spawnId": "sp1",
+          "decision": "block",
+          "enforcement": "classifier_only",
+          "blockKind": "classifier"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "child",
+          "spawnId": "sp1",
+          "decision": "block",
+          "enforcement": "classifier_only",
+          "blockKind": "invalid_input"
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "$partial": {
+            "spawnId": "sp1"
+          }
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:readonly_guard)",
+        "n": 2
+      }
+    ],
+    "forbidPayloadText": ["SENTINEL-RO", "child-tool-session"],
+    "observations": {
+      "child.c1.2": {
+        "ok": true,
+        "value": {
+          "unavailable": "write"
+        }
+      }
+    }
+  }
+}

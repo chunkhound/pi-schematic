@@ -1,0 +1,123 @@
+{
+  "id": "MG-LOAD-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Session-start load: groupCount counts every loaded scope-qualified definition (shadowed global included); unavailable reference occurrences, shadowed-global overrides, empty-common and unsupported-override diagnostics; after the notebook rebuild; ordinary refreshes add no loaded fact",
+  "requirements": ["MG-LOAD", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "modelGroupsHost",
+      "projectTrusted": true,
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "global": {
+        "SENTINEL-MG-a": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "good"
+            }
+          ]
+        },
+        "SENTINEL-MG-b": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "noauth"
+            },
+            {
+              "provider": "prov",
+              "modelId": "missing"
+            }
+          ]
+        }
+      },
+      "project": {
+        "SENTINEL-MG-a": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "good"
+            },
+            {
+              "provider": "prov",
+              "modelId": "missing"
+            }
+          ]
+        },
+        "SENTINEL-MG-c": {
+          "models": [],
+          "constraints": {
+            "modalities": ["image"]
+          }
+        }
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "beforeAgentStart"
+    },
+    {
+      "act": "beforeAgentStart"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "groupCount": 4,
+          "projectScopeEnabled": true,
+          "unavailableCount": 3,
+          "overrideCount": 1,
+          "emptyModalityCount": 3,
+          "staleModalityOverrideCount": 1,
+          "loadIssueCount": 0
+        }
+      }
+    ],
+    "forbidPayloadText": ["SENTINEL-MG"]
+  }
+}

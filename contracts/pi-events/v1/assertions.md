@@ -138,3 +138,15 @@ channel, duplicate or missing terminal, content leak in a value, key or nested a
 wrong join, unexpected event, count/absence/order violations, shallow freeze, reused payload,
 accepted mutation, changed behavior) and require a failure. Canned traces validate the oracle only;
 they are not evidence that an implementation conforms.
+
+Mutation controls (`tests/unit/public-events-mutations.test.ts`) apply each deliberate defect of
+the plan to a recorded implementation trace of a corpus fixture and require that fixture's own
+assertions to fail: duplicate terminal, missing terminal, early completion, wrong parent session
+or spawn ID, shallow-only freeze, content leak, awaited observer, wrong UTF-8 byte count and a
+missing rejection event. They edit the observed trace only, so they fail independently of
+adapter internals.
+
+Generated schedules (`tests/unit/public-events-properties.test.ts`, supplementary) turn seeded
+fast-check action schedules into ordinary fixtures run by this oracle, plus state/event agreement
+and nonnegative-metric checks. A shrunk failing schedule is written out as a fixture to be added
+to the corpus with hand-checked expectations (`PROP-TRACE-001` is the first).

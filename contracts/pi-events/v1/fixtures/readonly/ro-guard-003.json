@@ -1,0 +1,168 @@
+{
+  "id": "RO-GUARD-003",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Parent bash with the bwrap OS sandbox: sandbox decision (os_sandbox, sandbox bwrap); classifier and shell_launch blocks report the backend; write blocks report it too",
+  "requirements": ["RO-GUARD-bash", "RO-GUARD-BACKENDS", "RO-GUARD-KIND-classifier", "RO-GUARD-KIND-shell_launch", "RO-GUARD-write"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "sandboxBackend",
+      "backend": "bwrap"
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.b1",
+      "payload": {
+        "toolCallId": "b1",
+        "toolName": "bash",
+        "input": {
+          "command": "ls"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.b2",
+      "payload": {
+        "toolCallId": "b2",
+        "toolName": "bash",
+        "input": {
+          "command": "rm -rf /SENTINEL-RO-x"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.b3",
+      "payload": {
+        "toolCallId": "b3",
+        "toolName": "bash",
+        "input": {
+          "command": "cmd.exe /c dir"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c1",
+      "payload": {
+        "toolCallId": "c1",
+        "toolName": "write",
+        "input": {
+          "path": "/x",
+          "content": "y"
+        }
+      }
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "sandbox",
+          "enforcement": "os_sandbox",
+          "sandbox": "bwrap"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "block",
+          "enforcement": "os_sandbox",
+          "sandbox": "bwrap",
+          "blockKind": "classifier"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "block",
+          "enforcement": "os_sandbox",
+          "sandbox": "bwrap",
+          "blockKind": "shell_launch"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "block",
+          "enforcement": "os_sandbox",
+          "sandbox": "bwrap",
+          "blockKind": "tool"
+        }
+      }
+    ],
+    "forbidPayloadText": ["SENTINEL-RO"]
+  }
+}

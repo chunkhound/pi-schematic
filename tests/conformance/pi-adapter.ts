@@ -9,6 +9,7 @@
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { __setPublicEventHooksForTests } from "../../events.js";
+import { canUseOsSandbox, probedOsSandboxBackend } from "../../os-sandbox.js";
 import { createCommandContext, createUIContext, theme } from "../unit/helpers.js";
 import { createTestHost, getHostRecords } from "../unit/test-host.js";
 import { ACTIONS } from "./actions/index.js";
@@ -29,8 +30,18 @@ const PI_DETERMINISTIC_CAPABILITIES = [
 	"branch-persistence",
 ] as const;
 
+/** The OS sandbox backend this machine really has (`os-sandbox-<backend>`), probed once. */
+let machineSandbox: string[] | undefined;
+function machineSandboxCapabilities(): string[] {
+	if (machineSandbox === undefined) {
+		const backend = canUseOsSandbox() ? probedOsSandboxBackend() : null;
+		machineSandbox = [`os-sandbox-${backend ?? "none"}`];
+	}
+	return machineSandbox;
+}
+
 class PiDeterministicAdapter implements Adapter {
-	readonly capabilities: readonly string[] = [...PI_DETERMINISTIC_CAPABILITIES];
+	readonly capabilities: readonly string[] = [...PI_DETERMINISTIC_CAPABILITIES, ...machineSandboxCapabilities()];
 	readonly actions: readonly string[] = Object.keys(ACTIONS);
 	private world: PiWorld | undefined;
 	private readonly notifications: { message: string; type: string | undefined }[] = [];

@@ -6,6 +6,10 @@
 
 import { expect, test } from "vitest";
 import { bindPublicEvents, emitPublic, onSchematicFact } from "../../events.js";
+import { createNotebookToolDefinitions } from "../../notebook/tools.js";
+import { createState } from "../../state.js";
+import { createToolContext } from "./helpers.js";
+import { createTestHost } from "./test-host.js";
 
 const READ = { sessionId: "s", op: "read", origin: "parent", spawnId: null, found: true, bytes: 3, readClipped: false, pageCount: 1, epoch: 1 } as const;
 const INDEX = { sessionId: "s", op: "index", origin: "parent", spawnId: null, pageCount: 1, epoch: 1 } as const;
@@ -74,4 +78,28 @@ test("a throwing internal listener affects neither other listeners, the bus nor 
 	}).not.toThrow();
 	expect(later).toHaveLength(1);
 	expect(bus).toStrictEqual(later);
+});
+
+test("a throwing internal listener leaves a real operation's result, state and bus delivery unchanged", async () => {
+	async function run(withThrowingListener: boolean): Promise<{ details: unknown; page: string | undefined; channels: string[] }> {
+		const pi = await createTestHost();
+		const state = createState();
+		const channels: string[] = [];
+		bindPublicEvents(state, {
+			emit: (channel) => {
+				channels.push(channel);
+			},
+		});
+		if (withThrowingListener) {
+			onSchematicFact(state, () => {
+				throw new Error("internal reaction failed");
+			});
+		}
+		const [notebookWrite] = createNotebookToolDefinitions(pi, state);
+		const result = await notebookWrite.execute("1", { name: "page", content: "body" }, undefined, undefined, createToolContext());
+		return { details: result.details, page: state.notebookPages.get("page"), channels };
+	}
+	const baseline = await run(false);
+	expect(baseline.channels).toStrictEqual(["schematic:notebook"]);
+	expect(await run(true)).toStrictEqual(baseline);
 });

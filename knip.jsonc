@@ -9,6 +9,8 @@
     "tests/e2e/real-host-child-probe.ts",
     "tests/e2e/real-host-events-observer.ts",
     "scripts/coverage-comment.mjs",
+    // Run by hand to measure no-listener event overhead (docs/pi-events-overhead.md).
+    "scripts/bench-public-events.mjs",
     "test-loader.mjs",
     "tests/typecheck/*.ts",
     // TypeScript reads these for the types of pi-packages.mjs and of the scripts the tests import.

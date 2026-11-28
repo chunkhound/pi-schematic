@@ -91,6 +91,74 @@
     "terminals": "exactlyOne",
     "trace": [
       {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 4,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 4,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 2,
+          "epoch": 1,
+          "inputBytes": 7,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 7,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 2,
+          "epoch": 1,
+          "topicSource": "human",
+          "topicOutcome": "set",
+          "boundary": false
+        }
+      },
+      {
         "channel": "schematic:handoff",
         "payload": {
           "v": 1,

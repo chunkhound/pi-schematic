@@ -1,0 +1,293 @@
+{
+  "$comment": "Shrunk by fast-check from tests/unit/public-events-properties.test.ts. It exposed a defect in the property's own agreement check (a blocked tool_call result also carries terminate: true and was miscounted as staged), not in schematic. Kept as a language-neutral regression fixture with hand-checked expectations. Listed under PROP in coverage.json (the fixture grammar's requirement pattern cannot name PROP itself, as for RACE).",
+  "id": "PROP-TRACE-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Persisted minimized generated schedule (PROP seed 119): a lost-successor failure in one run, then a later handoff in the same run is refused failed_in_run (blocked, not staged); exactly one staged lifecycle with one failed terminal, the refusal closes its call, and a final /new closes nothing else",
+  "requirements": ["HO-REF-failed_in_run", "HO-END-FAIL-successor_not_persisted"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids", "branch-persistence"],
+  "given": {
+    "sessionId": "s-prop-0",
+    "newSessionIds": ["s-prop-1"],
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sandboxBackend",
+      "backend": "none"
+    },
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "handoffRound-1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "handoffRound-1",
+      "args": {
+        "nextInstruction": "SENTINEL-PROP-instr-秘密✓😀"
+      }
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "handoffRound-1"
+        }
+      ],
+      "drop": "successor"
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {},
+      "as": "event.handoffRound-1"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "stageHandoff-2",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "stageHandoff-2",
+      "args": {
+        "context": "SENTINEL-PROP-ctx-秘密✓😀"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_index",
+      "callId": "final-index",
+      "args": {}
+    },
+    {
+      "act": "newSession"
+    }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL-PROP", "秘密", "😀"],
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-prop-0",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-prop-0",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-prop-0",
+          "phase": "staged",
+          "toolCallId": "handoffRound-1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "instructionBytes": 33,
+          "contextBytes": 0,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-prop-0",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-prop-0",
+          "toolCallId": "handoffRound-1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "durationMs": 0,
+          "phase": "failed",
+          "failReason": "successor_not_persisted",
+          "contextCut": true,
+          "requestStillPending": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-prop-0",
+          "phase": "refused",
+          "toolCallId": "stageHandoff-2",
+          "handoffId": null,
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "refuseReason": "failed_in_run"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-prop-0",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "index",
+          "pageCount": 0,
+          "epoch": 0
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-prop-1",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "new"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-prop-1",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      }
+    ],
+    "observations": {
+      "tool.handoffRound-1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Handoff staged. This context is cut when the turn ends, and the successor continues in the same run."
+            }
+          ],
+          "details": {},
+          "terminate": true
+        }
+      },
+      "tool.stageHandoff-2": {
+        "ok": true,
+        "value": {
+          "blocked": true,
+          "reason": "Not run: a handoff already failed in this run. Do not call handoff again in this run.",
+          "terminate": true
+        }
+      },
+      "tool.final-index": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Notebook Pages:\n(empty)"
+            }
+          ],
+          "details": {
+            "entries": []
+          },
+          "terminate": null
+        }
+      },
+      "host.notifications": [
+        {
+          "message": "Handoff failed: the cut was written but its successor instruction was not persisted after it (another extension's turn_end handler may have dropped it or written a later compaction). The instruction is in the failure message.",
+          "type": "error"
+        }
+      ]
+    }
+  }
+}

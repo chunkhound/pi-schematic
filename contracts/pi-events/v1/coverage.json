@@ -10,10 +10,10 @@
       "id": "EV-COMMON",
       "family": "common",
       "description": "Every payload has v: 1, integer epoch ts and the parent sessionId",
-      "fixtures": ["OBS-ISOLATION-001", "PRIV-COMMON-001", "EV-SESSION-001"],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "fixtures": ["OBS-ISOLATION-001", "PRIV-COMMON-001", "EV-SESSION-001", "NB-WRITE-001", "HO-RH-001", "HR-RH-001", "RO-CHANGE-012"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Every family now emits; the listed fixtures assert real emitted payloads (common fields, null session, no added messages/entries, closed keys)."
     },
     {
       "id": "EV-SESSION-NULL",
@@ -21,54 +21,67 @@
       "description": "sessionId is null when unavailable, never fabricated",
       "fixtures": ["EV-SESSION-001", "SP-DATA-006"],
       "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "status": "passing",
+      "note": "Every family now emits; the listed fixtures assert real emitted payloads (common fields, null session, no added messages/entries, closed keys)."
     },
     {
       "id": "EV-FRESH",
       "family": "common",
       "description": "A fresh payload object per emission",
-      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001", "NB-OBS-001", "OBS-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Non-vacuous on both lanes: the deterministic SP-OBS-001/NB-OBS-001/OBS-ISOLATION-001 assert real emitted events under every observer behavior; OBS-RH-001 runs thrower/mutator/retainer/async-gated listeners ahead of a healthy one on pi's real bus (evidence from the observer extension). A mutation that drops freezing fails OBS-RH-001."
     },
     {
       "id": "EV-FREEZE",
       "family": "common",
       "description": "Root, nested route and arrays are deeply frozen; retained payloads stay unchanged",
-      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001", "NB-OBS-001", "OBS-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Non-vacuous on both lanes: the deterministic SP-OBS-001/NB-OBS-001/OBS-ISOLATION-001 assert real emitted events under every observer behavior; OBS-RH-001 runs thrower/mutator/retainer/async-gated listeners ahead of a healthy one on pi's real bus (evidence from the observer extension). A mutation that drops freezing fails OBS-RH-001."
     },
     {
       "id": "EV-NO-CONTEXT-GROWTH",
       "family": "common",
       "description": "Events add no messages, prompt sections or session entries",
-      "fixtures": ["OBS-ISOLATION-001"],
+      "fixtures": ["OBS-ISOLATION-001", "NB-OBS-001"],
       "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "status": "passing",
+      "note": "Every family now emits; the listed fixtures assert real emitted payloads (common fields, null session, no added messages/entries, closed keys)."
     },
     {
       "id": "EV-REALHOST-BUS",
       "family": "common",
       "description": "An ordinary extension on the real pi.events bus receives schematic:* channels",
-      "fixtures": [],
+      "fixtures": [
+        "HO-RH-001",
+        "HO-RH-002",
+        "HO-RH-003",
+        "HR-RH-001",
+        "WD-RH-001",
+        "SP-RH-001",
+        "NB-RH-001",
+        "RO-RH-001",
+        "RO-RH-002",
+        "RO-RH-003",
+        "FM-RH-001",
+        "OBS-RH-001",
+        "RO-CHANGE-012"
+      ],
       "suites": ["tests/e2e/public-events.test.ts"],
       "lanes": ["real-host"],
-      "status": "partial",
-      "note": "Partial: tests/e2e/public-events.test.ts proves an ordinary extension on the real pi.events bus receives frozen payloads another extension emits, that the observer subscribes to exactly the contract's channels, and (handoff join test) that schematic-emitted handoff and handoff_request facts reach the real bus joined to the persisted cut and successor, and (spawn test) that a real spawn's attempt start and end reach it joined by spawnId; no schematic:* real-host fixture exists yet (later layers of the #119 stack)."
+      "status": "passing",
+      "note": "Phase B proves subscription with a probe-emitted channel (tests/e2e/public-events.test.ts); schematic-emitted events arrive with the families. Phase C adds schematic-emitted handoff/request facts observed on the real bus (handoff join test). Phase E adds schematic-emitted notebook, readonly and readonly_guard facts on the real bus. Real-host fixture lane (Phase F): every family has at least one portable fixture run on the real bus, except model_groups_changed (see laneExclusions)."
     },
     {
       "id": "HO-REF-not_alone",
       "family": "handoff",
       "description": "Refusal not_alone: no stage, null handoffId, no duration; existing precedence",
-      "fixtures": ["HO-REF-001"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["HO-REF-001", "NB-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "HO-REF-extra_call",
@@ -82,19 +95,17 @@
       "id": "HO-REF-failed_in_run",
       "family": "handoff",
       "description": "Refusal failed_in_run: no stage, null handoffId, no duration; existing precedence",
-      "fixtures": ["HO-REF-003"],
+      "fixtures": ["HO-REF-003", "PROP-TRACE-001"],
       "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Additional fixtures (PROP-TRACE-001) arrive in a later layer of the #119 stack."
+      "status": "passing"
     },
     {
       "id": "HO-REF-readonly_blocked",
       "family": "handoff",
       "description": "Refusal readonly_blocked: no stage, null handoffId, no duration; existing precedence",
-      "fixtures": ["HO-REF-004"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["HO-REF-004", "RO-RH-001", "RO-RH-002", "RO-RH-003"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "HO-REF-PRECEDENCE",
@@ -148,10 +159,9 @@
       "id": "HO-STAGE-FIELDS",
       "family": "handoff",
       "description": "Staged trigger, instruction source, readonly, metrics, UTF-8 byte sizes, discard/page counts, topic presence",
-      "fixtures": ["HO-STAGE-001"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["HO-STAGE-001", "HO-RH-001", "HO-RH-002"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "HO-STAGE-NO-EARLY-TERMINAL",
@@ -165,10 +175,10 @@
       "id": "HO-END-COMPLETED",
       "family": "handoff",
       "description": "Completed with successor turn and with run settling before it; cut/successor ID joins",
-      "fixtures": ["HO-END-001", "HO-END-002"],
-      "lanes": ["deterministic"],
+      "fixtures": ["HO-END-001", "HO-END-002", "HO-RH-001", "HO-RH-002"],
+      "lanes": ["deterministic", "real-host"],
       "status": "passing",
-      "note": "Real-host lane: tests/e2e/public-events.test.ts joins staged/completed handoffId (and the fulfilled request) to the persisted cut and successor details.handoffId. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "note": "Real-host lane: tests/e2e/public-events.test.ts joins staged/completed handoffId (and the fulfilled request) to the persisted cut and successor details.handoffId."
     },
     {
       "id": "HO-END-FAIL-aborted",
@@ -214,10 +224,9 @@
       "id": "HO-END-FAIL-successor_not_persisted",
       "family": "handoff",
       "description": "Failed successor_not_persisted with contextCut, request survival, duration",
-      "fixtures": ["HO-END-008", "HO-END-009"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["HO-END-008", "HO-END-009", "HO-RH-003", "PROP-TRACE-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "HO-END-ABANDON-tree",
@@ -248,10 +257,9 @@
       "id": "HR-REQUESTED",
       "family": "handoff-request-watchdog",
       "description": "requested from /handoff with source/instructionSource/eligible(null)/counters",
-      "fixtures": ["HO-END-010", "HR-REQ-001", "HR-REQ-002"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["HO-END-010", "HR-REQ-001", "HR-REQ-002", "HO-RH-001", "HR-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "HR-PROMOTED",
@@ -265,10 +273,10 @@
       "id": "HR-FULFILLED",
       "family": "handoff-request-watchdog",
       "description": "fulfilled with the completing handoffId",
-      "fixtures": ["HR-FULFILL-001"],
-      "lanes": ["deterministic"],
+      "fixtures": ["HR-FULFILL-001", "HO-RH-001"],
+      "lanes": ["deterministic", "real-host"],
       "status": "passing",
-      "note": "Real-host lane: tests/e2e/public-events.test.ts joins staged/completed handoffId (and the fulfilled request) to the persisted cut and successor details.handoffId. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "note": "Real-host lane: tests/e2e/public-events.test.ts joins staged/completed handoffId (and the fulfilled request) to the persisted cut and successor details.handoffId."
     },
     {
       "id": "HR-CANCELLED",
@@ -290,10 +298,9 @@
       "id": "HR-CLEARED-new",
       "family": "handoff-request-watchdog",
       "description": "cleared/new (A1 where applicable)",
-      "fixtures": ["HO-END-012", "HO-END-013", "HO-END-014"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["HO-END-012", "HO-END-013", "HO-END-014", "HR-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "HR-CLEARED-replaced",
@@ -307,10 +314,9 @@
       "id": "HR-CLEARED-successor_not_persisted",
       "family": "handoff-request-watchdog",
       "description": "cleared/successor_not_persisted (A1 where applicable)",
-      "fixtures": ["HR-LOST-001"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["HR-LOST-001", "HO-RH-003"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "HR-REPLACE-ORDER",
@@ -324,10 +330,9 @@
       "id": "WD-default",
       "family": "handoff-request-watchdog",
       "description": "One default event per injected nudge",
-      "fixtures": ["WD-DEFAULT-001"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["WD-DEFAULT-001", "WD-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "WD-topic_boundary",
@@ -341,10 +346,9 @@
       "id": "WD-requested_handoff",
       "family": "handoff-request-watchdog",
       "description": "One requested_handoff event per injected nudge",
-      "fixtures": ["HR-CANCEL-001", "HR-PROMOTE-001", "WD-REQ-001"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["HR-CANCEL-001", "HR-PROMOTE-001", "WD-REQ-001", "HO-RH-001", "HR-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "WD-SUPPRESSED",
@@ -359,19 +363,27 @@
       "id": "WD-COUNTER",
       "family": "handoff-request-watchdog",
       "description": "Counter advances once per eligible nudged settled run",
-      "fixtures": ["HR-CANCEL-001", "HR-REPLACE-001", "WD-REQ-001", "WD-SUPPRESS-002", "WD-SUPPRESS-003", "WD-SUPPRESS-004"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["HR-CANCEL-001", "HR-REPLACE-001", "WD-REQ-001", "WD-SUPPRESS-002", "HR-RH-001", "WD-SUPPRESS-003", "WD-SUPPRESS-004"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "SP-START-PUBLISHED",
       "family": "spawn",
       "description": "Start only after the child is live; route/thinking/constraint/prompt/tool/page/live counts",
-      "fixtures": ["SP-DATA-005", "SP-DATA-006", "SP-END-ABORT-002", "SP-OBS-001", "SP-START-001", "SP-START-002", "SP-START-003", "SP-START-SIBLINGS-001"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host lane: tests/e2e/public-events.test.ts joins a real spawn's attempt start and success end by spawnId to the tool call, with the parent session and no prompt or answer text. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": [
+        "SP-DATA-005",
+        "SP-DATA-006",
+        "SP-END-ABORT-002",
+        "SP-OBS-001",
+        "SP-START-001",
+        "SP-START-002",
+        "SP-START-003",
+        "SP-START-SIBLINGS-001",
+        "SP-RH-001"
+      ],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "SP-START-SIBLINGS",
@@ -386,10 +398,9 @@
       "id": "SP-END-success",
       "family": "spawn",
       "description": "Outcome success",
-      "fixtures": ["SP-DATA-001", "SP-RACE-003", "SP-START-001", "SP-START-002", "SP-START-003", "SP-START-SIBLINGS-001"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host lane: tests/e2e/public-events.test.ts joins a real spawn's attempt start and success end by spawnId to the tool call, with the parent session and no prompt or answer text. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["SP-DATA-001", "SP-RACE-003", "SP-START-001", "SP-START-002", "SP-START-003", "SP-START-SIBLINGS-001", "SP-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "SP-END-aborted",
@@ -427,11 +438,11 @@
         "SP-END-REJ-005",
         "SP-END-REJ-006",
         "SP-END-REJ-007",
-        "SP-END-REJ-008"
+        "SP-END-REJ-008",
+        "SP-RH-001"
       ],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "SP-END-KIND-no_model",
@@ -453,10 +464,9 @@
       "id": "SP-END-KIND-route",
       "family": "spawn",
       "description": "errorKind route",
-      "fixtures": ["SP-END-REJ-003", "SP-END-REJ-004", "SP-END-REJ-005", "SP-END-REJ-006"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["SP-END-REJ-003", "SP-END-REJ-004", "SP-END-REJ-005", "SP-END-REJ-006", "SP-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "SP-END-KIND-session_create",
@@ -511,10 +521,9 @@
       "id": "SP-END-ROUTE-empty",
       "family": "spawn",
       "description": "routeErrorReason empty",
-      "fixtures": ["SP-END-REJ-003"],
-      "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "fixtures": ["SP-END-REJ-003", "SP-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing"
     },
     {
       "id": "SP-END-ROUTE-no-usable-models",
@@ -565,425 +574,400 @@
         "SP-END-ERR-003",
         "SP-END-ERR-004",
         "SP-RACE-001",
-        "SP-START-001"
+        "SP-START-001",
+        "SP-RH-001"
       ],
-      "lanes": ["deterministic"],
+      "lanes": ["deterministic", "real-host"],
       "status": "passing",
-      "note": "Identity/route, statsUnavailable, resultBytes before limiting (incl. prompt failure, cleanup replacement, failure prefix over the cap), truncated true/false at the exact cap, durations, cleanup+primary and cancellation+cleanup combos, reset during prompt/creation/disposal and abort-vs-reset in both orders. Real-host lane: tests/e2e/public-events.test.ts joins a real spawn's attempt start and success end by spawnId to the tool call, with the parent session and no prompt or answer text. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "note": "Identity/route, statsUnavailable, resultBytes before limiting (incl. prompt failure, cleanup replacement, failure prefix over the cap), truncated true/false at the exact cap, durations, cleanup+primary and cancellation+cleanup combos, reset during prompt/creation/disposal and abort-vs-reset in both orders. No real-host lane yet for SP-* (Phase F)."
     },
     {
       "id": "NB-WRITE-STORED",
       "family": "notebook",
       "description": "Create/overwrite; empty; limits; multibyte/newline; clipped metadata",
-      "fixtures": [],
+      "fixtures": ["NB-CHILD-001", "NB-WRITE-001", "NB-WRITE-002", "NB-RH-001", "HO-RH-002"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Real-host lane: tests/e2e/public-events.test.ts (parent notebook write, /readonly, bash and write guard decisions with the machine backend)."
     },
     {
       "id": "NB-WRITE-REJ-first_line_too_long",
       "family": "notebook",
       "description": "Write rejected first_line_too_long",
-      "fixtures": [],
+      "fixtures": ["NB-WRITE-003"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-WRITE-REJ-empty_after_truncation",
       "family": "notebook",
       "description": "Write rejected empty_after_truncation",
-      "fixtures": [],
+      "fixtures": ["NB-WRITE-003"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-WRITE-REJ-invalidated",
       "family": "notebook",
       "description": "Write rejected invalidated",
-      "fixtures": [],
+      "fixtures": ["NB-CHILD-002", "NB-RACE-003"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-WRITE-APPEND-FAILURE",
       "family": "notebook",
       "description": "Append failure emits no write fact; memory mutation preserved",
-      "fixtures": [],
+      "fixtures": ["NB-WRITE-004"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-WRITE-SERIALIZED",
       "family": "notebook",
       "description": "Count/epoch/overwrite captured inside the serialized write; lock order preserved",
-      "fixtures": [],
+      "fixtures": ["NB-WRITE-005", "NB-RACE-001", "NB-RACE-002", "NB-RACE-003", "NB-RACE-004"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-READ",
       "family": "notebook",
       "description": "Found/missing/clipped reads, byte and page counts; child origin joins; invalidated read emits nothing",
-      "fixtures": [],
+      "fixtures": ["NB-CHILD-001", "NB-CHILD-002", "NB-READ-001", "NB-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-INDEX",
       "family": "notebook",
       "description": "Index empty/nonempty; invalidated index emits nothing",
-      "fixtures": [],
+      "fixtures": ["NB-CHILD-001", "NB-CHILD-002", "NB-INDEX-001", "NB-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-TOPIC-set",
       "family": "notebook",
       "description": "Topic outcome set; human/agent sources; boundary",
-      "fixtures": [],
+      "fixtures": ["NB-TOPIC-001", "NB-TOPIC-002", "NB-RH-001", "RO-CHANGE-012"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-TOPIC-unchanged",
       "family": "notebook",
       "description": "Topic outcome unchanged; human/agent sources; boundary",
-      "fixtures": [],
+      "fixtures": ["NB-TOPIC-001", "RO-CHANGE-012"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-TOPIC-changed",
       "family": "notebook",
       "description": "Topic outcome changed; human/agent sources; boundary",
-      "fixtures": [],
+      "fixtures": ["NB-TOPIC-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-TOPIC-refused",
       "family": "notebook",
       "description": "Topic outcome refused; human/agent sources; boundary",
-      "fixtures": [],
+      "fixtures": ["NB-TOPIC-001", "NB-TOPIC-002", "NB-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-REBUILD-tree",
       "family": "notebook",
       "description": "rebuilt/tree (A2 for session_start/new)",
-      "fixtures": ["HO-END-011"],
+      "fixtures": ["HO-END-011", "NB-REBUILD-003", "NB-RACE-002", "NB-RACE-004"],
       "lanes": ["deterministic"],
-      "status": "passing",
-      "note": "Additional fixtures (NB-REBUILD-003, NB-RACE-002, NB-RACE-004) arrive in a later layer of the #119 stack."
+      "status": "passing"
     },
     {
       "id": "NB-REBUILD-handoff",
       "family": "notebook",
       "description": "rebuilt/handoff (A2 for session_start/new)",
-      "fixtures": ["HO-END-001", "HO-END-002", "HO-END-007"],
-      "lanes": ["deterministic"],
+      "fixtures": ["HO-END-001", "HO-END-002", "HO-END-007", "HO-RH-001", "HO-RH-002"],
+      "lanes": ["deterministic", "real-host"],
       "status": "passing",
-      "note": "Handoff fixtures assert rebuilt/handoff count/epoch after a discard (HO-END-001/002) and on a lost successor (HO-END-007). Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
+      "note": "Handoff fixtures assert rebuilt/handoff count/epoch after a discard (HO-END-001/002) and on a lost successor (HO-END-007)."
     },
     {
       "id": "NB-REBUILD-session_start",
       "family": "notebook",
       "description": "rebuilt/session_start (A2 for session_start/new)",
-      "fixtures": [],
+      "fixtures": ["NB-REBUILD-001", "HO-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "NB-REBUILD-new",
       "family": "notebook",
       "description": "rebuilt/new (A2 for session_start/new)",
-      "fixtures": [],
+      "fixtures": ["NB-REBUILD-002", "HR-RH-001", "NB-RACE-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-CHANGE-command",
       "family": "readonly",
       "description": "Readonly change source command",
-      "fixtures": [],
+      "fixtures": ["RO-CHANGE-001", "RO-CHANGE-003", "RO-RH-001", "RO-RH-002", "RO-RH-003", "RO-CHANGE-012"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Real-host lane: tests/e2e/public-events.test.ts (parent notebook write, /readonly, bash and write guard decisions with the machine backend)."
     },
     {
       "id": "RO-CHANGE-shortcut",
       "family": "readonly",
       "description": "Readonly change source shortcut",
-      "fixtures": [],
+      "fixtures": ["RO-CHANGE-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-CHANGE-flag",
       "family": "readonly",
       "description": "Readonly change source flag",
-      "fixtures": [],
+      "fixtures": ["RO-CHANGE-004", "RO-CHANGE-008", "RO-CHANGE-011", "RO-RH-001", "RO-RH-002", "RO-RH-003"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-CHANGE-frontmatter",
       "family": "readonly",
       "description": "Readonly change source frontmatter",
-      "fixtures": [],
+      "fixtures": ["FM-DEFERRED-001", "FM-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-CHANGE-branch",
       "family": "readonly",
       "description": "Readonly change source branch",
-      "fixtures": [],
+      "fixtures": ["RO-CHANGE-005", "RO-CHANGE-006", "RO-CHANGE-009", "RO-CHANGE-010"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-CHANGE-RESTORE",
       "family": "readonly",
       "description": "Resume/tree/new final-posture rule; no intermediate reset facts; no-op suppression",
-      "fixtures": [],
+      "fixtures": [
+        "MG-LOAD-004",
+        "RO-CHANGE-004",
+        "RO-CHANGE-005",
+        "RO-CHANGE-006",
+        "RO-CHANGE-007",
+        "RO-CHANGE-008",
+        "RO-CHANGE-009",
+        "RO-CHANGE-010",
+        "RO-CHANGE-011"
+      ],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-GUARD-write",
       "family": "readonly",
       "description": "Guard decisions for write",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-001", "RO-GUARD-003", "RO-GUARD-004", "RO-GUARD-007", "RO-RH-001", "RO-RH-002", "RO-RH-003"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Real-host lane: tests/e2e/public-events.test.ts (parent notebook write, /readonly, bash and write guard decisions with the machine backend). Real-host lane: RO-RH-001..003 (the machine backend)."
     },
     {
       "id": "RO-GUARD-edit",
       "family": "readonly",
       "description": "Guard decisions for edit",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-001", "RO-RH-001", "RO-RH-002", "RO-RH-003"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-GUARD-powershell",
       "family": "readonly",
       "description": "Guard decisions for powershell",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-GUARD-bash",
       "family": "readonly",
       "description": "Guard decisions for bash",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-002", "RO-GUARD-003", "RO-GUARD-004", "RO-GUARD-005", "RO-GUARD-006", "RO-GUARD-007", "RO-RH-001", "RO-RH-002", "RO-RH-003"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Real-host lane: tests/e2e/public-events.test.ts (parent notebook write, /readonly, bash and write guard decisions with the machine backend)."
     },
     {
       "id": "RO-GUARD-KIND-tool",
       "family": "readonly",
       "description": "blockKind tool",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-001", "RO-RH-001", "RO-RH-002", "RO-RH-003"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-GUARD-KIND-classifier",
       "family": "readonly",
       "description": "blockKind classifier",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-002", "RO-GUARD-003", "RO-GUARD-004", "RO-GUARD-005", "RO-RH-001", "RO-RH-002", "RO-RH-003"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-GUARD-KIND-shell_launch",
       "family": "readonly",
       "description": "blockKind shell_launch",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-002", "RO-GUARD-003", "RO-GUARD-004", "RO-RH-001", "RO-RH-002", "RO-RH-003"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-GUARD-KIND-invalid_input",
       "family": "readonly",
       "description": "blockKind invalid_input",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-002", "RO-GUARD-005"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "RO-GUARD-BACKENDS",
       "family": "readonly",
       "description": "os_sandbox (sandbox-exec/bwrap) versus classifier_only; bash-only allow/sandbox",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-001", "RO-GUARD-002", "RO-GUARD-003", "RO-GUARD-004", "RO-GUARD-006", "RO-RH-001", "RO-RH-002", "RO-RH-003"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Backends are forced through the os-sandbox test seam for event attribution (RO-GUARD-002..004); RO-GUARD-006 additionally runs a real child command and requires capability os-sandbox-bwrap. Real-host lane: RO-RH-001 (os-sandbox-bwrap, Linux), RO-RH-002 (os-sandbox-sandbox-exec, macOS only; explicitly unsupported on Linux/Windows), RO-RH-003 (os-sandbox-none, classifier only); each runs only on a machine with that backend and is otherwise an explicit exclusion. Tool blocks before any bash decision in a process report classifier_only because emission never probes the sandbox (documented limitation)."
     },
     {
       "id": "RO-GUARD-CHILD",
       "family": "readonly",
       "description": "Child guard joins; filtered child tools fabricate nothing",
-      "fixtures": [],
+      "fixtures": ["RO-GUARD-005", "RO-GUARD-006", "RO-GUARD-007"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Child guard facts via the scripted child calling the real readonly bash wrapper spawn offered it; filtered write is unavailable and emits nothing."
     },
     {
       "id": "MG-LOAD",
       "family": "model-groups-frontmatter",
       "description": "Session-start loaded counts; no extra loaded on ordinary refresh",
-      "fixtures": [],
+      "fixtures": ["MG-LOAD-001", "MG-LOAD-002", "MG-LOAD-003", "MG-LOAD-004", "HO-RH-001", "SP-RH-001", "FM-RH-001", "HR-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Session-start load only; ordinary refreshes (before_agent_start, input) add no fact."
     },
     {
       "id": "MG-SAVE-created",
       "family": "model-groups-frontmatter",
       "description": "Change created after successful refresh",
-      "fixtures": [],
+      "fixtures": ["MG-SAVE-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "MG-SAVE-updated",
       "family": "model-groups-frontmatter",
       "description": "Change updated after successful refresh",
-      "fixtures": [],
+      "fixtures": ["MG-SAVE-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "MG-SAVE-renamed",
       "family": "model-groups-frontmatter",
       "description": "Change renamed after successful refresh",
-      "fixtures": [],
+      "fixtures": ["MG-SAVE-003", "MG-SAVE-010"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "MG-SAVE-moved",
       "family": "model-groups-frontmatter",
       "description": "Change moved after successful refresh",
-      "fixtures": [],
+      "fixtures": ["MG-SAVE-004", "MG-SAVE-005"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "MG-SAVE-deleted",
       "family": "model-groups-frontmatter",
       "description": "Change deleted after successful refresh",
-      "fixtures": [],
+      "fixtures": ["MG-SAVE-005"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "MG-SAVE-PARTIAL",
       "family": "model-groups-frontmatter",
       "description": "Cancelled, failed, partial-move and save-then-refresh failure emit no success",
-      "fixtures": [],
+      "fixtures": ["MG-SAVE-006", "MG-SAVE-007", "MG-SAVE-008", "MG-SAVE-009", "MG-SAVE-010"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Failed save, partial move (both files keep the group), save-then-refresh failure and cancel/same-scope/same-name: absence plus baseline file state."
     },
     {
       "id": "FM-applied",
       "family": "model-groups-frontmatter",
       "description": "Frontmatter outcome applied",
-      "fixtures": [],
+      "fixtures": ["FM-APPLIED-001", "FM-APPLIED-002", "FM-DEFERRED-001", "FM-INVALID-001", "FM-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "FM-blocked_streaming",
       "family": "model-groups-frontmatter",
       "description": "Frontmatter outcome blocked_streaming",
-      "fixtures": [],
+      "fixtures": ["FM-STREAM-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "FM-selection_failed",
       "family": "model-groups-frontmatter",
       "description": "Frontmatter outcome selection_failed",
-      "fixtures": [],
+      "fixtures": ["FM-FAILED-001", "FM-FAILED-002", "FM-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "FM-invalid",
       "family": "model-groups-frontmatter",
       "description": "Frontmatter outcome invalid",
-      "fixtures": [],
+      "fixtures": ["FM-INVALID-001", "FM-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "FM-ABSENT",
       "family": "model-groups-frontmatter",
       "description": "Exact absence for headless/bypassed/no-action paths (A4)",
-      "fixtures": [],
+      "fixtures": ["FM-ABSENT-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "FM-ROUTE",
       "family": "model-groups-frontmatter",
       "description": "Routed/explicit-model/error routes; every route failure reason including set_model_failed",
-      "fixtures": [],
+      "fixtures": ["FM-APPLIED-001", "FM-APPLIED-002", "FM-FAILED-001", "FM-FAILED-002", "FM-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Routed/explicit-model/error; reasons empty, no-usable-models, set_model_failed asserted. missing-modality and constraint-unsatisfied cannot arise from frontmatter (it passes no constraints to the router), so they are schema-allowed but unreachable."
     },
     {
       "id": "FM-DEFERRED",
       "family": "model-groups-frontmatter",
       "description": "Deferred readonly ordering and decision granularity (§2.3)",
-      "fixtures": [],
+      "fixtures": ["FM-DEFERRED-001", "FM-FAILED-001", "FM-INVALID-001", "FM-STREAM-001", "FM-RH-001"],
       "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "PRIV-SENTINEL",
@@ -998,83 +982,103 @@
         "SP-END-ERR-003",
         "SP-END-REJ-002",
         "SP-END-REJ-007",
-        "SP-START-001"
+        "SP-START-001",
+        "NB-WRITE-001",
+        "NB-READ-001",
+        "NB-TOPIC-001",
+        "NB-CHILD-001",
+        "RO-GUARD-001",
+        "RO-GUARD-002",
+        "RO-GUARD-005",
+        "MG-LOAD-001",
+        "FM-APPLIED-001",
+        "HO-RH-001",
+        "HO-RH-002",
+        "HO-RH-003",
+        "HR-RH-001",
+        "SP-RH-001",
+        "NB-RH-001",
+        "RO-RH-001",
+        "RO-RH-002",
+        "RO-RH-003",
+        "PRIV-SENTINEL-001",
+        "PRIV-SENTINEL-002"
       ],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Comprehensive sweeps: PRIV-SENTINEL-001 (parent: page names/bodies, an extra argument key, an oversized rejected body, missing-page names, agent/human topics, rejected handoff context, /handoff direction, handoff context and discard names, prompt/skill names and arguments, invalid frontmatter values, write/edit paths and contents, bash/powershell commands, a refused handoff instruction) and PRIV-SENTINEL-002 (spawn prompts, trimmed/partial child answers, child error, prompt-error, dispose-error and session-create-error messages, an unknown constraint key, child page names/bodies and bash commands, a stale child's late write), each with ASCII and Unicode (CJK, check mark, astral emoji) sentinels. forbidPayloadText searches values, keys (any depth), number/boolean string forms and channel names; strict schemas reject unexpected fields. Family fixtures add per-family sentinels; every RH fixture forbids its sentinels on the real bus. Provider/model IDs and Model Group names are the documented configuration exceptions."
     },
     {
       "id": "PRIV-KEYS",
       "family": "common",
       "description": "No sentinel appears as a payload key",
-      "fixtures": ["HO-PRIV-001", "PRIV-COMMON-001"],
+      "fixtures": ["HO-PRIV-001", "PRIV-COMMON-001", "NB-READ-001", "PRIV-SENTINEL-001"],
       "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "status": "passing",
+      "note": "Every family now emits; the listed fixtures assert real emitted payloads (common fields, null session, no added messages/entries, closed keys)."
     },
     {
       "id": "OBS-BEHAVIOR",
       "family": "common",
       "description": "Observable behavior equal with observers absent and present",
-      "fixtures": ["OBS-ISOLATION-001"],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "fixtures": ["OBS-ISOLATION-001", "NB-OBS-001", "OBS-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Non-vacuous on both lanes: the deterministic SP-OBS-001/NB-OBS-001/OBS-ISOLATION-001 assert real emitted events under every observer behavior; OBS-RH-001 runs thrower/mutator/retainer/async-gated listeners ahead of a healthy one on pi's real bus (evidence from the observer extension). A mutation that drops freezing fails OBS-RH-001."
     },
     {
       "id": "OBS-THROWER",
       "family": "common",
       "description": "A throwing listener before a healthy listener changes nothing",
-      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001", "NB-OBS-001", "OBS-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Non-vacuous on both lanes: the deterministic SP-OBS-001/NB-OBS-001/OBS-ISOLATION-001 assert real emitted events under every observer behavior; OBS-RH-001 runs thrower/mutator/retainer/async-gated listeners ahead of a healthy one on pi's real bus (evidence from the observer extension). A mutation that drops freezing fails OBS-RH-001."
     },
     {
       "id": "OBS-MUTATOR",
       "family": "common",
       "description": "Nested mutation attempts are rejected and later listeners see the emitted payload",
-      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001", "NB-OBS-001", "OBS-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Non-vacuous on both lanes: the deterministic SP-OBS-001/NB-OBS-001/OBS-ISOLATION-001 assert real emitted events under every observer behavior; OBS-RH-001 runs thrower/mutator/retainer/async-gated listeners ahead of a healthy one on pi's real bus (evidence from the observer extension). A mutation that drops freezing fails OBS-RH-001."
     },
     {
       "id": "OBS-RETAINER",
       "family": "common",
       "description": "A retained payload stays unchanged after later state mutations",
-      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001", "NB-OBS-001", "OBS-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Non-vacuous on both lanes: the deterministic SP-OBS-001/NB-OBS-001/OBS-ISOLATION-001 assert real emitted events under every observer behavior; OBS-RH-001 runs thrower/mutator/retainer/async-gated listeners ahead of a healthy one on pi's real bus (evidence from the observer extension). A mutation that drops freezing fails OBS-RH-001."
     },
     {
       "id": "OBS-ASYNC",
       "family": "common",
       "description": "An async listener held behind a gate does not delay operation settlement",
-      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001", "NB-OBS-001", "OBS-RH-001"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Non-vacuous on both lanes: the deterministic SP-OBS-001/NB-OBS-001/OBS-ISOLATION-001 assert real emitted events under every observer behavior; OBS-RH-001 runs thrower/mutator/retainer/async-gated listeners ahead of a healthy one on pi's real bus (evidence from the observer extension). A mutation that drops freezing fails OBS-RH-001."
     },
     {
       "id": "OBS-TRANSPORT",
       "family": "common",
       "description": "A transport emit that throws synchronously changes nothing",
-      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001", "NB-OBS-001"],
       "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "status": "passing",
+      "note": "Deterministic only: the transport-throws fault (OBS-ISOLATION-001, SP-OBS-001, NB-OBS-001) cannot be armed on pi's real bus (see laneExclusions)."
     },
     {
       "id": "BEST-STALE",
       "family": "common",
       "description": "Stale-runtime emission failure is swallowed; no invented success",
-      "fixtures": ["BEST-STALE-001"],
-      "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "fixtures": ["BEST-STALE-001", "HR-RH-001", "BEST-STALE-002"],
+      "lanes": ["deterministic", "real-host"],
+      "status": "passing",
+      "note": "Deterministic lane, using pi's own extension-runtime invalidation (the stale emit throws pi's stale-runtime error): BEST-STALE-001 (no invented write success after invalidation) and BEST-STALE-002 (invalidated mid-lifecycle with a staged handoff, a pending request and a live child: the work settles, every later emission is lost, the open starts keep no terminal and no completed/fulfilled/spawn_end is invented; terminals atMostOne). Real-host: HR-RH-001 proves the identity half (late terminals keep the originating session). A real stale-runtime emit on the real host stays a named lane exclusion: pi aborts and settles the old session's work before it invalidates the runtime, so the RPC harness cannot schedule old-instance work after invalidation."
     },
     {
       "id": "BEST-EXIT",
@@ -1082,36 +1086,51 @@
       "description": "Process exit mid-lifecycle permits a missing terminal (subprocess test)",
       "fixtures": [],
       "lanes": ["real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "tests/e2e/public-events-exit.test.ts (separate pi subprocess, real CLI over RPC): the child provider SIGKILLs the pi process while a /handoff request is pending and a spawned child is live. The observer's synchronously appended log is what a consumer saw: the same oracle checks strict schemas, terminals atMostOne, privacy, and absence of every terminal and success (no spawn_end, no request terminal, no staged/completed handoff); the contract's consumer reconciliation leaves exactly the request and the spawn start open. A hand-written real-host test, not a portable fixture: the fixture grammar has no process-exit action (laneExclusions)."
     },
     {
       "id": "RACE",
       "family": "common",
       "description": "tree/new races with staged handoff, requests, child creation/prompting/cleanup and queued writes",
-      "fixtures": ["SP-START-SIBLINGS-001", "SP-RACE-001", "SP-RACE-002", "SP-RACE-003", "SP-RACE-004", "SP-RACE-005", "SP-RACE-006", "SP-END-UNPUB-001"],
+      "fixtures": [
+        "SP-START-SIBLINGS-001",
+        "SP-RACE-001",
+        "SP-RACE-002",
+        "SP-RACE-003",
+        "SP-RACE-004",
+        "SP-RACE-005",
+        "SP-RACE-006",
+        "SP-END-UNPUB-001",
+        "NB-CHILD-002",
+        "NB-WRITE-005",
+        "NB-RACE-001",
+        "NB-RACE-002",
+        "NB-RACE-003",
+        "NB-RACE-004"
+      ],
       "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: the spawn races (child creation, prompting, disposal, abort vs reset in both orders, two concurrent children, original session identity after /new: SP-RACE-*, SP-START-SIBLINGS-001, SP-END-UNPUB-001) and the handoff/request reset races (HO-END-ABANDON / HR-CLEAR fixtures, listed under their own requirements) pass on the deterministic lane; the notebook queued-write races (NB-*) and generated schedules (PROP) land in a later layer of the #119 stack. Deterministic schedules only (gates and synchronous delivery), no sleeps."
+      "status": "passing",
+      "note": "Spawn races (child creation, prompting, disposal, abort vs reset in both orders, two concurrent children, original session identity after /new): SP-RACE-*, SP-START-SIBLINGS-001, SP-END-UNPUB-001. Handoff/request reset races: HO-END-ABANDON / HR-CLEAR fixtures. Notebook: competing queued writes in lock order (NB-WRITE-005), stale child write after /new (NB-CHILD-002), /new and /tree delivered while parent writes wait on the write lock (NB-RACE-001/002) and while a child's writes wait on it (NB-RACE-003: invalidated with the originating counts and session; NB-RACE-004: /tree does not invalidate children). Repeated settlement hooks: HO-END-*, WD-SUPPRESS-002/003/004. Generated schedules (PROP) add random reset interleavings. Deterministic schedules only (gates and synchronous delivery), no sleeps."
     },
     {
       "id": "PROP",
       "family": "common",
       "description": "Seeded generated action schedules (supplementary)",
-      "fixtures": [],
+      "fixtures": ["PROP-TRACE-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "tests/unit/public-events-properties.test.ts: fast-check (existing devDep), fixed seed 119, 100 generated schedules of notebook writes/reads/index/topic, /handoff requests, model handoff staging and whole handoff rounds (successor/boundary drops, turn_start or agent_settled settlement), context hooks, usage changes, spawns (success/prompt error/create failure), /readonly, /tree and /new. Each schedule is an ordinary portable fixture run by the same runner and oracle (strict schemas, exactly-one terminals with a closing /new, privacy sentinels, deep freeze and fresh payloads), plus state/event agreement (fact counts vs successful operations, final index count, final readonly posture) and nonnegative finite metrics. A shrunk failing schedule is written as a portable fixture; PROP-TRACE-001 is the first one (it exposed a test-side counting defect). Negative control: the agreement check rejects an extra write fact and a negative byte count. Supplementary: fixed fixtures remain the acceptance corpus."
     },
     {
       "id": "MUT-ORACLE",
       "family": "common",
       "description": "The oracle rejects malformed traces and every deliberate defect the plan lists (duplicate/missing terminal, early completion, wrong parent/spawn ID, shallow freeze, content leak, awaited observer, wrong UTF-8 count, missing rejection event)",
       "fixtures": [],
-      "suites": ["tests/unit/public-events.test.ts"],
+      "suites": ["tests/unit/public-events.test.ts", "tests/unit/public-events-mutations.test.ts"],
       "lanes": ["deterministic"],
-      "status": "partial",
-      "note": "Partial: the oracle negative controls (tests/unit/public-events.test.ts) feed canned traces with one defect each and require a failure; the mutation controls on recorded implementation traces land in a later layer of the #119 stack."
+      "status": "passing",
+      "note": "Canned-trace negative controls (tests/unit/public-events.test.ts) for every oracle rule: extra/missing field, wrong enum, fractional ts, conditional fields, unknown channel, duplicate/missing terminal, content leak in a value, key or nested array, wrong order/join, unexpected event, count/absence/order violations, common field mismatch, shallow freeze, reused payload, accepted mutation, changed behavior. Real-trace mutation controls (tests/unit/public-events-mutations.test.ts): each defect the plan lists is applied to a recorded implementation trace of a corpus fixture, whose own assertions must then fail: duplicate terminal, missing terminal, early completion, wrong parent session and wrong spawn ID on child-origin facts, wrong spawn ID on spawn_end, shallow-only freeze, content leak, awaited observer, UTF-16 instead of UTF-8 byte count, missing handoff rejection and missing notebook size rejection. Implementation mutation (recorded 2026-11-28): dropping recursive freezing in events.ts fails OBS-RH-001 on the real host. PROP's agreement check has its own negative control."
     }
   ],
   "laneExclusions": {
@@ -1119,7 +1138,19 @@
     "real-host": [
       {
         "what": "Fixtures requiring deterministic-core (deterministic clocks, IDs, host doubles, scripted child sessions, persistence faults)",
-        "why": "The real host has wall-clock time, real IDs and the real child provider; these fixtures assert exact ts/durations or inject faults the CLI cannot."
+        "why": "The real host has wall-clock time, real IDs and the real child provider; these fixtures assert exact ts/durations or inject faults the CLI cannot. Each family has at least one real-host fixture instead."
+      },
+      {
+        "what": "model_groups_changed (MG-SAVE-*)",
+        "why": "pi's RPC mode returns undefined from ctx.ui.custom, so the /model-groups TUI cannot be driven over RPC."
+      },
+      {
+        "what": "Child-origin notebook and readonly_guard facts (NB-CHILD-*, RO-GUARD-005/006)",
+        "why": "Real child sessions run the scripted child provider, which makes no tool calls."
+      },
+      {
+        "what": "Skill frontmatter (/skill:) and blocked_streaming",
+        "why": "The RPC harness submits only on an idle session and loads prompt templates (--prompt-template); skills need resource discovery the harness disables."
       },
       {
         "what": "transport-throws mode fault, sameEvents across modes",
@@ -1127,7 +1158,25 @@
       },
       {
         "what": "/tree navigation and a real stale-runtime emission (BEST-STALE)",
-        "why": "Not driven by the RPC harness: pi aborts and settles the old session's work, then invalidates the old runtime, so no old-instance emission can be scheduled after invalidation over RPC. The deterministic lane invalidates pi's real extension runtime (BEST-STALE-001)."
+        "why": "Not driven by the RPC harness: pi aborts and settles the old session's work, then invalidates the old runtime, so no old-instance emission can be scheduled after invalidation over RPC. The deterministic lane invalidates pi's real extension runtime (BEST-STALE-001/002)."
+      },
+      {
+        "what": "Process exit as a portable fixture (BEST-EXIT)",
+        "why": "The fixture grammar has no process-exit action and a killed process cannot report observations; BEST-EXIT runs as the hand-written subprocess test tests/e2e/public-events-exit.test.ts with the same oracle."
+      }
+    ],
+    "os-sandbox": [
+      {
+        "what": "RO-RH-001 / RO-GUARD-006 (os-sandbox-bwrap)",
+        "why": "Run only where bwrap really works (Linux); unsupported elsewhere."
+      },
+      {
+        "what": "RO-RH-002 (os-sandbox-sandbox-exec)",
+        "why": "Runs only on macOS with a working sandbox-exec; explicitly unsupported on Linux and Windows. No CI lane in this repository proves it yet (the macOS CI job runs it when sandbox-exec works)."
+      },
+      {
+        "what": "RO-RH-003 (os-sandbox-none)",
+        "why": "Runs only where no OS sandbox is usable (Windows, Linux without bwrap): the classifier-only real-host lane."
       }
     ]
   }

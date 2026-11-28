@@ -142,7 +142,11 @@ export interface RealHostOptions {
 	settings?: RealHostSettings;
 	/** Observer behaviors the public-event observer attaches after its transport recorder (see `EVENTS_OBSERVERS_ENV_VAR`). */
 	observers?: ObserverBehaviorSpec[];
-	/** Further pi CLI arguments, such as `--session-id`. */
+	/** Prompt templates by name: each is written to a file the CLI loads with `--prompt-template`. */
+	promptTemplates?: Record<string, string>;
+	/** Files written under pi's agent directory before start, by relative path (Model Groups config, for example). */
+	agentFiles?: Record<string, string>;
+	/** Further pi CLI arguments, such as `--readonly`. */
 	args?: string[];
 	/**
 	 * Accept `extension_error` events that pi reports for a throwing `pi.events` listener of the
@@ -280,6 +284,9 @@ export class RealHost {
 	/** Runs counted inside step windows. */
 	private stepRuns = 0;
 
+	/** The pi process exited on its own (`waitForProcessExit`); the close then has no live process to barrier. */
+	private exited = false;
+
 	private readonly maxBarrierPhases: number;
 	private readonly allowObserverListenerErrors: boolean;
 
@@ -316,6 +323,16 @@ export class RealHost {
 				// runs with --no-extensions and loads only the -e entries below.
 				mkdirSync(join(agentDir, "extensions"));
 				writeFileSync(join(agentDir, "extensions", "child-probe.ts"), `export { default } from ${JSON.stringify(pathToFileURL(CHILD_PROBE_ENTRY).href)};\n`);
+				for (const [relative, content] of Object.entries(options.agentFiles ?? {})) {
+					mkdirSync(dirname(join(agentDir, relative)), { recursive: true });
+					writeFileSync(join(agentDir, relative), content);
+				}
+				const promptArgs = Object.entries(options.promptTemplates ?? {}).flatMap(([name, content]) => {
+					const path = join(root, "prompts", `${name}.md`);
+					mkdirSync(dirname(path), { recursive: true });
+					writeFileSync(path, content);
+					return ["--prompt-template", path];
+				});
 				writeFileSync(
 					join(agentDir, "settings.json"),
 					JSON.stringify({
@@ -339,6 +356,7 @@ export class RealHost {
 					PROBE_ENTRY,
 					"-e",
 					EVENTS_OBSERVER_ENTRY,
+					...promptArgs,
 					...(options.args ?? []),
 				];
 				const clientOptions: RpcClientOptions = {
@@ -486,7 +504,7 @@ export class RealHost {
 		this.closing ??= withCleanup(
 			() =>
 				withCleanup(
-					() => this.assertNoUnexpectedRuns(),
+					() => (this.exited ? Promise.resolve() : this.assertNoUnexpectedRuns()),
 					() => this.client.stop(),
 				),
 			() => {
@@ -494,6 +512,33 @@ export class RealHost {
 			},
 		);
 		return this.closing;
+	}
+
+	/**
+	 * Wait until the pi process has exited on its own (a test that makes it exit mid-lifecycle),
+	 * bounded by `timeoutMs`; returns the RPC client's exit error. Polls a cheap RPC request, which
+	 * the client rejects once the process is gone. The close then skips its barrier.
+	 */
+	async waitForProcessExit(timeoutMs: number): Promise<string> {
+		const deadline = performance.now() + timeoutMs;
+		for (;;) {
+			try {
+				await this.client.getState();
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error);
+				if (/Agent process (exited|error)|not writable|stdin/.test(message)) {
+					this.exited = true;
+					return message;
+				}
+				throw error;
+			}
+			if (performance.now() >= deadline) {
+				throw new Error(`The pi process did not exit within ${timeoutMs} ms. Stderr: ${this.client.getStderr()}`);
+			}
+			await new Promise<void>((resolve) => {
+				setTimeout(resolve, 25);
+			});
+		}
 	}
 
 	private async assertNoUnexpectedRuns(): Promise<void> {

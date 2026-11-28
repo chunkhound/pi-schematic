@@ -1,0 +1,167 @@
+{
+  "id": "FM-DEFERRED-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Deferred readonly: the readonly change (source frontmatter) then the frontmatter readonly fact; an equal posture still emits the application fact but no change; turning it off again emits both",
+  "requirements": ["FM-DEFERRED", "FM-applied", "RO-CHANGE-frontmatter"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "frontmatterHost",
+      "files": [
+        {
+          "kind": "prompt",
+          "name": "on",
+          "frontmatter": "readonly: true"
+        },
+        {
+          "kind": "skill",
+          "name": "off",
+          "frontmatter": "readonly: false"
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        },
+        {
+          "provider": "prov",
+          "id": "parent"
+        }
+      ]
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "input",
+      "text": "/on"
+    },
+    {
+      "act": "beforeAgentStart"
+    },
+    {
+      "act": "input",
+      "text": "/on"
+    },
+    {
+      "act": "beforeAgentStart"
+    },
+    {
+      "act": "input",
+      "text": "/skill:off"
+    },
+    {
+      "act": "beforeAgentStart"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "frontmatter",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "applied",
+          "fields": ["readonly"]
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "applied",
+          "fields": ["readonly"]
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "frontmatter",
+          "enabled": false,
+          "previous": true,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "skill",
+          "outcome": "applied",
+          "fields": ["readonly"]
+        }
+      }
+    ]
+  }
+}

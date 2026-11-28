@@ -8,6 +8,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { TuiMainScreen } from "@earendil-works/pi-tui";
+import { createModelGroupsComponent } from "../../model-groups/tui.js";
+import { createModelRegistry, stubInstance, theme } from "./helpers.js";
+import { group } from "./model-groups-helpers.js";
 import { assertPresent, isRecord } from "../assertions.js";
 import {
 	__setPublicEventHooksForTests,
@@ -133,6 +137,43 @@ describe("conformance corpus", () => {
 		expect(result.status, fixture.id).toBe("unsupported");
 		expect(result.status === "unsupported" ? result.missing.filter((missing) => !isOtherLaneCapability(missing)) : [], fixture.id).toStrictEqual([]);
 	});
+});
+
+test("Model Groups change observers see completed navigation and render, not an intermediate delete screen", () => {
+	let groups = [group("review", { scope: "project" })];
+	const order: string[] = [];
+	const component = createModelGroupsComponent(
+		stubInstance(TuiMainScreen.prototype, { requestRender: () => order.push("render") }),
+		theme,
+		createModelRegistry({}),
+		{ cwd: "/tmp/project", policy: "global-project" },
+		() => undefined,
+		{
+			initialValidation: { groups, loadIssues: [] },
+			store: {
+				deleteGroup: () => {
+					order.push("delete");
+					groups = [];
+					return { otherScopeHasOverride: false };
+				},
+				listResolvedModelGroups: () => {
+					order.push("refresh");
+					return { groups, loadIssues: [] };
+				},
+			},
+			onChanged: (change, snapshot) => {
+				order.push("event");
+				expect(change).toStrictEqual({ change: "deleted", scope: "project" });
+				expect(snapshot).toStrictEqual([]);
+				expect(component.render(100).join("\n")).not.toContain("Delete Model Group");
+			},
+		},
+	);
+	component.handleInput?.("D");
+	component.handleInput?.("\u001b[B");
+	order.length = 0;
+	component.handleInput?.("\r");
+	expect(order).toStrictEqual(["delete", "refresh", "render", "event"]);
 });
 
 // ── Negative controls: canned traces only exercise the oracle, never the implementation ──

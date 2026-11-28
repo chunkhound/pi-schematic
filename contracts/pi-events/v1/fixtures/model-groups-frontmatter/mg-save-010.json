@@ -1,0 +1,114 @@
+{
+  "id": "MG-SAVE-010",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A rename that completed and refreshed emits renamed even though the following move then fails partway (source removal): no moved fact; both scopes keep the renamed group",
+  "requirements": ["MG-SAVE-renamed", "MG-SAVE-PARTIAL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "modelGroupsHost",
+      "projectTrusted": true,
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "project": {
+        "g": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "good"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "modelGroupsFsFault",
+      "fault": "rename",
+      "nth": 3
+    },
+    {
+      "act": "modelGroupsUi",
+      "keys": ["enter", "down", "down", "enter", "x", "up", "enter"]
+    },
+    {
+      "act": "recordModelGroupsFiles"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "groupCount": 1,
+          "projectScopeEnabled": true,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:model_groups_changed",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "change": "renamed",
+          "scope": "project",
+          "groupCount": 1,
+          "memberCount": 1
+        }
+      }
+    ],
+    "observations": {
+      "modelGroups.files": {
+        "global": ["gx"],
+        "project": ["gx"]
+      }
+    }
+  }
+}

@@ -1,0 +1,944 @@
+{
+  "$comment": "PRIV-* sweep (plan section 4): forbidPayloadText searches every payload recursively, keys included; the strict schemas reject any unexpected field, so a sentinel cannot hide in a new key. Observations prove the sentinels really reached the tools, errors and block reasons.",
+  "id": "PRIV-SENTINEL-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Privacy sweep, parent operations: unique ASCII+Unicode sentinels (秘密✓😀) in notebook page names, bodies, an extra argument key, an oversized rejected body, missing-page names, agent and human topics, a rejected handoff's context, the /handoff direction, handoff context and discard names, prompt and skill names, prompt arguments and frontmatter values (invalid thinking, missing model, unknown group, invalid readonly), write/edit paths and contents, bash commands (allow, classifier, shell launch, invalid input), a powershell command and a readonly-refused handoff instruction never reach any payload value, key or channel; content-bearing errors and results stay unchanged",
+  "requirements": ["PRIV-SENTINEL", "PRIV-KEYS"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids", "branch-persistence"],
+  "given": {
+    "sessionId": "s-priv",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sandboxBackend",
+      "backend": "none"
+    },
+    {
+      "act": "frontmatterHost",
+      "files": [
+        {
+          "kind": "prompt",
+          "name": "SENTINEL-PRIV-prompt",
+          "frontmatter": "model: prov/good\nthinking: SENTINEL-PRIV-think-秘密✓😀"
+        },
+        {
+          "kind": "prompt",
+          "name": "SENTINEL-PRIV-missing",
+          "frontmatter": "model: prov/SENTINEL-PRIV-model-秘密✓😀"
+        },
+        {
+          "kind": "prompt",
+          "name": "SENTINEL-PRIV-group",
+          "frontmatter": "model-group: SENTINEL-PRIV-group-秘密✓😀"
+        },
+        {
+          "kind": "skill",
+          "name": "SENTINEL-PRIV-skill",
+          "frontmatter": "model: prov/good\nreadonly: SENTINEL-PRIV-ro-秘密✓😀"
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "parent"
+        }
+      ]
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "SENTINEL-PRIV-page-秘密✓😀",
+        "content": "SENTINEL-PRIV-body-秘密✓😀\nline two 秘密✓😀\n",
+        "SENTINEL-PRIV-KEY-秘密✓😀": "SENTINEL-PRIV-extra-秘密✓😀"
+      }
+    },
+    {
+      "act": "notebookWrites",
+      "writes": [
+        {
+          "callId": "w2",
+          "page": "SENTINEL-PRIV-big-秘密✓😀",
+          "generate": {
+            "prefix": "SENTINEL-PRIV-first-秘密✓😀",
+            "line": "é",
+            "repeat": 25601,
+            "join": ""
+          }
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "notebook_read",
+      "callId": "r1",
+      "args": {
+        "name": "SENTINEL-PRIV-page-秘密✓😀"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_read",
+      "callId": "r2",
+      "args": {
+        "name": "SENTINEL-PRIV-absent-秘密✓😀"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_index",
+      "callId": "i1",
+      "args": {}
+    },
+    {
+      "act": "tool",
+      "name": "notebook_topic_set",
+      "callId": "t1",
+      "args": {
+        "topic": "SENTINEL-PRIV-topic-秘密✓😀"
+      }
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "SENTINEL-PRIV-topic2-秘密✓😀"
+    },
+    {
+      "act": "tool",
+      "name": "handoff",
+      "callId": "h0",
+      "args": {
+        "nextInstruction": "   ",
+        "context": "SENTINEL-PRIV-ctx-rejected-秘密✓😀"
+      }
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "SENTINEL-PRIV-direction-秘密✓😀"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "context": "SENTINEL-PRIV-ctx-秘密✓😀",
+        "discardPages": ["SENTINEL-PRIV-page-秘密✓😀", "SENTINEL-PRIV-nonexistent-秘密✓😀"]
+      }
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ]
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "input",
+      "text": "/SENTINEL-PRIV-prompt SENTINEL-PRIV-arg-秘密✓😀"
+    },
+    {
+      "act": "input",
+      "text": "/SENTINEL-PRIV-missing"
+    },
+    {
+      "act": "input",
+      "text": "/SENTINEL-PRIV-group"
+    },
+    {
+      "act": "input",
+      "text": "/skill:SENTINEL-PRIV-skill"
+    },
+    {
+      "act": "beforeAgentStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c1",
+      "payload": {
+        "toolCallId": "c1",
+        "toolName": "write",
+        "input": {
+          "path": "/SENTINEL-PRIV-path-秘密✓😀",
+          "content": "SENTINEL-PRIV-file-秘密✓😀"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c2",
+      "payload": {
+        "toolCallId": "c2",
+        "toolName": "edit",
+        "input": {
+          "path": "/SENTINEL-PRIV-edit-秘密✓😀"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c3",
+      "payload": {
+        "toolCallId": "c3",
+        "toolName": "bash",
+        "input": {
+          "command": "ls SENTINEL-PRIV-ls-秘密✓😀"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c4",
+      "payload": {
+        "toolCallId": "c4",
+        "toolName": "bash",
+        "input": {
+          "command": "touch /SENTINEL-PRIV-touch-秘密✓😀"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c5",
+      "payload": {
+        "toolCallId": "c5",
+        "toolName": "bash",
+        "input": {
+          "command": "pwsh -c SENTINEL-PRIV-ps-秘密✓😀"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c6",
+      "payload": {
+        "toolCallId": "c6",
+        "toolName": "bash",
+        "input": {
+          "command": ["SENTINEL-PRIV-array-秘密✓😀"]
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c7",
+      "payload": {
+        "toolCallId": "c7",
+        "toolName": "powershell",
+        "input": {
+          "command": "SENTINEL-PRIV-pwsh-秘密✓😀"
+        }
+      }
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h9",
+      "args": {
+        "nextInstruction": "SENTINEL-PRIV-ro-instr-秘密✓😀"
+      }
+    }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL-PRIV", "秘密", "😀"],
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 56,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 56,
+          "storedLines": 2,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 51235,
+          "outcome": "rejected",
+          "rejectReason": "first_line_too_long",
+          "overwrite": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "read",
+          "pageCount": 1,
+          "epoch": 1,
+          "found": true,
+          "bytes": 56,
+          "readClipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "read",
+          "pageCount": 1,
+          "epoch": 1,
+          "found": false,
+          "bytes": 0,
+          "readClipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "index",
+          "pageCount": 1,
+          "epoch": 1
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "topicSource": "agent",
+          "topicOutcome": "set",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "topicSource": "human",
+          "topicOutcome": "changed",
+          "boundary": true
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "phase": "rejected",
+          "toolCallId": "h0",
+          "handoffId": null,
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "rejectReason": "empty_instruction",
+          "contextTokens": 60000,
+          "contextPercent": 30
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "requestId": "req-1",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false,
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "enforcementAttempts": 0,
+          "instructionBytes": 37,
+          "contextBytes": 31,
+          "discardRequested": 2,
+          "notebookPages": 1,
+          "topicSet": true
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 2,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "requestId": "req-1",
+          "eligible": null,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false,
+          "durationMs": 0,
+          "source": "command",
+          "instructionSource": "human",
+          "action": "fulfilled",
+          "handoffId": {
+            "$var": "H"
+          }
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "durationMs": 0,
+          "phase": "completed",
+          "successorRan": true,
+          "pagesKept": 0,
+          "pagesDiscarded": 1,
+          "discardNotPersisted": 0
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "kind": "prompt",
+          "outcome": "invalid",
+          "fields": ["thinking"]
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "kind": "prompt",
+          "outcome": "applied",
+          "fields": ["model"],
+          "route": {
+            "status": "explicit-model",
+            "provider": "prov",
+            "modelId": "good"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model"],
+          "route": {
+            "status": "error"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model-group"],
+          "route": {
+            "status": "error"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "kind": "skill",
+          "outcome": "applied",
+          "fields": ["model"],
+          "route": {
+            "status": "explicit-model",
+            "provider": "prov",
+            "modelId": "good"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "kind": "skill",
+          "outcome": "invalid",
+          "fields": ["readonly"]
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "write",
+          "decision": "block",
+          "blockKind": "tool",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "edit",
+          "decision": "block",
+          "blockKind": "tool",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "bash",
+          "decision": "allow",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "bash",
+          "decision": "block",
+          "blockKind": "classifier",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "bash",
+          "decision": "block",
+          "blockKind": "shell_launch",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "bash",
+          "decision": "block",
+          "blockKind": "invalid_input",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "parent",
+          "spawnId": null,
+          "tool": "powershell",
+          "decision": "block",
+          "blockKind": "tool",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "phase": "refused",
+          "toolCallId": "h9",
+          "handoffId": null,
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": true,
+          "refuseReason": "readonly_blocked"
+        }
+      }
+    ],
+    "observations": {
+      "tool.w1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Saved notebook page \"SENTINEL-PRIV-page-秘密✓😀\".\nSENTINEL-PRIV-body-秘密✓😀\n\nNotebook Pages:\n  SENTINEL-PRIV-page-秘密✓😀: SENTINEL-PRIV-body-秘密✓😀"
+            }
+          ],
+          "details": {
+            "entries": ["SENTINEL-PRIV-page-秘密✓😀"],
+            "preview": "SENTINEL-PRIV-body-秘密✓😀",
+            "truncation": null,
+            "clipped": false
+          },
+          "terminate": null
+        }
+      },
+      "tool.r1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "--- SENTINEL-PRIV-page-秘密✓😀 ---\nSENTINEL-PRIV-body-秘密✓😀\nline two 秘密✓😀\n\n---\nNotebook Pages:\n  SENTINEL-PRIV-page-秘密✓😀: SENTINEL-PRIV-body-秘密✓😀"
+            }
+          ],
+          "details": {
+            "entries": ["SENTINEL-PRIV-page-秘密✓😀"],
+            "found": true,
+            "body": "SENTINEL-PRIV-body-秘密✓😀\nline two 秘密✓😀\n",
+            "clipped": false
+          },
+          "terminate": null
+        }
+      },
+      "tool.r2": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Notebook page \"SENTINEL-PRIV-absent-秘密✓😀\" not found.\n\nNotebook Pages:\n  SENTINEL-PRIV-page-秘密✓😀: SENTINEL-PRIV-body-秘密✓😀"
+            }
+          ],
+          "details": {
+            "entries": ["SENTINEL-PRIV-page-秘密✓😀"],
+            "found": false
+          },
+          "terminate": null
+        }
+      },
+      "tool.i1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Notebook Pages:\n  SENTINEL-PRIV-page-秘密✓😀: SENTINEL-PRIV-body-秘密✓😀"
+            }
+          ],
+          "details": {
+            "entries": ["SENTINEL-PRIV-page-秘密✓😀"]
+          },
+          "terminate": null
+        }
+      },
+      "tool.t1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Active notebook topic: \"sentinel-priv-topic\"."
+            }
+          ],
+          "details": {
+            "topic": "sentinel-priv-topic",
+            "source": "agent",
+            "changed": true
+          },
+          "terminate": null
+        }
+      },
+      "tool.h0": {
+        "ok": false,
+        "error": "Context at 30%. Empty handoff nextInstruction rejected. Save findings to notebook, then call handoff with the instruction the successor must execute."
+      },
+      "tool_call.c1": {
+        "ok": true,
+        "value": [
+          null,
+          {
+            "block": true,
+            "reason": "Readonly mode: write/edit blocked until the user disables readonly. Do not attempt alternative write strategies."
+          }
+        ]
+      },
+      "tool_call.c2": {
+        "ok": true,
+        "value": [
+          null,
+          {
+            "block": true,
+            "reason": "Readonly mode: write/edit blocked until the user disables readonly. Do not attempt alternative write strategies."
+          }
+        ]
+      },
+      "tool_call.c3": {
+        "ok": true,
+        "value": [null, null]
+      },
+      "tool_call.c4": {
+        "ok": true,
+        "value": [
+          null,
+          {
+            "block": true,
+            "reason": "Readonly mode: command blocked.\nReason: touch blocked outside temp dir: /SENTINEL-PRIV-touch-秘密✓😀\nCommand: touch /SENTINEL-PRIV-touch-秘密✓😀"
+          }
+        ]
+      },
+      "tool_call.c5": {
+        "ok": true,
+        "value": [
+          null,
+          {
+            "block": true,
+            "reason": "Readonly mode: command blocked.\nReason: pwsh blocked: readonly cannot inspect commands run through pwsh\nCommand: pwsh -c SENTINEL-PRIV-ps-秘密✓😀"
+          }
+        ]
+      },
+      "tool_call.c6": {
+        "ok": true,
+        "value": [
+          null,
+          {
+            "block": true,
+            "reason": "Readonly mode: command blocked.\nReason: bash command input must be a string\nCommand: <invalid input>"
+          }
+        ]
+      },
+      "tool_call.c7": {
+        "ok": true,
+        "value": [
+          null,
+          {
+            "block": true,
+            "reason": "Readonly mode: powershell blocked until the user disables readonly. Do not run PowerShell or other shells through another tool."
+          }
+        ]
+      },
+      "tool.w2": {
+        "ok": false,
+        "error": "Notebook page \"SENTINEL-PRIV-big-秘密✓😀\" rejected: first line exceeds 50 KiB (51200 bytes). Split it into shorter lines or smaller pages."
+      },
+      "tool.h1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Handoff staged. This context is cut when the turn ends, and the successor continues in the same run."
+            }
+          ],
+          "details": {},
+          "terminate": true
+        }
+      },
+      "tool.h9": {
+        "ok": true,
+        "value": {
+          "blocked": true,
+          "reason": "Readonly mode: handoff blocked until an explicit /handoff or an eligible human topic boundary enables the temporary exception. Use spawn for same-topic delegation.",
+          "terminate": false
+        }
+      }
+    }
+  }
+}

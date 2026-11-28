@@ -1,0 +1,323 @@
+{
+  "$comment": "RACE-* stale child write after reset while queued (plan section 4): each write passes the pre-lock freshness check, waits on the lock, and fails the in-lock check after the reset.",
+  "id": "NB-RACE-003",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A child's two notebook writes queued on the lock when /new arrives: both are rejected/invalidated with input size, no overwrite, and the originating notebook's last valid counts and parent session (never the replacement's), in lock order, before the invocation's spawn_end invalidated",
+  "requirements": ["NB-WRITE-REJ-invalidated", "NB-WRITE-SERIALIZED"],
+  "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
+  "given": {
+    "sessionId": "s-race",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "newSessionIds": ["s-race-new"]
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model"
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w0",
+      "args": {
+        "name": "a",
+        "content": "1"
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "done"
+        }
+      ],
+      "calls": [
+        {
+          "writes": [
+            {
+              "name": "a",
+              "content": "child é"
+            },
+            {
+              "name": "c",
+              "content": "late"
+            }
+          ],
+          "whileQueued": "new"
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "sp1",
+      "args": {
+        "prompt": "go"
+      }
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "sp1"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_index",
+      "callId": "i1",
+      "args": {}
+    }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "exactlyOne",
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 1,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 1,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "spawnId": "sp1",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 2,
+          "toolCount": 7,
+          "notebookPages": 1,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race-new",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "new"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race-new",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "op": "write",
+          "origin": "child",
+          "spawnId": "sp1",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 8,
+          "outcome": "rejected",
+          "rejectReason": "invalidated"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "op": "write",
+          "origin": "child",
+          "spawnId": "sp1",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 4,
+          "outcome": "rejected",
+          "rejectReason": "invalidated"
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "spawnId": "sp1",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 4,
+          "truncated": false,
+          "outcome": "invalidated"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race-new",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "index",
+          "pageCount": 0,
+          "epoch": 0
+        }
+      }
+    ],
+    "observations": {
+      "tool.w0": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Saved notebook page \"a\".\n1\n\nNotebook Pages:\n  a: 1"
+            }
+          ],
+          "details": {
+            "entries": ["a"],
+            "preview": "1",
+            "truncation": null,
+            "clipped": false
+          },
+          "terminate": null
+        }
+      },
+      "tool.sp1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Spawn invalidated by reset."
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "error",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      },
+      "tool.i1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Notebook Pages:\n(empty)"
+            }
+          ],
+          "details": {
+            "entries": []
+          },
+          "terminate": null
+        }
+      },
+      "child.c1.0.0": {
+        "ok": false,
+        "error": "Spawn invalidated by reset."
+      },
+      "child.c1.0.1": {
+        "ok": false,
+        "error": "Spawn invalidated by reset."
+      }
+    }
+  }
+}
