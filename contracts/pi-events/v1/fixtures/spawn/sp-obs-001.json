@@ -1,0 +1,167 @@
+{
+  "id": "SP-OBS-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Spawn events under throwing, mutating, retaining and async observers: unchanged results and events, frozen fresh payloads",
+  "requirements": ["SP-START-PUBLISHED", "EV-FREEZE", "EV-FRESH", "OBS-THROWER", "OBS-MUTATOR", "OBS-RETAINER", "OBS-ASYNC", "OBS-TRANSPORT"],
+  "requires": ["deterministic-core", "deterministic-clock", "in-process-evidence", "observer-behaviors", "fault-transport-throws"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "observerModes": [
+    {
+      "name": "baseline",
+      "observers": []
+    },
+    {
+      "name": "thrower-first",
+      "observers": [
+        {
+          "behavior": "thrower"
+        },
+        {
+          "behavior": "recorder"
+        }
+      ]
+    },
+    {
+      "name": "mutator-first",
+      "observers": [
+        {
+          "behavior": "mutator"
+        },
+        {
+          "behavior": "recorder"
+        }
+      ]
+    },
+    {
+      "name": "retainer",
+      "observers": [
+        {
+          "behavior": "retainer"
+        },
+        {
+          "behavior": "recorder"
+        }
+      ]
+    },
+    {
+      "name": "async-gated",
+      "observers": [
+        {
+          "behavior": "async-gated"
+        },
+        {
+          "behavior": "recorder"
+        }
+      ]
+    },
+    {
+      "name": "transport-throws",
+      "observers": [
+        {
+          "behavior": "recorder"
+        }
+      ],
+      "faults": ["transport-throws"]
+    }
+  ],
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "ok"
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "o1",
+      "args": {
+        "prompt": "task",
+        "group": "missing"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "o1",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "unknown-fallback",
+            "requestedGroup": "missing",
+            "provider": "prov",
+            "modelId": "parent-model"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "o1",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "unknown-fallback",
+            "requestedGroup": "missing",
+            "provider": "prov",
+            "modelId": "parent-model"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 2,
+          "truncated": false,
+          "outcome": "success"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observerIsolation": {
+      "sameObservations": true,
+      "sameEvents": true,
+      "sameListenerViews": true,
+      "mutationsRejected": true,
+      "freshPayloads": true,
+      "deepFrozen": true,
+      "retainedUnchanged": true,
+      "asyncObserversNotAwaited": true
+    }
+  }
+}

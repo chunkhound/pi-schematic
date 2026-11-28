@@ -1,0 +1,126 @@
+{
+  "id": "SP-END-ERR-003",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "The prompt call rejects: error/prompt; resultBytes is the answer the selection would pick (before the failure replaced it)",
+  "requirements": ["SP-END-error", "SP-END-KIND-prompt", "SP-DATA", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "prompt": "reject",
+      "error": "SENTINEL-PROMPT-ERR",
+      "messages": [
+        {
+          "text": "half"
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "e3",
+      "args": {
+        "prompt": "task"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "e3",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "e3",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 4,
+          "truncated": false,
+          "outcome": "error",
+          "errorKind": "prompt"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.e3": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "SENTINEL-PROMPT-ERR"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "error",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      }
+    }
+  }
+}

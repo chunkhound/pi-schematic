@@ -27,7 +27,7 @@ export interface SpawnToolResult {
 }
 
 /** Maps the failure stop reasons to their outcome; every other stop reason has none. */
-export function getStopReasonOutcome(stopReason: StopReason | undefined): SpawnOutcome | undefined {
+export function getStopReasonOutcome(stopReason: StopReason | undefined): "aborted" | "error" | undefined {
 	if (stopReason === "aborted") {
 		return "aborted";
 	}

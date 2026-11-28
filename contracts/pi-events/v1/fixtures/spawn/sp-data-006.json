@@ -1,0 +1,92 @@
+{
+  "id": "SP-DATA-006",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "The host reports no parent session: both spawn events carry sessionId null",
+  "requirements": ["SP-START-PUBLISHED", "EV-SESSION-NULL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "sessionUnavailable": true
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "ok"
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "d6",
+      "args": {
+        "prompt": "task"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": null,
+          "spawnId": "d6",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": null,
+          "spawnId": "d6",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 2,
+          "truncated": false,
+          "outcome": "success"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true
+  }
+}

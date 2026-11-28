@@ -1,0 +1,134 @@
+{
+  "id": "SP-START-003",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Unknown-fallback route, explicit thinking, and a child that reports no session ID (null, not fabricated)",
+  "requirements": ["SP-START-PUBLISHED", "SP-START-SIBLINGS", "SP-END-success"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": null,
+      "messages": [
+        {
+          "text": "ok"
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "sp3",
+      "args": {
+        "prompt": "task",
+        "group": "missing",
+        "thinking": "low"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "sp3",
+          "attempt": 1,
+          "childSessionId": null,
+          "route": {
+            "status": "unknown-fallback",
+            "requestedGroup": "missing",
+            "provider": "prov",
+            "modelId": "parent-model"
+          },
+          "thinkingRequested": "low",
+          "thinkingEffective": "low",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "sp3",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": null,
+          "route": {
+            "status": "unknown-fallback",
+            "requestedGroup": "missing",
+            "provider": "prov",
+            "modelId": "parent-model"
+          },
+          "thinkingEffective": "low",
+          "resultBytes": 2,
+          "truncated": false,
+          "outcome": "success"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.sp3": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "ok"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "low",
+            "truncated": false,
+            "outcome": "success",
+            "route": {
+              "status": "unknown-fallback",
+              "requestedGroup": "missing",
+              "provider": "prov",
+              "modelId": "parent-model"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      }
+    }
+  }
+}

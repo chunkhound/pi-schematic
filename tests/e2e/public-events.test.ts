@@ -10,7 +10,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { REPO_ROOT } from "../paths.js";
 import { isObserverListenerError, REAL_HOST_TEST_TIMEOUT_MS, withRealHost } from "./real-host.js";
-import { cutHandoffId, isJsonObject, OBSERVED_EVENT_CHANNELS, PROBE_COMMAND, PROBE_PING_CHANNEL, type ObservedEventRecord } from "./real-host-protocol.js";
+import {
+	CHILD_REPLY_TEXT,
+	cutHandoffId,
+	isJsonObject,
+	OBSERVED_EVENT_CHANNELS,
+	PROBE_COMMAND,
+	PROBE_PING_CHANNEL,
+	type ObservedEventRecord,
+} from "./real-host-protocol.js";
 import { HANDOFF_SUCCESSOR_CUSTOM_TYPE } from "../../handoff/format.js";
 
 /** The payloads the observer recorded on `channel`, in delivery order. */
@@ -111,5 +119,61 @@ describe("public events on the real pi.events bus", { timeout: REAL_HOST_TEST_TI
 				{ leaks: JSON.stringify(schematic).includes("SENTINEL"), unfrozen: schematic.filter((record) => record.kind === "event" && !record.deepFrozen) },
 				"no instruction or context text reaches a payload, and every payload is deeply frozen",
 			).toStrictEqual({ leaks: false, unfrozen: [] });
+		}));
+
+	it("a spawn emits one attempt start then one success end, joined by spawnId to the tool call, with the parent session and no prompt or answer text", async (t) =>
+		withRealHost(t, async (host) => {
+			const prompt = "SENTINEL-SPAWN-PROMPT é";
+			await host.script(
+				[
+					{ name: "spawn", arguments: { prompt } },
+					{ text: "done", inputTokens: 50000 },
+				],
+				1,
+			);
+			const { entries } = await host.entries();
+			const spawnCallIds = entries.flatMap((entry) =>
+				entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "spawn" ? [entry.message.toolCallId] : [],
+			);
+			const { sessionId } = await host.client.getState();
+			const records = host.observedEvents();
+			const pick = (payload: Record<string, unknown>, keys: string[]) => Object.fromEntries(keys.map((key) => [key, payload[key]]));
+			const starts = payloadsOn(records, "schematic:spawn_attempt_start");
+			const ends = payloadsOn(records, "schematic:spawn_end");
+			const order = records.flatMap((record) => (record.kind === "event" && record.channel.startsWith("schematic:spawn") ? [record.channel] : []));
+			const schematic = records.filter((record) => record.kind === "event" && record.channel.startsWith("schematic:"));
+			const [spawnId] = spawnCallIds;
+			expect({
+				spawnCallIds: spawnCallIds.length,
+				order,
+				starts: starts.map((payload) => pick(payload, ["sessionId", "spawnId", "attempt", "route", "promptBytes", "liveChildren"])),
+				startChildId: starts.map((payload) => typeof payload.childSessionId === "string"),
+				ends: ends.map((payload) => pick(payload, ["sessionId", "spawnId", "attempts", "outcome", "route", "resultBytes", "truncated", "errorKind"])),
+				sameChild: starts.length === 1 && ends.length === 1 && starts[0].childSessionId === ends[0].childSessionId,
+				durationOk: ends.map((payload) => typeof payload.durationMs === "number" && payload.durationMs >= 0),
+				leaks: JSON.stringify(schematic).includes("SENTINEL") || JSON.stringify(schematic).includes(CHILD_REPLY_TEXT),
+				unfrozen: schematic.filter((record) => record.kind === "event" && !record.deepFrozen).length,
+			}).toStrictEqual({
+				spawnCallIds: 1,
+				order: ["schematic:spawn_attempt_start", "schematic:spawn_end"],
+				starts: [{ sessionId, spawnId, attempt: 1, route: { status: "inherited" }, promptBytes: Buffer.byteLength(prompt, "utf8"), liveChildren: 1 }],
+				startChildId: [true],
+				ends: [
+					{
+						sessionId,
+						spawnId,
+						attempts: 1,
+						outcome: "success",
+						route: { status: "inherited" },
+						resultBytes: Buffer.byteLength(CHILD_REPLY_TEXT, "utf8"),
+						truncated: false,
+						errorKind: undefined,
+					},
+				],
+				sameChild: true,
+				durationOk: [true],
+				leaks: false,
+				unfrozen: 0,
+			});
 		}));
 });

@@ -1,0 +1,195 @@
+{
+  "id": "SP-START-SIBLINGS-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Concurrent siblings: live count sampled at each publication, setup snapshot captured before the factory await, independent terminals",
+  "requirements": ["SP-START-SIBLINGS", "SP-START-PUBLISHED", "SP-END-success"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "ca",
+      "sessionId": "child-a",
+      "factory": "gate",
+      "prompt": "gate",
+      "messages": [
+        {
+          "text": "aaa"
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "spa",
+      "args": {
+        "prompt": "task"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "SENTINEL-PAGE",
+        "content": "x"
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "cb",
+      "sessionId": "child-b",
+      "prompt": "gate",
+      "messages": [
+        {
+          "text": "bb"
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "spb",
+      "args": {
+        "prompt": "task"
+      }
+    },
+    {
+      "act": "advanceClock",
+      "ms": 10
+    },
+    {
+      "act": "releaseChild",
+      "child": "ca",
+      "stage": "factory"
+    },
+    {
+      "act": "advanceClock",
+      "ms": 10
+    },
+    {
+      "act": "releaseChild",
+      "child": "cb",
+      "stage": "prompt"
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "spb"
+    },
+    {
+      "act": "advanceClock",
+      "ms": 10
+    },
+    {
+      "act": "releaseChild",
+      "child": "ca",
+      "stage": "prompt"
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "spa"
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "spb",
+          "attempt": 1,
+          "childSessionId": "child-b",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 1,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600010,
+          "sessionId": "s-sp",
+          "spawnId": "spa",
+          "attempt": 1,
+          "childSessionId": "child-a",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 2
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600020,
+          "sessionId": "s-sp",
+          "spawnId": "spb",
+          "durationMs": 20,
+          "attempts": 1,
+          "childSessionId": "child-b",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 2,
+          "truncated": false,
+          "outcome": "success"
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600030,
+          "sessionId": "s-sp",
+          "spawnId": "spa",
+          "durationMs": 30,
+          "attempts": 1,
+          "childSessionId": "child-a",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 3,
+          "truncated": false,
+          "outcome": "success"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "id": "SP-END-REJ-003",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Group with no entries: rejected/route with routeErrorReason empty",
+  "requirements": ["SP-END-rejected", "SP-END-KIND-route", "SP-END-ROUTE-empty"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      },
+      "models": [],
+      "modelGroups": {
+        "empty": {
+          "models": []
+        }
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "r3",
+      "args": {
+        "prompt": "task",
+        "group": "empty"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "r3",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "route",
+          "routeErrorReason": "empty"
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:spawn_attempt_start)",
+        "n": 0
+      },
+      {
+        "select": "event(schematic:spawn_end)",
+        "n": 1
+      }
+    ],
+    "observations": {
+      "tool.r3": {
+        "ok": false,
+        "error": "Model Group 'empty' has no model entries."
+      }
+    }
+  }
+}

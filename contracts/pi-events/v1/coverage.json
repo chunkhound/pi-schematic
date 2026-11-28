@@ -13,34 +13,34 @@
       "fixtures": ["OBS-ISOLATION-001", "PRIV-COMMON-001", "EV-SESSION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-SESSION-NULL",
       "family": "common",
       "description": "sessionId is null when unavailable, never fabricated",
-      "fixtures": ["EV-SESSION-001"],
+      "fixtures": ["EV-SESSION-001", "SP-DATA-006"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-FRESH",
       "family": "common",
       "description": "A fresh payload object per emission",
-      "fixtures": ["OBS-ISOLATION-001"],
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-FREEZE",
       "family": "common",
       "description": "Root, nested route and arrays are deeply frozen; retained payloads stay unchanged",
-      "fixtures": ["OBS-ISOLATION-001"],
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-NO-CONTEXT-GROWTH",
@@ -49,7 +49,7 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "EV-REALHOST-BUS",
@@ -59,7 +59,7 @@
       "suites": ["tests/e2e/public-events.test.ts"],
       "lanes": ["real-host"],
       "status": "partial",
-      "note": "Partial: tests/e2e/public-events.test.ts proves an ordinary extension on the real pi.events bus receives frozen payloads another extension emits, that the observer subscribes to exactly the contract's channels, and (handoff join test) that schematic-emitted handoff and handoff_request facts reach the real bus joined to the persisted cut and successor; no schematic:* real-host fixture exists yet (later layers of the #119 stack)."
+      "note": "Partial: tests/e2e/public-events.test.ts proves an ordinary extension on the real pi.events bus receives frozen payloads another extension emits, that the observer subscribes to exactly the contract's channels, and (handoff join test) that schematic-emitted handoff and handoff_request facts reach the real bus joined to the persisted cut and successor, and (spawn test) that a real spawn's attempt start and end reach it joined by spawnId; no schematic:* real-host fixture exists yet (later layers of the #119 stack)."
     },
     {
       "id": "HO-REF-not_alone",
@@ -368,199 +368,208 @@
       "id": "SP-START-PUBLISHED",
       "family": "spawn",
       "description": "Start only after the child is live; route/thinking/constraint/prompt/tool/page/live counts",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["SP-DATA-005", "SP-DATA-006", "SP-END-ABORT-002", "SP-OBS-001", "SP-START-001", "SP-START-002", "SP-START-003", "SP-START-SIBLINGS-001"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host lane: tests/e2e/public-events.test.ts joins a real spawn's attempt start and success end by spawnId to the tool call, with the parent session and no prompt or answer text. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "SP-START-SIBLINGS",
       "family": "spawn",
       "description": "Concurrent siblings and null child ID where genuinely unavailable",
-      "fixtures": [],
+      "fixtures": ["SP-START-003", "SP-START-SIBLINGS-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Two concurrent children (live counts 1 and 2, setup snapshot captured before the factory await) and a child reporting no session ID (null)."
     },
     {
       "id": "SP-END-success",
       "family": "spawn",
       "description": "Outcome success",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["SP-DATA-001", "SP-RACE-003", "SP-START-001", "SP-START-002", "SP-START-003", "SP-START-SIBLINGS-001"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host lane: tests/e2e/public-events.test.ts joins a real spawn's attempt start and success end by spawnId to the tool call, with the parent session and no prompt or answer text. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "SP-END-aborted",
       "family": "spawn",
       "description": "Outcome aborted",
-      "fixtures": [],
+      "fixtures": ["SP-DATA-CLEAN-003", "SP-END-ABORT-001", "SP-END-ABORT-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-error",
       "family": "spawn",
       "description": "Outcome error",
-      "fixtures": [],
+      "fixtures": ["SP-END-ERR-001", "SP-END-ERR-002", "SP-END-ERR-003", "SP-END-ERR-004", "SP-END-ERR-005", "SP-END-ERR-006"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-invalidated",
       "family": "spawn",
       "description": "Outcome invalidated",
-      "fixtures": [],
+      "fixtures": ["SP-END-UNPUB-001", "SP-RACE-001", "SP-RACE-002", "SP-RACE-005", "SP-RACE-006"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-rejected",
       "family": "spawn",
       "description": "Outcome rejected",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": [
+        "SP-END-REJ-001",
+        "SP-END-REJ-002",
+        "SP-END-REJ-003",
+        "SP-END-REJ-004",
+        "SP-END-REJ-005",
+        "SP-END-REJ-006",
+        "SP-END-REJ-007",
+        "SP-END-REJ-008"
+      ],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "SP-END-KIND-no_model",
       "family": "spawn",
       "description": "errorKind no_model",
-      "fixtures": [],
+      "fixtures": ["SP-END-REJ-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-KIND-constraint_invalid",
       "family": "spawn",
       "description": "errorKind constraint_invalid",
-      "fixtures": [],
+      "fixtures": ["SP-END-REJ-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-KIND-route",
       "family": "spawn",
       "description": "errorKind route",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["SP-END-REJ-003", "SP-END-REJ-004", "SP-END-REJ-005", "SP-END-REJ-006"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "SP-END-KIND-session_create",
       "family": "spawn",
       "description": "errorKind session_create",
-      "fixtures": [],
+      "fixtures": ["SP-END-REJ-007"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-KIND-child_error",
       "family": "spawn",
       "description": "errorKind child_error",
-      "fixtures": [],
+      "fixtures": ["SP-DATA-004", "SP-END-ERR-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-KIND-no_output",
       "family": "spawn",
       "description": "errorKind no_output",
-      "fixtures": [],
+      "fixtures": ["SP-END-ERR-002"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-KIND-prompt",
       "family": "spawn",
       "description": "errorKind prompt",
-      "fixtures": [],
+      "fixtures": ["SP-DATA-CLEAN-001", "SP-DATA-CLEAN-002", "SP-END-ERR-003"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-KIND-cleanup",
       "family": "spawn",
       "description": "errorKind cleanup",
-      "fixtures": [],
+      "fixtures": ["SP-END-ERR-004", "SP-END-ERR-005", "SP-RACE-004"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-KIND-unknown",
       "family": "spawn",
       "description": "errorKind unknown",
-      "fixtures": [],
+      "fixtures": ["SP-END-ERR-006", "SP-END-REJ-008"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing",
+      "note": "Covered for both A3 rejected/unknown (tool registry read throws before the factory) and error/unknown (the running update callback throws)."
     },
     {
       "id": "SP-END-ROUTE-empty",
       "family": "spawn",
       "description": "routeErrorReason empty",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": ["SP-END-REJ-003"],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "SP-END-ROUTE-no-usable-models",
       "family": "spawn",
       "description": "routeErrorReason no-usable-models",
-      "fixtures": [],
+      "fixtures": ["SP-END-REJ-004"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-ROUTE-missing-modality",
       "family": "spawn",
       "description": "routeErrorReason missing-modality",
-      "fixtures": [],
+      "fixtures": ["SP-END-REJ-005"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-ROUTE-constraint-unsatisfied",
       "family": "spawn",
       "description": "routeErrorReason constraint-unsatisfied",
-      "fixtures": [],
+      "fixtures": ["SP-END-REJ-006"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-END-UNPUBLISHED",
       "family": "spawn",
       "description": "Created-but-unpublished child: attempts 1, no start, one terminal",
-      "fixtures": [],
+      "fixtures": ["SP-END-UNPUB-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "passing"
     },
     {
       "id": "SP-DATA",
       "family": "spawn",
       "description": "Child identity/route, statsUnavailable, resultBytes before limiting, truncated, durations; cleanup and reset races per §2.2",
-      "fixtures": [],
-      "lanes": ["deterministic", "real-host"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "fixtures": [
+        "SP-DATA-001",
+        "SP-DATA-002",
+        "SP-DATA-003",
+        "SP-DATA-004",
+        "SP-DATA-CLEAN-001",
+        "SP-DATA-CLEAN-002",
+        "SP-DATA-CLEAN-003",
+        "SP-END-ABORT-001",
+        "SP-END-ERR-002",
+        "SP-END-ERR-003",
+        "SP-END-ERR-004",
+        "SP-RACE-001",
+        "SP-START-001"
+      ],
+      "lanes": ["deterministic"],
+      "status": "passing",
+      "note": "Identity/route, statsUnavailable, resultBytes before limiting (incl. prompt failure, cleanup replacement, failure prefix over the cap), truncated true/false at the exact cap, durations, cleanup+primary and cancellation+cleanup combos, reset during prompt/creation/disposal and abort-vs-reset in both orders. Real-host lane: tests/e2e/public-events.test.ts joins a real spawn's attempt start and success end by spawnId to the tool call, with the parent session and no prompt or answer text. Real-host fixtures for this requirement arrive with the real-host fixture lane in a later layer of the #119 stack; deterministic lane only here."
     },
     {
       "id": "NB-WRITE-STORED",
@@ -980,10 +989,20 @@
       "id": "PRIV-SENTINEL",
       "family": "common",
       "description": "No user-content sentinel appears in any payload value",
-      "fixtures": ["HO-PRIV-001", "HO-STAGE-001", "PRIV-COMMON-001"],
+      "fixtures": [
+        "HO-PRIV-001",
+        "HO-STAGE-001",
+        "PRIV-COMMON-001",
+        "SP-DATA-005",
+        "SP-END-ERR-001",
+        "SP-END-ERR-003",
+        "SP-END-REJ-002",
+        "SP-END-REJ-007",
+        "SP-START-001"
+      ],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "PRIV-KEYS",
@@ -992,7 +1011,7 @@
       "fixtures": ["HO-PRIV-001", "PRIV-COMMON-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-BEHAVIOR",
@@ -1001,52 +1020,52 @@
       "fixtures": ["OBS-ISOLATION-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-THROWER",
       "family": "common",
       "description": "A throwing listener before a healthy listener changes nothing",
-      "fixtures": ["OBS-ISOLATION-001"],
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-MUTATOR",
       "family": "common",
       "description": "Nested mutation attempts are rejected and later listeners see the emitted payload",
-      "fixtures": ["OBS-ISOLATION-001"],
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-RETAINER",
       "family": "common",
       "description": "A retained payload stays unchanged after later state mutations",
-      "fixtures": ["OBS-ISOLATION-001"],
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-ASYNC",
       "family": "common",
       "description": "An async listener held behind a gate does not delay operation settlement",
-      "fixtures": ["OBS-ISOLATION-001"],
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "OBS-TRANSPORT",
       "family": "common",
       "description": "A transport emit that throws synchronously changes nothing",
-      "fixtures": ["OBS-ISOLATION-001"],
+      "fixtures": ["OBS-ISOLATION-001", "SP-OBS-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "BEST-STALE",
@@ -1055,7 +1074,7 @@
       "fixtures": ["BEST-STALE-001"],
       "lanes": ["deterministic"],
       "status": "partial",
-      "note": "Partial: only the handoff, handoff_request and watchdog families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+      "note": "Partial: only the handoff, handoff_request, watchdog and spawn families (and notebook rebuilt/handoff and rebuilt/tree) emit in this layer of the #119 stack; the listed fixtures pass on the deterministic lane, the other families and the real-host fixture lane land in later layers. The emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
     },
     {
       "id": "BEST-EXIT",
@@ -1070,10 +1089,10 @@
       "id": "RACE",
       "family": "common",
       "description": "tree/new races with staged handoff, requests, child creation/prompting/cleanup and queued writes",
-      "fixtures": [],
+      "fixtures": ["SP-START-SIBLINGS-001", "SP-RACE-001", "SP-RACE-002", "SP-RACE-003", "SP-RACE-004", "SP-RACE-005", "SP-RACE-006", "SP-END-UNPUB-001"],
       "lanes": ["deterministic"],
-      "status": "pending",
-      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+      "status": "partial",
+      "note": "Partial: the spawn races (child creation, prompting, disposal, abort vs reset in both orders, two concurrent children, original session identity after /new: SP-RACE-*, SP-START-SIBLINGS-001, SP-END-UNPUB-001) and the handoff/request reset races (HO-END-ABANDON / HR-CLEAR fixtures, listed under their own requirements) pass on the deterministic lane; the notebook queued-write races (NB-*) and generated schedules (PROP) land in a later layer of the #119 stack. Deterministic schedules only (gates and synchronous delivery), no sleeps."
     },
     {
       "id": "PROP",

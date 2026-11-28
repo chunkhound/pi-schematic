@@ -1,0 +1,66 @@
+{
+  "id": "SP-END-REJ-005",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Inherited text-only parent asked for image: rejected/route with routeErrorReason missing-modality",
+  "requirements": ["SP-END-rejected", "SP-END-KIND-route", "SP-END-ROUTE-missing-modality"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "r5",
+      "args": {
+        "prompt": "task",
+        "constraints": {
+          "modalities": {
+            "required": ["image"]
+          }
+        }
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "r5",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "route",
+          "routeErrorReason": "missing-modality"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.r5": {
+        "ok": false,
+        "error": "Spawn model 'prov/parent-model' cannot satisfy required modalities: image."
+      }
+    }
+  }
+}
