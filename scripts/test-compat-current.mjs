@@ -1,7 +1,14 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createCompatCopy, latestPiDependencies, prepareCompatCopy, resolveLatestPi, writeCompatArtifacts, writeCompatDiagnostics } from "./compat-fixture.mjs";
+import {
+	createCompatCopy,
+	latestPiDependencies,
+	prepareCompatCopy,
+	resolvePinnedLatestPi,
+	writeCompatArtifacts,
+	writeCompatDiagnostics,
+} from "./compat-fixture.mjs";
 import { repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
 import { assertSynchronizedPackageVersions } from "./dependency-graph-assertions.mjs";
 
@@ -60,7 +67,7 @@ async function main() {
 	try {
 		prepareCompatCopy(copy);
 
-		const latestPi = await resolveLatestPi(copy);
+		const latestPi = resolvePinnedLatestPi();
 		// WHY: agent-core is an exact devDependency, so it must move with the other Pi packages here, or
 		// the floor pin stays top-level and the latest coding-agent nests its own exact agent-core copy.
 		await runNpmWithRetry(copy, [
