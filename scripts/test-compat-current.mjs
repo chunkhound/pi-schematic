@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -59,6 +59,29 @@ export function assertCompatTestFiles(files) {
 
 const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
 
+// Cache decisions are invisible on a passing run, so mirror them into the
+// diagnostics artifact as well as stdout.
+function reportCacheEvent(artifactDir, message) {
+	const line = `[compat-cache] ${message}`;
+	process.stdout.write(`${line}\n`);
+	if (artifactDir) {
+		mkdirSync(artifactDir, { recursive: true });
+		appendFileSync(join(artifactDir, "cache-log.txt"), `${line}\n`);
+	}
+}
+
+function truncate(value, limit = 4000) {
+	const text = String(value);
+	return text.length > limit ? `${text.slice(0, limit)}\n… [truncated ${text.length - limit} chars]` : text;
+}
+
+// A rejected replay is not a lane failure (the fresh install follows), so the
+// reason only belongs in diagnostics.
+function reportCacheFallback(artifactDir, error) {
+	const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
+	reportCacheEvent(artifactDir, `replay rejected; falling back to a fresh install\n${truncate(detail)}`);
+}
+
 async function main() {
 	assertCompatTestFiles(COMPAT_UNIT_FILES);
 	const artifactDir = process.env.COMPAT_ARTIFACT_DIR;
@@ -77,21 +100,30 @@ async function main() {
 		const pristinePackageJson = readFileSync(join(copy, "package.json"));
 		let graph;
 		let installedFromCache = false;
-		if (lockCacheDir) {
+		if (!lockCacheDir) {
+			reportCacheEvent(artifactDir, "COMPAT_LOCKFILE_CACHE is unset; using a fresh install");
+		} else {
 			const cachedLock = join(lockCacheDir, "package-lock.json");
 			const cachedPackageJson = join(lockCacheDir, "package.json");
-			if (existsSync(cachedLock) && existsSync(cachedPackageJson)) {
+			if (!existsSync(cachedLock) || !existsSync(cachedPackageJson)) {
+				reportCacheEvent(artifactDir, `no cached tree at ${lockCacheDir}; using a fresh install`);
+			} else {
+				reportCacheEvent(artifactDir, `replaying cached tree from ${lockCacheDir}`);
 				try {
 					copyFileSync(cachedLock, join(copy, "package-lock.json"));
 					copyFileSync(cachedPackageJson, join(copy, "package.json"));
 					await runNpmWithRetry(copy, ["ci", "--ignore-scripts"]);
-					graph = JSON.parse((await runNpmWithRetry(copy, ["ls", "--all", "--json"], { capture: true })).stdout);
+					// `npm ls` exits non-zero on an ELSPROBLEMS tree, and a retry cannot change
+					// that verdict, so the validation runs without retries.
+					graph = JSON.parse((await runNpmWithRetry(copy, ["ls", "--all", "--json"], { capture: true }, { retries: 0 })).stdout);
 					installedFromCache = true;
-				} catch {
+					reportCacheEvent(artifactDir, `replayed the cached install tree for pi ${latestPi.piVersion}`);
+				} catch (error) {
 					// A stale or mismatched cached tree: restore the pristine copy and fall back
 					// to the fresh install, so a bad cache can fail loudly but never pass silently.
 					// Drop the partial node_modules from the failed replay first, so the fresh install
 					// starts from the same clean slate as an uncached run.
+					reportCacheFallback(artifactDir, error);
 					writeFileSync(join(copy, "package.json"), pristinePackageJson);
 					rmSync(join(copy, "package-lock.json"), { force: true });
 					rmSync(join(copy, "node_modules"), { recursive: true, force: true });
@@ -112,6 +144,7 @@ async function main() {
 				mkdirSync(lockCacheDir, { recursive: true });
 				copyFileSync(join(copy, "package.json"), join(lockCacheDir, "package.json"));
 				copyFileSync(join(copy, "package-lock.json"), join(lockCacheDir, "package-lock.json"));
+				reportCacheEvent(artifactDir, `saved the install tree to ${lockCacheDir}`);
 			}
 		}
 		if (artifactDir) {

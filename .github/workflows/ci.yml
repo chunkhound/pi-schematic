@@ -194,6 +194,10 @@ jobs:
           path: ${{ runner.temp }}/compat-lock
           key: compat-install-${{ runner.os }}-${{ runner.arch }}-pi=${{ needs.resolve-latest-pi.outputs.pi-version }}|typebox=${{ needs.resolve-latest-pi.outputs.typebox-version }}
 
+      - name: Report current Pi install cache state
+        if: matrix.os == 'windows-latest' && matrix.track == 'newest'
+        run: echo "current Pi install cache hit=${{ steps.compat-cache-restore.outputs.cache-hit }}"
+
       # Runs even when the packed-host contract step fails on Windows, so compat
       # diagnostics are captured for both the packed and current-Pi paths. !cancelled()
       # (not always()) avoids running on explicit workflow cancellation.
