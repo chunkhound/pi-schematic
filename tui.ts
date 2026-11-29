@@ -33,8 +33,14 @@ export const STATUS_KEY_NOTEBOOK = "pi-schematic-notebook";
 /** Status bar key for the active notebook topic. */
 export const STATUS_KEY_TOPIC = "pi-schematic-topic";
 
-/** Status bar key for the readonly mode indicator. */
-export const STATUS_KEY_READONLY = "pi-schematic-readonly";
+/**
+ * Status bar key for the readonly mode indicator.
+ * Deliberately distinct from the persisted `"pi-schematic-readonly"` custom entry
+ * type (index.ts, readonly-rehydration.ts): status keys live in the TUI key
+ * namespace, custom types in the branch-entry namespace, and reusing one string
+ * for both made the two namespaces collide (ubiquitous-language audit, BC5).
+ */
+export const STATUS_KEY_READONLY = "pi-schematic-status-readonly";
 
 /** Update TUI indicators: context usage, notebook count, topic, warning widget. */
 export function updateIndicators(ctx: ExtensionContext, state: SchematicState): void {
