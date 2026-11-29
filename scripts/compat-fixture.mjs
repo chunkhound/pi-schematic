@@ -79,6 +79,24 @@ export async function resolveLatestPi(copy, options = {}) {
 	return { piVersion, typeboxVersion };
 }
 
+/**
+ * Prefer the versions resolved once by the workflow's resolve-latest-pi job; fall back to a live resolve.
+ * @param {string} copy cwd for npm lookups
+ * @param {Record<string, unknown>} [options] forwarded to npm invocations
+ * @returns {Promise<{ piVersion: string, typeboxVersion: string }>}
+ */
+export async function resolveLatestPiFromEnvOrLive(copy, options = {}) {
+	const piVersion = process.env.COMPAT_PI_VERSION;
+	const typeboxVersion = process.env.COMPAT_TYPEBOX_VERSION;
+	if (piVersion || typeboxVersion) {
+		if (!piVersion || !typeboxVersion) {
+			throw new Error("Set both COMPAT_PI_VERSION and COMPAT_TYPEBOX_VERSION to pin the latest Pi versions");
+		}
+		return { piVersion, typeboxVersion };
+	}
+	return resolveLatestPi(copy, options);
+}
+
 export function latestPiDependencies({ piVersion, typeboxVersion }) {
 	return Object.fromEntries([...PI_PACKAGES.map((name) => [name, piVersion]), ["typebox", typeboxVersion]]);
 }

@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { packEntry, parseNpmViewValue, resolveLatestPi, writeCompatArtifacts } from "../../scripts/compat-fixture.mjs";
+import { packEntry, parseNpmViewValue, resolveLatestPi, resolveLatestPiFromEnvOrLive, writeCompatArtifacts } from "../../scripts/compat-fixture.mjs";
 
 // One line of the stub npm's call log: the arguments of one call, which must be strings.
 function parseCallArgs(line: string): string[] {
@@ -186,5 +186,43 @@ test("resolveLatestPi rejects when the resolved Pi version declares no TypeBox d
 test("resolveLatestPi resolves the Pi version and the TypeBox version it requires", async () => {
 	await withStubNpm('["1.2.0"]', '["1.3.27"]', async (temp, _calls, options) => {
 		expect(await resolveLatestPi(temp, options)).toStrictEqual({ piVersion: "1.2.0", typeboxVersion: "1.3.27" });
+	});
+});
+
+// Each test controls its own COMPAT_* env: clear both, then optionally set what the test needs.
+function withUnsetPiEnv(mutate?: () => void): void {
+	delete process.env.COMPAT_PI_VERSION;
+	delete process.env.COMPAT_TYPEBOX_VERSION;
+	mutate?.();
+}
+
+test("resolveLatestPiFromEnvOrLive falls back to a live resolve when no versions are pinned", async () => {
+	withUnsetPiEnv();
+	await withStubNpm('["1.2.0"]', '["1.3.27"]', async (temp, calls, options) => {
+		expect(await resolveLatestPiFromEnvOrLive(temp, options)).toStrictEqual({ piVersion: "1.2.0", typeboxVersion: "1.3.27" });
+		expect(calls().length).toBe(2);
+	});
+});
+
+test("resolveLatestPiFromEnvOrLive returns the pinned versions without resolving", async () => {
+	withUnsetPiEnv(() => {
+		process.env.COMPAT_PI_VERSION = "9.9.9";
+		process.env.COMPAT_TYPEBOX_VERSION = "8.8.8";
+	});
+	await withStubNpm("", "", async (temp, _calls, options) => {
+		expect(await resolveLatestPiFromEnvOrLive(temp, options)).toStrictEqual({ piVersion: "9.9.9", typeboxVersion: "8.8.8" });
+		expect(existsSync(join(temp, "calls.jsonl"))).toBe(false);
+	});
+});
+
+test("resolveLatestPiFromEnvOrLive rejects when only one version is pinned", async () => {
+	withUnsetPiEnv(() => {
+		process.env.COMPAT_PI_VERSION = "9.9.9";
+	});
+	await withStubNpm("", "", async (temp, _calls, options) => {
+		await expect(resolveLatestPiFromEnvOrLive(temp, options)).rejects.toSatisfy((error: Error) => {
+			expect(error.message).toMatch(/Set both COMPAT_PI_VERSION and COMPAT_TYPEBOX_VERSION/);
+			return true;
+		});
 	});
 });

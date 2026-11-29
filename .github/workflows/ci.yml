@@ -22,6 +22,27 @@ on:
   workflow_dispatch:
 
 jobs:
+  # One fresh resolution of the current Pi release and the TypeBox version it requires,
+  # shared by every downstream lane so all jobs pin the exact same versions. Cheap (two
+  # registry lookups) and intentionally uncached: it is the drift tripwire for the whole
+  # file, and it gives the Slice-1 lockfile cache a coherent key (pi-only variant).
+  resolve-latest-pi:
+    runs-on: ubuntu-latest
+    outputs:
+      pi-version: ${{ steps.resolve-pi.outputs.pi-version }}
+      typebox-version: ${{ steps.resolve-pi.outputs.typebox-version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.13.1"
+
+      - name: Resolve latest Pi versions
+        id: resolve-pi
+        run: |
+          node scripts/resolve-latest-pi.mjs >> "$GITHUB_OUTPUT"
+
   # Lint runs once: the n/ rules take the Node.js range from .node-version, not from the runtime.
   lint:
     runs-on: ubuntu-latest
@@ -54,6 +75,7 @@ jobs:
   # current Node.js LTS, both as exact versions. Platform-specific code paths
   # (Windows shell spawning, path handling) can depend on the Node version too.
   test:
+    needs: resolve-latest-pi
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false # report every combination, don't cancel
@@ -150,6 +172,8 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           COMPAT_ARTIFACT_DIR: ${{ runner.temp }}/packed-host-diagnostics-${{ matrix.os }}-${{ matrix.track }}
+          COMPAT_PI_VERSION: ${{ needs.resolve-latest-pi.outputs.pi-version }}
+          COMPAT_TYPEBOX_VERSION: ${{ needs.resolve-latest-pi.outputs.typebox-version }}
         run: node "${{ github.workspace }}/scripts/test-package-host.mjs"
 
       - name: Upload packed host diagnostics
@@ -162,6 +186,14 @@ jobs:
           overwrite: true
           retention-days: 30
 
+      - name: Restore current Pi install cache
+        id: compat-cache-restore
+        if: matrix.os == 'windows-latest' && matrix.track == 'newest'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/compat-lock
+          key: compat-install-${{ runner.os }}-${{ runner.arch }}-pi=${{ needs.resolve-latest-pi.outputs.pi-version }}|typebox=${{ needs.resolve-latest-pi.outputs.typebox-version }}
+
       # Runs even when the packed-host contract step fails on Windows, so compat
       # diagnostics are captured for both the packed and current-Pi paths. !cancelled()
       # (not always()) avoids running on explicit workflow cancellation.
@@ -170,7 +202,20 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           COMPAT_ARTIFACT_DIR: ${{ runner.temp }}/current-pi-diagnostics-windows-newest
+          COMPAT_PI_VERSION: ${{ needs.resolve-latest-pi.outputs.pi-version }}
+          COMPAT_TYPEBOX_VERSION: ${{ needs.resolve-latest-pi.outputs.typebox-version }}
+          COMPAT_LOCKFILE_CACHE: ${{ runner.temp }}/compat-lock
         run: node "${{ github.workspace }}/scripts/test-compat-current.mjs"
+
+      - name: Save current Pi install cache
+        if: >-
+          matrix.os == 'windows-latest' && matrix.track == 'newest' &&
+          steps.compat-cache-restore.outputs.cache-hit != 'true' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/compat-lock
+          key: compat-install-${{ runner.os }}-${{ runner.arch }}-pi=${{ needs.resolve-latest-pi.outputs.pi-version }}|typebox=${{ needs.resolve-latest-pi.outputs.typebox-version }}
 
       - name: Upload current Pi diagnostics on Windows
         if: always() && matrix.os == 'windows-latest' && matrix.track == 'newest'
@@ -263,6 +308,7 @@ jobs:
             }
 
   current-pi:
+    needs: resolve-latest-pi
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -275,6 +321,8 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           COMPAT_ARTIFACT_DIR: ${{ runner.temp }}/current-pi-diagnostics-ubuntu-newest
+          COMPAT_PI_VERSION: ${{ needs.resolve-latest-pi.outputs.pi-version }}
+          COMPAT_TYPEBOX_VERSION: ${{ needs.resolve-latest-pi.outputs.typebox-version }}
         run: node "${{ github.workspace }}/scripts/test-compat-current.mjs"
       - name: Upload current Pi diagnostics
         if: always()

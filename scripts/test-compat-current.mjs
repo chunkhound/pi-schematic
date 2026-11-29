@@ -1,7 +1,14 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createCompatCopy, latestPiDependencies, prepareCompatCopy, resolveLatestPi, writeCompatArtifacts, writeCompatDiagnostics } from "./compat-fixture.mjs";
+import {
+	createCompatCopy,
+	latestPiDependencies,
+	prepareCompatCopy,
+	resolveLatestPiFromEnvOrLive,
+	writeCompatArtifacts,
+	writeCompatDiagnostics,
+} from "./compat-fixture.mjs";
 import { repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
 import { assertSynchronizedPackageVersions } from "./dependency-graph-assertions.mjs";
 
@@ -60,19 +67,53 @@ async function main() {
 	try {
 		prepareCompatCopy(copy);
 
-		const latestPi = await resolveLatestPi(copy);
+		const latestPi = await resolveLatestPiFromEnvOrLive(copy);
 		// WHY: agent-core is an exact devDependency, so it must move with the other Pi packages here, or
 		// the floor pin stays top-level and the latest coding-agent nests its own exact agent-core copy.
-		await runNpmWithRetry(copy, [
-			"install",
-			"--ignore-scripts",
-			"--save-dev",
-			"--save-exact",
-			...Object.entries(latestPiDependencies(latestPi)).map(([name, version]) => `${name}@${version}`),
-			`@earendil-works/pi-agent-core@${latestPi.piVersion}`,
-		]);
-		const graphResult = await runNpmWithRetry(copy, ["ls", "--all", "--json"], { capture: true });
-		const graph = JSON.parse(graphResult.stdout);
+		// On a lockfile-cache hit, `npm ci` replays an already-resolved tree for this exact Pi pin
+		// instead of re-resolving; a stale or mismatched cached tree falls back to the fresh install
+		// below, so a bad cache can fail loudly but never pass the lane silently.
+		const lockCacheDir = process.env.COMPAT_LOCKFILE_CACHE;
+		const pristinePackageJson = readFileSync(join(copy, "package.json"));
+		let graph;
+		let installedFromCache = false;
+		if (lockCacheDir) {
+			const cachedLock = join(lockCacheDir, "package-lock.json");
+			const cachedPackageJson = join(lockCacheDir, "package.json");
+			if (existsSync(cachedLock) && existsSync(cachedPackageJson)) {
+				try {
+					copyFileSync(cachedLock, join(copy, "package-lock.json"));
+					copyFileSync(cachedPackageJson, join(copy, "package.json"));
+					await runNpmWithRetry(copy, ["ci", "--ignore-scripts"]);
+					graph = JSON.parse((await runNpmWithRetry(copy, ["ls", "--all", "--json"], { capture: true })).stdout);
+					installedFromCache = true;
+				} catch {
+					// A stale or mismatched cached tree: restore the pristine copy and fall back
+					// to the fresh install, so a bad cache can fail loudly but never pass silently.
+					// Drop the partial node_modules from the failed replay first, so the fresh install
+					// starts from the same clean slate as an uncached run.
+					writeFileSync(join(copy, "package.json"), pristinePackageJson);
+					rmSync(join(copy, "package-lock.json"), { force: true });
+					rmSync(join(copy, "node_modules"), { recursive: true, force: true });
+				}
+			}
+		}
+		if (!installedFromCache) {
+			await runNpmWithRetry(copy, [
+				"install",
+				"--ignore-scripts",
+				"--save-dev",
+				"--save-exact",
+				...Object.entries(latestPiDependencies(latestPi)).map(([name, version]) => `${name}@${version}`),
+				`@earendil-works/pi-agent-core@${latestPi.piVersion}`,
+			]);
+			graph = JSON.parse((await runNpmWithRetry(copy, ["ls", "--all", "--json"], { capture: true })).stdout);
+			if (lockCacheDir) {
+				mkdirSync(lockCacheDir, { recursive: true });
+				copyFileSync(join(copy, "package.json"), join(lockCacheDir, "package.json"));
+				copyFileSync(join(copy, "package-lock.json"), join(lockCacheDir, "package-lock.json"));
+			}
+		}
 		if (artifactDir) {
 			mkdirSync(artifactDir, { recursive: true });
 			writeFileSync(join(artifactDir, "dependency-graph.json"), JSON.stringify(graph, null, 2));
