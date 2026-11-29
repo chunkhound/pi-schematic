@@ -22,13 +22,11 @@ export declare function resolveLatestPi(
 ): Promise<PiVersions>;
 
 /**
- * Versions pinned by the workflow's resolve-latest-pi job when COMPAT_PI_VERSION and
- * COMPAT_TYPEBOX_VERSION are set; otherwise a fresh live resolve.
+ * Versions pinned by the workflow's resolve-latest-pi job via COMPAT_PI_VERSION and
+ * COMPAT_TYPEBOX_VERSION. Fails closed: throws when either pin is unset, because
+ * lanes never resolve the live registry themselves.
  */
-export declare function resolveLatestPiFromEnvOrLive(
-	copy: string,
-	options?: { cwd?: string; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; execPath?: string },
-): Promise<PiVersions>;
+export declare function resolvePinnedLatestPi(): PiVersions;
 
 /** Dependency versions for the Pi packages and TypeBox, keyed by package name. */
 export declare function latestPiDependencies(versions: PiVersions): Record<string, string>;

@@ -5,7 +5,7 @@ import {
 	createCompatCopy,
 	latestPiDependencies,
 	prepareCompatCopy,
-	resolveLatestPiFromEnvOrLive,
+	resolvePinnedLatestPi,
 	writeCompatArtifacts,
 	writeCompatDiagnostics,
 } from "./compat-fixture.mjs";
@@ -67,7 +67,7 @@ async function main() {
 	try {
 		prepareCompatCopy(copy);
 
-		const latestPi = await resolveLatestPiFromEnvOrLive(copy);
+		const latestPi = resolvePinnedLatestPi();
 		// WHY: agent-core is an exact devDependency, so it must move with the other Pi packages here, or
 		// the floor pin stays top-level and the latest coding-agent nests its own exact agent-core copy.
 		// On a lockfile-cache hit, `npm ci` replays an already-resolved tree for this exact Pi pin

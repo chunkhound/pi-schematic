@@ -80,21 +80,21 @@ export async function resolveLatestPi(copy, options = {}) {
 }
 
 /**
- * Prefer the versions resolved once by the workflow's resolve-latest-pi job; fall back to a live resolve.
- * @param {string} copy cwd for npm lookups
- * @param {Record<string, unknown>} [options] forwarded to npm invocations
- * @returns {Promise<{ piVersion: string, typeboxVersion: string }>}
+ * The versions pinned by the workflow's resolve-latest-pi job. Fail closed: the
+ * lanes never resolve the live registry themselves, so a missing pin is a wiring
+ * bug and must fail loudly rather than silently re-resolve.
+ * @returns {{ piVersion: string, typeboxVersion: string }}
  */
-export async function resolveLatestPiFromEnvOrLive(copy, options = {}) {
+export function resolvePinnedLatestPi() {
 	const piVersion = process.env.COMPAT_PI_VERSION;
 	const typeboxVersion = process.env.COMPAT_TYPEBOX_VERSION;
-	if (piVersion || typeboxVersion) {
-		if (!piVersion || !typeboxVersion) {
-			throw new Error("Set both COMPAT_PI_VERSION and COMPAT_TYPEBOX_VERSION to pin the latest Pi versions");
-		}
-		return { piVersion, typeboxVersion };
+	if (!piVersion && !typeboxVersion) {
+		throw new Error("COMPAT_PI_VERSION and COMPAT_TYPEBOX_VERSION must be set; the resolve-latest-pi job supplies them");
 	}
-	return resolveLatestPi(copy, options);
+	if (!piVersion || !typeboxVersion) {
+		throw new Error("Set both COMPAT_PI_VERSION and COMPAT_TYPEBOX_VERSION to pin the latest Pi versions");
+	}
+	return { piVersion, typeboxVersion };
 }
 
 export function latestPiDependencies({ piVersion, typeboxVersion }) {
