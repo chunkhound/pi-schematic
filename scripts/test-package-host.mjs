@@ -6,7 +6,7 @@ import {
 	latestPiDependencies,
 	packEntry,
 	prepareCompatCopy,
-	resolveLatestPi,
+	resolvePinnedLatestPi,
 	writeCompatArtifacts,
 	writeCompatDiagnostics,
 } from "./compat-fixture.mjs";
@@ -26,7 +26,7 @@ async function main() {
 
 		const packStdout = (await runNpmWithRetry(copy, ["pack", "--json", "--ignore-scripts"], { capture: true })).stdout;
 		tarball = join(copy, packEntry(packStdout).filename);
-		const latestPi = await resolveLatestPi(copy);
+		const latestPi = resolvePinnedLatestPi();
 		mkdirSync(host, { recursive: true });
 		writeFileSync(
 			join(host, "package.json"),
