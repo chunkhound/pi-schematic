@@ -48,7 +48,7 @@ test("lists only the first line of each page", () => {
 	expect(body).not.toContain("second line");
 });
 
-test("truncates a page summary at 80 characters", () => {
+test("truncates a page summary with an ellipsis marker", () => {
 	const state = createState();
 	state.notebookPages.set("alpha", "x".repeat(81));
 
@@ -56,7 +56,21 @@ test("truncates a page summary at 80 characters", () => {
 	assertPresent(rendered, "the pages section renders");
 	const line = rendered.split("\n").find((l) => l.startsWith("  alpha: "));
 
-	expect(line).toBe(`  alpha: ${"x".repeat(80)}`);
+	expect(line).toBe(`  alpha: ${"x".repeat(77)}...`);
+});
+
+test("truncates at a complete Unicode code point", () => {
+	const state = createState();
+	state.notebookPages.set("alpha", "x".repeat(76) + "😀abc");
+
+	const rendered = notebookPagesSection(state).render();
+	assertPresent(rendered, "the pages section renders");
+	const line = rendered.split("\n").find((l) => l.startsWith("  alpha: "));
+
+	// 76 x's put the emoji's second surrogate unit at the cut position; the
+	// preview must not split the pair, so it keeps the first 76 chars.
+	expect(line).toBe(`  alpha: ${"x".repeat(76)}...`);
+	expect(line).not.toMatch(/[\uD800-\uDFFF]/);
 });
 
 test("omits the pages section when the notebook is empty", () => {
