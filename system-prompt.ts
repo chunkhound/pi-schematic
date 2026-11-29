@@ -34,7 +34,7 @@ Pages are a cache for this stream, not an archive — stale pages mislead more
 than missing pages hurt. Two tiers:
 - Recoverable code facts (APIs, structure, re-derivable findings): don't hoard; discard freely at handoff.
 - Non-recoverable knowledge (user guidance, learned approaches, design, task scope, working memory): keep and refresh; never let it go stale.
-Each page covers one subject; prefer a few living pages.
+Each page covers one subject or subsystem; prefer a few living pages.
 
 Treat notebook_index as the notebook index. Scan it at task start, after handoff,
 before replanning, or when stuck. Use notebook_read to open only relevant pages.

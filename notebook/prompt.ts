@@ -1,6 +1,6 @@
 import type { PromptSection } from "../prompt-sections.js";
 import type { SchematicState } from "../state.js";
-import { formatPagePreview } from "./store.js";
+import { formatPageList } from "./store.js";
 
 export function notebookTopicSection(state: SchematicState): PromptSection {
 	return {
@@ -15,7 +15,7 @@ export function notebookTopicSection(state: SchematicState): PromptSection {
 			}
 			return (
 				`## Active Notebook Topic\n` +
-				`No active notebook topic is set. Early in the next substantive task, assign a short stable topic with \`notebook_topic_set\`. Human-set topics are authoritative.`
+				`No active notebook topic is set. Early in the next substantive task, assign a short stable topic with \`notebook_topic_set\`. A human-set topic is authoritative; this tool cannot change an existing topic.`
 			);
 		},
 	};
@@ -28,13 +28,9 @@ export function notebookPagesSection(state: SchematicState): PromptSection {
 			if (state.notebookPages.size === 0) {
 				return undefined;
 			}
-			// Code-unit order, matching Array.prototype.sort() without a comparator.
-			// The first-line preview reuses `formatPagePreview` so the prompt listing
-			// and the tool-facing previews agree on length and the truncation marker.
-			const listing = [...state.notebookPages]
-				.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-				.map(([name, content]) => `  ${name}: ${formatPagePreview(content)}`)
-				.join("\n");
+			// Reuse the tool-facing listing so the prompt and the tools agree on
+			// ordering, indent, and preview length/truncation marker.
+			const listing = formatPageList(state);
 			return (
 				`## Active Notebook Pages\n` +
 				`The following pages are available via notebook_read by name:\n${listing}\n` +

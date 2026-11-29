@@ -49,9 +49,22 @@ export function getPageNames(state: SchematicState): string[] {
 const PREVIEW_MAX_CHARS = 80;
 const ELLIPSIS_LENGTH = 3;
 
+function isLowSurrogate(codeUnit: number): boolean {
+	return codeUnit >= 0xdc00 && codeUnit <= 0xdfff;
+}
+
 export function formatPagePreview(content: string): string {
 	const firstLine = content.split("\n")[0] ?? "";
-	return firstLine.length > PREVIEW_MAX_CHARS ? firstLine.slice(0, PREVIEW_MAX_CHARS - ELLIPSIS_LENGTH) + "..." : firstLine;
+	if (firstLine.length <= PREVIEW_MAX_CHARS) {
+		return firstLine;
+	}
+	// Cut at a complete code point: UTF-16 surrogate pairs must not be split, or
+	// malformed text would reach the model.
+	let cut = PREVIEW_MAX_CHARS - ELLIPSIS_LENGTH;
+	while (cut > 0 && isLowSurrogate(firstLine.charCodeAt(cut))) {
+		cut -= 1;
+	}
+	return firstLine.slice(0, cut) + "...";
 }
 
 export function formatPageList(state: SchematicState): string {
