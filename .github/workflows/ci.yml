@@ -186,6 +186,18 @@ jobs:
           overwrite: true
           retention-days: 30
 
+      - name: Restore current Pi install cache
+        id: compat-cache-restore
+        if: matrix.os == 'windows-latest' && matrix.track == 'newest'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/compat-lock
+          key: compat-install-${{ runner.os }}-${{ runner.arch }}-pi=${{ needs.resolve-latest-pi.outputs.pi-version }}|typebox=${{ needs.resolve-latest-pi.outputs.typebox-version }}
+
+      - name: Report current Pi install cache state
+        if: matrix.os == 'windows-latest' && matrix.track == 'newest'
+        run: echo "current Pi install cache hit=${{ steps.compat-cache-restore.outputs.cache-hit }}"
+
       # Runs even when the packed-host contract step fails on Windows, so compat
       # diagnostics are captured for both the packed and current-Pi paths. !cancelled()
       # (not always()) avoids running on explicit workflow cancellation.
@@ -196,7 +208,18 @@ jobs:
           COMPAT_ARTIFACT_DIR: ${{ runner.temp }}/current-pi-diagnostics-windows-newest
           COMPAT_PI_VERSION: ${{ needs.resolve-latest-pi.outputs.pi-version }}
           COMPAT_TYPEBOX_VERSION: ${{ needs.resolve-latest-pi.outputs.typebox-version }}
+          COMPAT_LOCKFILE_CACHE: ${{ runner.temp }}/compat-lock
         run: node "${{ github.workspace }}/scripts/test-compat-current.mjs"
+
+      - name: Save current Pi install cache
+        if: >-
+          matrix.os == 'windows-latest' && matrix.track == 'newest' &&
+          steps.compat-cache-restore.outputs.cache-hit != 'true' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/compat-lock
+          key: compat-install-${{ runner.os }}-${{ runner.arch }}-pi=${{ needs.resolve-latest-pi.outputs.pi-version }}|typebox=${{ needs.resolve-latest-pi.outputs.typebox-version }}
 
       - name: Upload current Pi diagnostics on Windows
         if: always() && matrix.os == 'windows-latest' && matrix.track == 'newest'
