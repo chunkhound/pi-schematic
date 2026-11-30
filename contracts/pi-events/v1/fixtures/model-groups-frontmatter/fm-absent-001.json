@@ -1,0 +1,136 @@
+{
+  "id": "FM-ABSENT-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Exact absence: extension-sourced input, bypassed built-ins, non-prompt commands, no-action prompts, headless input and headless queue clearing emit nothing",
+  "requirements": ["FM-ABSENT"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "frontmatterHost",
+      "files": [
+        {
+          "kind": "prompt",
+          "name": "x",
+          "frontmatter": "model: prov/good\nreadonly: true"
+        },
+        {
+          "kind": "prompt",
+          "name": "plain",
+          "frontmatter": "description: none"
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        },
+        {
+          "provider": "prov",
+          "id": "parent"
+        }
+      ],
+      "extraCommands": ["ext"]
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "input",
+      "text": "/x",
+      "source": "extension"
+    },
+    {
+      "act": "input",
+      "text": "/readonly"
+    },
+    {
+      "act": "input",
+      "text": "/notebook t"
+    },
+    {
+      "act": "input",
+      "text": "/ext"
+    },
+    {
+      "act": "input",
+      "text": "/plain"
+    },
+    {
+      "act": "input",
+      "text": "/unknown-cmd"
+    },
+    {
+      "act": "beforeAgentStart"
+    },
+    {
+      "act": "input",
+      "text": "/plain"
+    },
+    {
+      "act": "setUI",
+      "hasUI": false
+    },
+    {
+      "act": "beforeAgentStart"
+    },
+    {
+      "act": "input",
+      "text": "/x"
+    },
+    {
+      "act": "beforeAgentStart"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      }
+    ]
+  }
+}

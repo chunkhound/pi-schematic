@@ -28,6 +28,11 @@ const excluded = realHostFixtures.filter(({ fixture }) => unsupportedBy(fixture)
 const deterministicOnly = fixtures.filter((loaded) => !realHostFixtures.includes(loaded));
 
 describe("conformance corpus on the real host", () => {
+	test("the real-host lane has fixtures for every family", () => {
+		const families = new Set(realHostFixtures.map(({ family }) => family));
+		expect([...families].sort()).toStrictEqual(["common", "handoff", "handoff-request-watchdog", "model-groups-frontmatter", "notebook", "readonly", "spawn"]);
+	});
+
 	for (const { file, fixture } of supported) {
 		const phases = realHostBarrierPhases(fixture.steps);
 		test(file, { timeout: realHostTestTimeoutFor(modeCount(fixture), phases) }, async () => {

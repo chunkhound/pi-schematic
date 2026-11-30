@@ -1,0 +1,56 @@
+{
+  "id": "RO-CHANGE-004",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Startup with --readonly and no branch entry: one flag restoration (previous false, enabled true), after the notebook rebuild",
+  "requirements": ["RO-CHANGE-flag", "RO-CHANGE-RESTORE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "setFlag",
+      "name": "readonly",
+      "value": true
+    },
+    {
+      "act": "sessionStart"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "flag",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "id": "WD-RH-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real host: context above 30% injects one default watchdog nudge (eligible, no topic); the next request in the same band is throttled",
+  "requirements": ["WD-default", "WD-SUPPRESSED", "EV-REALHOST-BUS"],
+  "requires": ["real-host", "branch-persistence"],
+  "given": {
+    "sessionId": "rh-wd-1"
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only.",
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "prompt",
+      "script": [
+        {
+          "text": "ack",
+          "inputTokens": 70000
+        }
+      ],
+      "runs": 1
+    },
+    {
+      "act": "prompt",
+      "runs": 1
+    },
+    {
+      "act": "prompt",
+      "runs": 1
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-wd-1",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-wd-1",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-wd-1",
+          "kind": "default",
+          "handoffRequiredNow": false,
+          "eligible": true,
+          "contextPercent": {
+            "$range": {
+              "min": 35,
+              "max": 36
+            }
+          },
+          "topicSet": false,
+          "readonly": false
+        }
+      }
+    ]
+  }
+}

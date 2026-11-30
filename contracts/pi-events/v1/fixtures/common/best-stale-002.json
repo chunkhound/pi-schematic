@@ -1,0 +1,283 @@
+{
+  "$comment": "BEST-* stale-runtime rule (plan section 4, contract section 6): terminals atMostOne permits the missing terminals; the exact trace plus the absent selectors prove that no completed/fulfilled/spawn_end (success or otherwise) appears. The tool results, notification and turn_end observations show the operations themselves were unaffected.",
+  "id": "BEST-STALE-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Stale runtime mid-lifecycle: after the runtime is invalidated with a staged handoff, a pending request and a live child, the internal work still settles (handoff completes, spawn returns its answer) but every later emission is rejected by the stale bus and swallowed: the open starts have no terminal and no success event is invented, before or after",
+  "requirements": ["BEST-STALE"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids", "runtime-invalidation", "branch-persistence"],
+  "given": {
+    "sessionId": "s-best",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "go"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {}
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "prompt": "gate",
+      "messages": [
+        {
+          "text": "answer"
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "sp1",
+      "args": {
+        "prompt": "task"
+      }
+    },
+    {
+      "act": "invalidateRuntime"
+    },
+    {
+      "act": "releaseChild",
+      "child": "c1",
+      "stage": "prompt"
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "sp1"
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ]
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.stale"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "late",
+        "content": "late"
+      }
+    }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "atMostOne",
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-best",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-best",
+          "requestId": "req-1",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false,
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-best",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "enforcementAttempts": 0,
+          "instructionBytes": 2,
+          "contextBytes": 0,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-best",
+          "spawnId": "sp1",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      }
+    ],
+    "observations": {
+      "tool.h1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Handoff staged. This context is cut when the turn ends, and the successor continues in the same run."
+            }
+          ],
+          "details": {},
+          "terminate": true
+        }
+      },
+      "tool.sp1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "answer"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "success",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      },
+      "event.turn_end": {
+        "ok": true,
+        "value": {
+          "continue": true,
+          "entries": 3
+        }
+      },
+      "event.agent_settled": {
+        "ok": true,
+        "value": [null, null]
+      },
+      "ctx.stale": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": "Context at 30% — choose your next step by topic fit.\nNo active notebook topic is set. Assign a short stable topic soon. If the work stays within that topic, prefer spawn for noisy subtasks. If the work shifts beyond it, prefer a deliberate handoff."
+        }
+      ],
+      "tool.w1": {
+        "ok": false,
+        "error": "conformance: runtime invalidated"
+      },
+      "host.notifications": [
+        {
+          "message": "Handoff complete.",
+          "type": "info"
+        }
+      ],
+      "host.sentMessages": [],
+      "host.appendedEntries": []
+    },
+    "absent": [
+      "event(schematic:handoff,completed)",
+      "event(schematic:handoff,failed)",
+      "event(schematic:handoff,abandoned)",
+      "event(schematic:handoff_request,fulfilled)",
+      "event(schematic:handoff_request,cancelled)",
+      "event(schematic:handoff_request,cleared)",
+      "event(schematic:spawn_end)",
+      "event(schematic:notebook,write)"
+    ]
+  }
+}

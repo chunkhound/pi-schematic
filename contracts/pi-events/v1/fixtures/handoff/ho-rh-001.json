@@ -1,0 +1,257 @@
+{
+  "id": "HO-RH-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real host: /handoff answered by a lone handoff call emits requested, staged, rebuilt/handoff, fulfilled, completed; handoffId joins the persisted cut and successor, and both are already on the branch when the terminal facts are delivered",
+  "requirements": [
+    "HO-END-COMPLETED",
+    "HR-REQUESTED",
+    "HR-FULFILLED",
+    "HO-STAGE-FIELDS",
+    "NB-REBUILD-handoff",
+    "NB-REBUILD-session_start",
+    "WD-requested_handoff",
+    "MG-LOAD",
+    "EV-REALHOST-BUS",
+    "EV-COMMON",
+    "PRIV-SENTINEL"
+  ],
+  "requires": ["real-host", "branch-persistence"],
+  "given": {
+    "sessionId": "rh-ho-1"
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only.",
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "SENTINEL-DIR é",
+      "script": [
+        {
+          "name": "handoff",
+          "id": "h1",
+          "arguments": {
+            "context": "SENTINEL-CTX"
+          }
+        }
+      ],
+      "runs": 1
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-1",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-1",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-1",
+          "requestId": {
+            "$var": "R"
+          },
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": false,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-1",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": false,
+          "eligible": false,
+          "contextPercent": {
+            "$any": "number"
+          },
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-1",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "contextTokens": 50000,
+          "contextPercent": 25,
+          "enforcementAttempts": 0,
+          "instructionBytes": 15,
+          "contextBytes": 12,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-1",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-1",
+          "requestId": {
+            "$var": "R"
+          },
+          "action": "fulfilled",
+          "handoffId": {
+            "$var": "H"
+          },
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": null,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false,
+          "durationMs": {
+            "$range": {
+              "min": 0
+            }
+          }
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-1",
+          "phase": "completed",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "successorRan": true,
+          "pagesKept": 0,
+          "pagesDiscarded": 0,
+          "discardNotPersisted": 0,
+          "durationMs": {
+            "$range": {
+              "min": 0
+            }
+          }
+        }
+      }
+    ],
+    "observations": {
+      "host.cuts": [
+        {
+          "$var": "H"
+        }
+      ],
+      "host.successors": [
+        {
+          "$var": "H"
+        }
+      ],
+      "tool.h1": {
+        "isError": false,
+        "text": "Handoff staged. This context is cut when the turn ends, and the successor continues in the same run."
+      },
+      "delivery.8.branch": [
+        {
+          "type": "compaction",
+          "handoffId": {
+            "$var": "H"
+          }
+        },
+        {
+          "type": "custom_message",
+          "customType": "pi-schematic-handoff",
+          "handoffId": {
+            "$var": "H"
+          }
+        },
+        {
+          "type": "custom_message",
+          "customType": "pi-schematic-handoff-note",
+          "handoffId": {
+            "$var": "H"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,206 @@
+{
+  "id": "NB-CHILD-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Stale child after /new: its write reports rejected/invalidated with input size, no overwrite, the originating notebook's last valid counts and the original parent session; its read and index throw and emit nothing",
+  "requirements": ["NB-WRITE-REJ-invalidated", "NB-READ", "NB-INDEX", "RACE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "newSessionIds": ["s-new"],
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model"
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w0",
+      "args": {
+        "name": "a",
+        "content": "1"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "b",
+        "content": "2"
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "done"
+        }
+      ],
+      "calls": [
+        {
+          "reset": true
+        },
+        {
+          "tool": "notebook_write",
+          "args": {
+            "name": "late",
+            "content": "late é"
+          }
+        },
+        {
+          "tool": "notebook_read",
+          "args": {
+            "name": "a"
+          }
+        },
+        {
+          "tool": "notebook_index",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "sp1",
+      "args": {
+        "prompt": "go"
+      }
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "sp1"
+    }
+  ],
+  "assert": {
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 1,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 1,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 2,
+          "epoch": 1,
+          "inputBytes": 1,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 1,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "$partial": {
+            "spawnId": "sp1"
+          }
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-new",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "new"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "child",
+          "spawnId": "sp1",
+          "pageCount": 2,
+          "epoch": 1,
+          "inputBytes": 7,
+          "outcome": "rejected",
+          "rejectReason": "invalidated"
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "$partial": {
+            "spawnId": "sp1",
+            "sessionId": "s-e"
+          }
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:notebook,read)",
+        "n": 0
+      },
+      {
+        "select": "event(schematic:notebook,index)",
+        "n": 0
+      },
+      {
+        "select": "event(schematic:notebook,write)",
+        "n": 3
+      }
+    ],
+    "observations": {
+      "child.c1.1": {
+        "ok": false,
+        "error": "Spawn invalidated by reset."
+      },
+      "child.c1.2": {
+        "ok": false,
+        "error": "Spawn invalidated by reset."
+      },
+      "child.c1.3": {
+        "ok": false,
+        "error": "Spawn invalidated by reset."
+      }
+    }
+  }
+}

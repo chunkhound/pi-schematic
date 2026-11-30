@@ -1,0 +1,784 @@
+{
+  "$comment": "PRIV-* sweep for content-bearing failures (plan section 4): each failure's text is in the tool result or thrown error (observations) and absent from spawn_end, whose errorKind stays a closed enum.",
+  "id": "PRIV-SENTINEL-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Privacy sweep, spawn and child operations: unique ASCII+Unicode sentinels in spawn prompts, child answers (trimmed and partial), child error/prompt-error/dispose-error/session-create-error messages, an unknown constraint key, child notebook page names and bodies, child bash commands and a stale child's late write after /new never reach any payload value or key; the child tool session ID is never reported",
+  "requirements": ["PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-priv",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "newSessionIds": ["s-priv-new"]
+  },
+  "steps": [
+    {
+      "act": "sandboxBackend",
+      "backend": "none"
+    },
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "  SENTINEL-PRIV-answer-秘密✓😀  "
+        }
+      ],
+      "calls": [
+        {
+          "tool": "notebook_write",
+          "args": {
+            "name": "SENTINEL-PRIV-child-page-秘密✓😀",
+            "content": "SENTINEL-PRIV-child-body-秘密✓😀"
+          }
+        },
+        {
+          "tool": "notebook_read",
+          "args": {
+            "name": "SENTINEL-PRIV-child-page-秘密✓😀"
+          }
+        },
+        {
+          "tool": "notebook_index",
+          "args": {}
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "sp1",
+      "args": {
+        "prompt": "SENTINEL-PRIV-prompt-秘密✓😀"
+      }
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "sp1"
+    },
+    {
+      "act": "armChild",
+      "name": "c2",
+      "sessionId": "child-2",
+      "messages": [
+        {
+          "text": "SENTINEL-PRIV-partial-秘密✓😀",
+          "stopReason": "error",
+          "errorMessage": "SENTINEL-PRIV-child-error-秘密✓😀"
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "sp2",
+      "args": {
+        "prompt": "SENTINEL-PRIV-prompt2-秘密✓😀"
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c3",
+      "sessionId": "child-3",
+      "prompt": "reject",
+      "error": "SENTINEL-PRIV-prompt-error-秘密✓😀",
+      "messages": []
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "sp3",
+      "args": {
+        "prompt": "SENTINEL-PRIV-prompt3-秘密✓😀"
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c4",
+      "sessionId": "child-4",
+      "dispose": "throws",
+      "error": "SENTINEL-PRIV-dispose-error-秘密✓😀",
+      "messages": [
+        {
+          "text": "SENTINEL-PRIV-answer4-秘密✓😀"
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "sp4",
+      "args": {
+        "prompt": "SENTINEL-PRIV-prompt4-秘密✓😀"
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c5",
+      "factory": "throw",
+      "error": "SENTINEL-PRIV-create-error-秘密✓😀"
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "sp5",
+      "args": {
+        "prompt": "SENTINEL-PRIV-prompt5-秘密✓😀"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "sp6",
+      "args": {
+        "prompt": "SENTINEL-PRIV-prompt6-秘密✓😀",
+        "constraints": {
+          "SENTINEL-PRIV-key-秘密✓😀": 1
+        }
+      }
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "armChild",
+      "name": "c8",
+      "sessionId": "child-8",
+      "messages": [
+        {
+          "text": "SENTINEL-PRIV-answer8-秘密✓😀"
+        }
+      ],
+      "calls": [
+        {
+          "tool": "bash",
+          "args": {
+            "command": "touch /SENTINEL-PRIV-child-touch-秘密✓😀"
+          }
+        },
+        {
+          "tool": "bash",
+          "args": {
+            "command": "echo SENTINEL-PRIV-child-echo-秘密✓😀"
+          }
+        },
+        {
+          "reset": true
+        },
+        {
+          "tool": "notebook_write",
+          "args": {
+            "name": "SENTINEL-PRIV-late-秘密✓😀",
+            "content": "SENTINEL-PRIV-late-body-秘密✓😀"
+          }
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "sp8",
+      "args": {
+        "prompt": "SENTINEL-PRIV-prompt8-秘密✓😀"
+      }
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "sp8"
+    }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL-PRIV", "秘密", "😀", "child-tool-session"],
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp1",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 34,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "child",
+          "spawnId": "sp1",
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 38,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 38,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "child",
+          "spawnId": "sp1",
+          "op": "read",
+          "pageCount": 1,
+          "epoch": 1,
+          "found": true,
+          "bytes": 38,
+          "readClipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "child",
+          "spawnId": "sp1",
+          "op": "index",
+          "pageCount": 1,
+          "epoch": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp1",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 34,
+          "truncated": false,
+          "outcome": "success"
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp2",
+          "attempt": 1,
+          "childSessionId": "child-2",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 35,
+          "toolCount": 7,
+          "notebookPages": 1,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp2",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-2",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 35,
+          "truncated": false,
+          "outcome": "error",
+          "errorKind": "child_error"
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp3",
+          "attempt": 1,
+          "childSessionId": "child-3",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 35,
+          "toolCount": 7,
+          "notebookPages": 1,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp3",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-3",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 0,
+          "truncated": false,
+          "outcome": "error",
+          "errorKind": "prompt"
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp4",
+          "attempt": 1,
+          "childSessionId": "child-4",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 35,
+          "toolCount": 7,
+          "notebookPages": 1,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp4",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-4",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 35,
+          "truncated": false,
+          "outcome": "error",
+          "errorKind": "cleanup"
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp5",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "session_create",
+          "route": {
+            "status": "inherited"
+          }
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp6",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "constraint_invalid"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp8",
+          "attempt": 1,
+          "childSessionId": "child-8",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 35,
+          "toolCount": 5,
+          "notebookPages": 1,
+          "readonly": true,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "child",
+          "spawnId": "sp8",
+          "tool": "bash",
+          "decision": "block",
+          "blockKind": "classifier",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "origin": "child",
+          "spawnId": "sp8",
+          "tool": "bash",
+          "decision": "allow",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv-new",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "new"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv-new",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv-new",
+          "source": "branch",
+          "enabled": false,
+          "previous": true,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "op": "write",
+          "origin": "child",
+          "spawnId": "sp8",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 37,
+          "outcome": "rejected",
+          "rejectReason": "invalidated"
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-priv",
+          "spawnId": "sp8",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-8",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 35,
+          "truncated": false,
+          "outcome": "invalidated"
+        }
+      }
+    ],
+    "observations": {
+      "tool.sp1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "SENTINEL-PRIV-answer-秘密✓😀"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "success",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      },
+      "tool.sp2": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Child agent failed: SENTINEL-PRIV-child-error-秘密✓😀\n\nSENTINEL-PRIV-partial-秘密✓😀"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "error",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      },
+      "tool.sp3": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "SENTINEL-PRIV-prompt-error-秘密✓😀"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "error",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      },
+      "tool.sp4": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "SENTINEL-PRIV-dispose-error-秘密✓😀"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "error",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      },
+      "tool.sp5": {
+        "ok": false,
+        "error": "SENTINEL-PRIV-create-error-秘密✓😀"
+      },
+      "tool.sp6": {
+        "ok": false,
+        "error": "Unknown spawn constraint requirement 'SENTINEL-PRIV-key-秘密✓😀'."
+      },
+      "tool.sp8": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Spawn invalidated by reset."
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "error",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      }
+    }
+  }
+}

@@ -6,8 +6,9 @@
 // evidence are read from the observer's log, observations from pi's RPC state. The adapter never
 // decides pass or fail and never manufactures events.
 //
-// One observer mode runs on one fresh pi process; `sessionStart` launches pi (its session start is
-// the process start). Actions are listed in contracts/pi-events/v1/adapter-protocol.md "Real-host lane".
+// One observer mode runs on one fresh pi process. Launch-time setup (`setFlag`, `modelGroupsHost`,
+// `frontmatterHost`) must come before `sessionStart`, which launches pi (its session start is the
+// process start). Actions are listed in contracts/pi-events/v1/adapter-protocol.md "Real-host lane".
 
 import { canUseOsSandbox } from "../../os-sandbox.js";
 import { branchEntryView, snapshot } from "../conformance/payload-probes.js";
@@ -18,6 +19,7 @@ import { HANDOFF_SUCCESSOR_CUSTOM_TYPE } from "../../handoff/format.js";
 import {
 	EVENTS_COMMAND,
 	isJsonObject,
+	PROBE_COMMAND,
 	parseScriptedStep,
 	type ObservedEventRecord,
 	type ObserverBehaviorSpec,
@@ -33,6 +35,17 @@ function machineSandboxCapability(): string {
 }
 
 const REAL_HOST_CAPABILITIES = ["real-host", "branch-persistence", "in-process-evidence", "observer-behaviors"] as const;
+
+/** `boundaryFault` drops, as the probe's later-extension controls do them at the next handoff cut's turn_end. */
+const BOUNDARY_FAULTS: Record<string, string> = {
+	boundary: PROBE_COMMAND.dropNextCut,
+	successor: PROBE_COMMAND.dropNextSuccessor,
+	notebook: PROBE_COMMAND.dropNotebookRewriteAtNextCut,
+	laterCompaction: PROBE_COMMAND.compactAfterNextCut,
+};
+
+/** Launch-time setup actions; they must precede `sessionStart`. */
+const SETUP_ACTIONS = new Set<string>(["setFlag", "modelGroupsHost", "frontmatterHost"]);
 
 function fail(step: Step, reason: string): never {
 	throw new Error(`${step.act}: ${reason}`);
@@ -68,10 +81,13 @@ class PiRealHostAdapter implements Adapter {
 	readonly capabilities: readonly string[] = [...REAL_HOST_CAPABILITIES, machineSandboxCapability()];
 	readonly actions: readonly string[] = REAL_HOST_ACTIONS;
 	private given: Given = {};
-	private readonly options: Required<Pick<RealHostOptions, "args">> & RealHostOptions = {
+	private readonly options: Required<Pick<RealHostOptions, "args" | "promptTemplates" | "agentFiles">> & RealHostOptions = {
 		args: [],
+		promptTemplates: {},
+		agentFiles: {},
 	};
 	private host: RealHost | undefined;
+	private replacements = 0;
 	private readonly observations: Record<string, Json> = {};
 
 	open(given: Given, mode: ObserverMode): Promise<void> {
@@ -93,6 +109,13 @@ class PiRealHostAdapter implements Adapter {
 	}
 
 	async act(step: Step): Promise<void> {
+		if (SETUP_ACTIONS.has(step.act)) {
+			if (this.host !== undefined) {
+				fail(step, "launch-time setup must precede sessionStart");
+			}
+			this.setup(step);
+			return;
+		}
 		const host = await this.requireHost(step);
 		switch (step.act) {
 			case "sessionStart":
@@ -128,10 +151,55 @@ class PiRealHostAdapter implements Adapter {
 				await host.send(typeof step.text === "string" ? step.text : "go", runsArg(step, 1));
 				break;
 			}
+			case "newSession": {
+				const id = this.given.newSessionIds?.[this.replacements++];
+				await host.command(`/${PROBE_COMMAND.newSession}${id === undefined ? "" : ` ${id}`}`);
+				break;
+			}
+			case "boundaryFault": {
+				const drop = stringArg(step, "drop");
+				const command = Object.hasOwn(BOUNDARY_FAULTS, drop) ? BOUNDARY_FAULTS[drop] : fail(step, `unknown drop ${drop}`);
+				await host.command(`/${command}`);
+				break;
+			}
 			default:
 				fail(step, "the real-host adapter has no such action");
 		}
 		await host.command(`/${EVENTS_COMMAND.stepEnd}`);
+	}
+
+	private setup(step: Step): void {
+		switch (step.act) {
+			case "setFlag":
+				if (step.name !== "readonly" || step.value !== true) {
+					fail(step, "the real host supports only the readonly flag set to true (--readonly)");
+				}
+				this.options.args.push("--readonly");
+				return;
+			case "modelGroupsHost": {
+				const extra = Object.keys(step).filter((key) => key !== "act" && key !== "global");
+				if (extra.length > 0) {
+					fail(step, `the real host supports only a global config, not ${extra.join(", ")}`);
+				}
+				const global = step.global;
+				this.options.agentFiles["pi-schematic/model-groups.json"] = typeof global === "string" ? global : JSON.stringify({ version: 2, groups: global });
+				return;
+			}
+			case "frontmatterHost": {
+				const files = Array.isArray(step.files) ? step.files : fail(step, "files must be an array");
+				for (const file of files) {
+					if (file === null || typeof file !== "object" || Array.isArray(file) || file.kind !== "prompt") {
+						fail(step, "the real host loads prompt templates only (kind prompt)");
+					}
+					const { name, frontmatter } = file;
+					if (typeof name !== "string" || typeof frontmatter !== "string") {
+						fail(step, "each file needs a string name and frontmatter");
+					}
+					this.options.promptTemplates[name] = `---\n${frontmatter}\n---\nbody\n`;
+				}
+				return;
+			}
+		}
 	}
 
 	private async requireHost(step: Step): Promise<RealHost> {

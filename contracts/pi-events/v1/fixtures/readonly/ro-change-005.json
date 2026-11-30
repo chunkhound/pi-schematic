@@ -1,0 +1,59 @@
+{
+  "id": "RO-CHANGE-005",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Resume with a branch entry enabling readonly: one branch restoration at session start (previous false)",
+  "requirements": ["RO-CHANGE-branch", "RO-CHANGE-RESTORE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "seedEntry",
+      "customType": "pi-schematic-readonly",
+      "data": {
+        "enabled": true
+      }
+    },
+    {
+      "act": "sessionStart",
+      "reason": "resume"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "branch",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      }
+    ]
+  }
+}

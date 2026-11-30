@@ -43,6 +43,12 @@ export const CHILD_REPLY_TEXT = "child reply";
  */
 export const CHILD_EMPTY_REPLY_MARKER = "[child-empty-reply]";
 
+/**
+ * A spawn prompt containing this marker makes the child's model call kill the whole pi process
+ * (SIGKILL, no shutdown handlers) while the child is live: an abrupt process exit mid-lifecycle.
+ */
+export const CHILD_EXIT_PROCESS_MARKER = "[child-exit-process]";
+
 /** Usage of every model reply in a spawned child session (`real-host-child-probe.ts`). */
 export const CHILD_USAGE: Usage = {
 	input: 1234,
@@ -141,6 +147,7 @@ export const PROBE_COMMAND = {
 	abortAfterHandoff: "e2e-abort-after-handoff",
 	tools: "e2e-tools",
 	eventsPing: "e2e-events-ping",
+	newSession: "e2e-new",
 } as const;
 
 /** Heading the successor message opens with, read off the production builder. */

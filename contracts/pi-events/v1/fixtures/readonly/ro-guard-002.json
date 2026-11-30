@@ -1,0 +1,183 @@
+{
+  "id": "RO-GUARD-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Parent bash without an OS sandbox (classifier only): allow, classifier block, shell_launch block (powershell via bash) and invalid_input block, one fact each; no command text",
+  "requirements": [
+    "RO-GUARD-bash",
+    "RO-GUARD-KIND-classifier",
+    "RO-GUARD-KIND-shell_launch",
+    "RO-GUARD-KIND-invalid_input",
+    "RO-GUARD-BACKENDS",
+    "PRIV-SENTINEL"
+  ],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "sandboxBackend",
+      "backend": "none"
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.b1",
+      "payload": {
+        "toolCallId": "b1",
+        "toolName": "bash",
+        "input": {
+          "command": "ls SENTINEL-RO-ls"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.b2",
+      "payload": {
+        "toolCallId": "b2",
+        "toolName": "bash",
+        "input": {
+          "command": "touch /SENTINEL-RO-path/file"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.b3",
+      "payload": {
+        "toolCallId": "b3",
+        "toolName": "bash",
+        "input": {
+          "command": "pwsh -c SENTINEL-RO-ps"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.b4",
+      "payload": {
+        "toolCallId": "b4",
+        "toolName": "bash",
+        "input": {
+          "command": 42
+        }
+      }
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "allow",
+          "enforcement": "classifier_only"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "block",
+          "enforcement": "classifier_only",
+          "blockKind": "classifier"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "block",
+          "enforcement": "classifier_only",
+          "blockKind": "shell_launch"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "bash",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "block",
+          "enforcement": "classifier_only",
+          "blockKind": "invalid_input"
+        }
+      }
+    ],
+    "forbidPayloadText": ["SENTINEL-RO"],
+    "observations": {
+      "tool_call.b1": {
+        "ok": true,
+        "value": {
+          "$any": "array"
+        }
+      },
+      "tool_call.b2": {
+        "$partial": {
+          "ok": true
+        }
+      }
+    }
+  }
+}

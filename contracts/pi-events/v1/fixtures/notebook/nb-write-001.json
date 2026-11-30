@@ -1,0 +1,159 @@
+{
+  "id": "NB-WRITE-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Create then overwrite, empty content, multibyte and newline boundaries: UTF-8 byte sizes, line counts (final LF is not a line), in-lock overwrite, page count and epoch",
+  "requirements": ["NB-WRITE-STORED", "PRIV-SENTINEL", "EV-COMMON"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "SENTINEL-NB-page-a",
+        "content": "alpha\nbeta"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w2",
+      "args": {
+        "name": "SENTINEL-NB-page-a",
+        "content": "é漢\n😀 multibyte\n"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w3",
+      "args": {
+        "name": "SENTINEL-NB-page-b",
+        "content": ""
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w4",
+      "args": {
+        "name": "SENTINEL-NB-page-c",
+        "content": "x\n\n"
+      }
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 10,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 10,
+          "storedLines": 2,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 21,
+          "outcome": "stored",
+          "overwrite": true,
+          "storedBytes": 21,
+          "storedLines": 2,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 2,
+          "epoch": 1,
+          "inputBytes": 0,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 0,
+          "storedLines": 0,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 3,
+          "epoch": 1,
+          "inputBytes": 3,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 3,
+          "storedLines": 2,
+          "clipped": false
+        }
+      }
+    ],
+    "forbidPayloadText": ["SENTINEL-NB", "alpha", "multibyte"],
+    "observations": {
+      "tool.w3": {
+        "$partial": {
+          "ok": true
+        }
+      }
+    }
+  }
+}

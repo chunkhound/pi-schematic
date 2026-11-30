@@ -12,6 +12,7 @@
 import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { SchematicState } from "../state.js";
 import { NOTEBOOK_ENTRY_VERSION } from "./store.js";
+import { recordNotebookResetCounts } from "./events.js";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -151,7 +152,11 @@ export function ensureNotebookToolsActive(pi: ExtensionAPI): void {
 // ── Registration ──────────────────────────────────────────────────────
 
 export function registerNotebookRehydration(pi: ExtensionAPI, state: SchematicState): void {
-	pi.on("session_start", (_event, ctx) => {
+	pi.on("session_start", (event, ctx) => {
+		if (event.reason === "new") {
+			// Observation only: the notebook this /new discards, for a stale child's invalidated write fact.
+			recordNotebookResetCounts(state);
+		}
 		reconstructNotebook(state, ctx.sessionManager.getBranch());
 		ensureNotebookToolsActive(pi);
 	});

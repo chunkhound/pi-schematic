@@ -1,0 +1,176 @@
+{
+  "id": "FM-FAILED-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "pi.setModel refuses: selection_failed with set_model_failed and the known route identifiers, for a group and for an explicit model",
+  "requirements": ["FM-selection_failed", "FM-ROUTE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "modelGroupsHost",
+      "projectTrusted": true,
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "global": {
+        "fast": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "good",
+              "thinkingLevel": "low"
+            }
+          ]
+        },
+        "empty": {
+          "models": []
+        },
+        "dead": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "noauth"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "act": "frontmatterHost",
+      "files": [
+        {
+          "kind": "prompt",
+          "name": "g1",
+          "frontmatter": "model-group: fast"
+        },
+        {
+          "kind": "prompt",
+          "name": "m1",
+          "frontmatter": "model: prov/good\nthinking: low"
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        },
+        {
+          "provider": "prov",
+          "id": "parent"
+        }
+      ],
+      "keepAgentDir": true,
+      "setModel": false
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "input",
+      "text": "/g1"
+    },
+    {
+      "act": "input",
+      "text": "/m1"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "groupCount": 3,
+          "projectScopeEnabled": true,
+          "unavailableCount": 1,
+          "overrideCount": 0,
+          "emptyModalityCount": 1,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model-group"],
+          "route": {
+            "status": "error",
+            "group": "fast",
+            "provider": "prov",
+            "modelId": "good"
+          },
+          "routeErrorReason": "set_model_failed"
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "selection_failed",
+          "fields": ["model", "thinking"],
+          "route": {
+            "status": "error",
+            "provider": "prov",
+            "modelId": "good"
+          },
+          "routeErrorReason": "set_model_failed"
+        }
+      }
+    ]
+  }
+}

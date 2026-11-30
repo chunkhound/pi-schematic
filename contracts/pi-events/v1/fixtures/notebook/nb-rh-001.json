@@ -1,0 +1,259 @@
+{
+  "id": "NB-RH-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real host: human topic set, stored write (persisted before its fact is delivered), found and missing reads, index, refused agent topic, and a handoff refused for sharing its message; no page, body or topic text",
+  "requirements": ["NB-TOPIC-set", "NB-TOPIC-refused", "NB-WRITE-STORED", "NB-READ", "NB-INDEX", "HO-REF-not_alone", "EV-REALHOST-BUS", "PRIV-SENTINEL"],
+  "requires": ["real-host", "branch-persistence"],
+  "given": {
+    "sessionId": "rh-nb-1"
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only.",
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "SENTINEL Topic"
+    },
+    {
+      "act": "prompt",
+      "script": [
+        {
+          "name": "notebook_write",
+          "id": "w1",
+          "arguments": {
+            "name": "SENTINEL-P",
+            "content": "a\nb"
+          }
+        },
+        {
+          "name": "notebook_read",
+          "id": "r1",
+          "arguments": {
+            "name": "SENTINEL-P"
+          }
+        },
+        {
+          "name": "notebook_read",
+          "id": "r2",
+          "arguments": {
+            "name": "SENTINEL-missing"
+          }
+        },
+        {
+          "name": "notebook_index",
+          "id": "i1",
+          "arguments": {}
+        },
+        {
+          "name": "notebook_topic_set",
+          "id": "t1",
+          "arguments": {
+            "topic": "SENTINEL other"
+          }
+        },
+        {
+          "calls": [
+            {
+              "name": "handoff",
+              "id": "h1",
+              "arguments": {
+                "nextInstruction": "SENTINEL"
+              }
+            },
+            {
+              "name": "e2e_noop",
+              "id": "n1",
+              "arguments": {}
+            }
+          ]
+        }
+      ],
+      "runs": 1
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL", "sentinel"],
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-nb-1",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-nb-1",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-nb-1",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "human",
+          "topicOutcome": "set",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-nb-1",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 3,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 3,
+          "storedLines": 2,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-nb-1",
+          "op": "read",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "found": true,
+          "bytes": 3,
+          "readClipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-nb-1",
+          "op": "read",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "found": false,
+          "bytes": 0,
+          "readClipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-nb-1",
+          "op": "index",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-nb-1",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "topicSource": "agent",
+          "topicOutcome": "refused",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-nb-1",
+          "phase": "refused",
+          "toolCallId": "h1",
+          "handoffId": null,
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "refuseReason": "not_alone"
+        }
+      }
+    ],
+    "observations": {
+      "delivery.4.branch": [
+        {
+          "type": "custom",
+          "customType": "notebook-entry"
+        }
+      ],
+      "tool.r2": {
+        "isError": false,
+        "text": "Notebook page \"SENTINEL-missing\" not found.\n\nNotebook Pages:\n  SENTINEL-P: a"
+      },
+      "tool.n1": {
+        "isError": false,
+        "text": "noop"
+      }
+    }
+  }
+}

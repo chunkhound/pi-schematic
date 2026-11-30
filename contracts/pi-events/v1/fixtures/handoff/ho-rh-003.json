@@ -1,0 +1,219 @@
+{
+  "id": "HO-RH-003",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real host: another extension drops the successor of a /handoff cut: rebuilt/handoff, request cleared/successor_not_persisted with the handoffId, handoff failed with contextCut true; the cut persists without a successor",
+  "requirements": ["HO-END-FAIL-successor_not_persisted", "HR-CLEARED-successor_not_persisted", "EV-REALHOST-BUS", "PRIV-SENTINEL"],
+  "requires": ["real-host", "branch-persistence"],
+  "given": {
+    "sessionId": "rh-ho-3"
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only.",
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "boundaryFault",
+      "drop": "successor"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "SENTINEL-DIR",
+      "script": [
+        {
+          "name": "handoff",
+          "id": "h1",
+          "arguments": {
+            "context": "SENTINEL-CTX"
+          }
+        }
+      ],
+      "runs": 1
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-3",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-3",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-3",
+          "requestId": {
+            "$var": "R"
+          },
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": false,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-3",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": false,
+          "eligible": false,
+          "contextPercent": {
+            "$any": "number"
+          },
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-3",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "contextTokens": 50000,
+          "contextPercent": 25,
+          "enforcementAttempts": 0,
+          "instructionBytes": 12,
+          "contextBytes": 12,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-3",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-3",
+          "requestId": {
+            "$var": "R"
+          },
+          "action": "cleared",
+          "clearCause": "successor_not_persisted",
+          "handoffId": {
+            "$var": "H"
+          },
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": null,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false,
+          "durationMs": {
+            "$range": {
+              "min": 0
+            }
+          }
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-3",
+          "phase": "failed",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "failReason": "successor_not_persisted",
+          "contextCut": true,
+          "requestStillPending": false,
+          "durationMs": {
+            "$range": {
+              "min": 0
+            }
+          }
+        }
+      }
+    ],
+    "observations": {
+      "host.cuts": [
+        {
+          "$var": "H"
+        }
+      ],
+      "host.successors": []
+    }
+  }
+}

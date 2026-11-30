@@ -1,0 +1,116 @@
+{
+  "id": "NB-WRITE-005",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Competing writes started together: facts follow lock order with the counts and overwrite status each write saw inside the lock (the second same-name write overwrites the first)",
+  "requirements": ["NB-WRITE-SERIALIZED", "RACE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "notebookWrites",
+      "writes": [
+        {
+          "callId": "w1",
+          "page": "same",
+          "content": "first"
+        },
+        {
+          "callId": "w2",
+          "page": "same",
+          "content": "second!"
+        },
+        {
+          "callId": "w3",
+          "page": "other",
+          "content": "third"
+        }
+      ]
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 5,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 5,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 7,
+          "outcome": "stored",
+          "overwrite": true,
+          "storedBytes": 7,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 2,
+          "epoch": 1,
+          "inputBytes": 5,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 5,
+          "storedLines": 1,
+          "clipped": false
+        }
+      }
+    ]
+  }
+}

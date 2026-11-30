@@ -68,6 +68,64 @@
     "absent": ["event(schematic:handoff_request)"],
     "trace": [
       {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "human",
+          "topicOutcome": "set",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "human",
+          "topicOutcome": "changed",
+          "boundary": true
+        }
+      },
+      {
         "channel": "schematic:watchdog",
         "payload": {
           "v": 1,
@@ -79,6 +137,22 @@
           "contextPercent": 1,
           "topicSet": true,
           "readonly": true
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "agent",
+          "topicOutcome": "refused",
+          "boundary": false
         }
       }
     ],

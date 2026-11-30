@@ -108,6 +108,25 @@
     "forbidPayloadText": ["SENTINEL"],
     "trace": [
       {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 1,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 1,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
         "channel": "schematic:spawn_attempt_start",
         "payload": {
           "v": 1,

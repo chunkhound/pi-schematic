@@ -28,7 +28,8 @@ import { createNotebookToolDefinitions } from "../notebook/tools.js";
 import { resolveSpawnModelRoute, SpawnRouteError } from "../model-groups/router.js";
 import { productionConstraintRegistry, type ConstraintRegistry } from "../model-groups/constraints/registry.js";
 import { MODEL_GROUP_MODALITY_PROSE } from "../model-groups/types.js";
-import { applyReadonlyBashGuard } from "../readonly-bash.js";
+import { decideReadonlyBashGuard } from "../readonly-bash.js";
+import { emitReadonlyBashGuard } from "../readonly-events.js";
 import { appendSandboxBlockNotice, appendSandboxBlockNoticeToResult } from "../os-sandbox.js";
 import { HANDOFF_TOOL_NAME } from "../handoff/tool.js";
 import { THINKING_LEVELS } from "../thinking-levels.js";
@@ -302,6 +303,16 @@ export function filterReadonlyToolNames(toolNames: string[], readonlyEnabled: bo
 }
 
 /**
+ * One readonly child bash call's guard record: whether the guard sandboxed it, and the explicit
+ * parent event context its public guard fact is attributed to (`origin: "child"`, the spawn ID and
+ * the originating parent session; the readonly family emits it from this record).
+ */
+interface ReadonlyChildBashCall {
+	sandboxed: boolean;
+	readonly eventContext: ChildEventContext | undefined;
+}
+
+/**
  * Create a bash tool definition for readonly-mode child sessions.
  *
  * Applies OS-level sandboxing (sandbox-exec on macOS, bwrap on Linux) when available.
@@ -312,17 +323,22 @@ export function filterReadonlyToolNames(toolNames: string[], readonlyEnabled: bo
  * Appends the readonly block notice to a sandboxed call's failed result or
  * error message when it carries the platform's sandbox denial phrase.
  */
-export function createReadonlyChildBashTool(cwd: string) {
-	const buildBashTool = (record: { sandboxed: boolean }) =>
+export function createReadonlyChildBashTool(cwd: string, eventContext?: ChildEventContext, owner?: object) {
+	const buildBashTool = (record: ReadonlyChildBashCall) =>
 		createBashToolDefinition(cwd, {
 			spawnHook: (spawnContext) => {
-				const result = applyReadonlyBashGuard(spawnContext.command, spawnContext.cwd);
-				if (result.action === "block") {
-					throw new Error(result.reason);
-				}
+				const decision = decideReadonlyBashGuard(spawnContext.command, spawnContext.cwd);
+				const result = decision.result;
 				if (result.action === "sandbox") {
 					spawnContext.command = result.sandboxedCommand;
 					record.sandboxed = true;
+				}
+				// Publish only after the wrapper's existing synchronous mutations, on the parent's bus.
+				if (owner !== undefined) {
+					emitReadonlyBashGuard(owner, undefined, record.eventContext, decision);
+				}
+				if (result.action === "block") {
+					throw new Error(result.reason);
 				}
 				return spawnContext;
 			},
@@ -333,7 +349,7 @@ export function createReadonlyChildBashTool(cwd: string) {
 		// A definition per execution: parallel child bash calls would otherwise
 		// share one `sandboxed` flag.
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
-			const record = { sandboxed: false };
+			const record: ReadonlyChildBashCall = { sandboxed: false, eventContext };
 			let result: Awaited<ReturnType<typeof bashTool.execute>>;
 			try {
 				result = await buildBashTool(record).execute(toolCallId, params, signal, onUpdate, ctx);
@@ -562,7 +578,10 @@ export function executeSpawn(
 			// below.
 			//
 			// This is a guardrail for a coding agent, not a security boundary.
-			const effectiveChildTools = [...childTools, ...(state.readonlyEnabled && childToolNames.includes("bash") ? [createReadonlyChildBashTool(ctx.cwd)] : [])];
+			const effectiveChildTools = [
+				...childTools,
+				...(state.readonlyEnabled && childToolNames.includes("bash") ? [createReadonlyChildBashTool(ctx.cwd, eventContext, state)] : []),
+			];
 
 			const effectiveToolNames = filterReadonlyToolNames(childToolNames, state.readonlyEnabled);
 

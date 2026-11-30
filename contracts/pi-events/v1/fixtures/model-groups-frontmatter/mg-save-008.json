@@ -1,0 +1,102 @@
+{
+  "id": "MG-SAVE-008",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Partial move (destination saved, source removal fails): no moved fact; both scopes keep the group, as today",
+  "requirements": ["MG-SAVE-PARTIAL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "modelGroupsHost",
+      "projectTrusted": true,
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "project": {
+        "g": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "good"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "modelGroupsFsFault",
+      "fault": "rename",
+      "nth": 2
+    },
+    {
+      "act": "modelGroupsUi",
+      "keys": ["enter", "down", "enter"]
+    },
+    {
+      "act": "recordModelGroupsFiles"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "groupCount": 1,
+          "projectScopeEnabled": true,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      }
+    ],
+    "observations": {
+      "modelGroups.files": {
+        "global": ["g"],
+        "project": ["g"]
+      }
+    }
+  }
+}

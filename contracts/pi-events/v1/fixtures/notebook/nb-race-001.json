@@ -1,0 +1,227 @@
+{
+  "$comment": "RACE-* queued notebook writes (plan section 4). Behavior today: parent writes are not epoch-bound; the queued writes keep their original ctx (and so their session ID, the outgoing one), while the later index runs with the replacement session. The facts describe exactly that.",
+  "id": "NB-RACE-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "/new delivered while two parent writes wait on the write lock: the reset terminals and rebuilt/new come first; the queued writes then run on the reset notebook (they belong to no child, so nothing invalidates them) and each fact reports the counts its own write saw inside the lock, never a pre-reset snapshot; facts keep lock order",
+  "requirements": ["NB-WRITE-SERIALIZED", "NB-REBUILD-new", "RACE"],
+  "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
+  "given": {
+    "sessionId": "s-race",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "newSessionIds": ["s-race-new"]
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w0",
+      "args": {
+        "name": "a",
+        "content": "1"
+      }
+    },
+    {
+      "act": "notebookWrites",
+      "whileQueued": "new",
+      "writes": [
+        {
+          "callId": "w1",
+          "page": "a",
+          "content": "two"
+        },
+        {
+          "callId": "w2",
+          "page": "b",
+          "content": "three"
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "notebook_index",
+      "callId": "i1",
+      "args": {}
+    }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "exactlyOne",
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 1,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 1,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race-new",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "new"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 3,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 3,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "write",
+          "pageCount": 2,
+          "epoch": 1,
+          "inputBytes": 5,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 5,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-race-new",
+          "origin": "parent",
+          "spawnId": null,
+          "op": "index",
+          "pageCount": 2,
+          "epoch": 1
+        }
+      }
+    ],
+    "observations": {
+      "tool.w0": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Saved notebook page \"a\".\n1\n\nNotebook Pages:\n  a: 1"
+            }
+          ],
+          "details": {
+            "entries": ["a"],
+            "preview": "1",
+            "truncation": null,
+            "clipped": false
+          },
+          "terminate": null
+        }
+      },
+      "tool.i1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Notebook Pages:\n  a: two\n  b: three"
+            }
+          ],
+          "details": {
+            "entries": ["a", "b"]
+          },
+          "terminate": null
+        }
+      },
+      "tool.w1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Saved notebook page \"a\".\ntwo\n\nNotebook Pages:\n  a: two\n  b: three"
+            }
+          ],
+          "details": {
+            "entries": ["a"],
+            "preview": "two",
+            "truncation": null,
+            "clipped": false
+          }
+        }
+      },
+      "tool.w2": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Saved notebook page \"b\".\nthree\n\nNotebook Pages:\n  a: two\n  b: three"
+            }
+          ],
+          "details": {
+            "entries": ["a", "b"],
+            "preview": "three",
+            "truncation": null,
+            "clipped": false
+          }
+        }
+      }
+    }
+  }
+}

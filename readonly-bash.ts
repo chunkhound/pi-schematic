@@ -34,7 +34,22 @@ import { TEMP_DIR } from "./temp-dir.js";
  *     `install` at runtime via stdin; only the OS sandbox blocks the writes.
  */
 
-type Verdict = { ok: true } | { ok: false; reason: string };
+/**
+ * One classifier block. `shellLaunch` is true when the block came from a PowerShell/cmd launch,
+ * however deeply nested (the readonly_guard `blockKind`, decideReadonlyBashGuard); it never
+ * changes the reason text.
+ */
+interface Block {
+	reason: string;
+	shellLaunch: boolean;
+}
+
+type Verdict = { ok: true } | ({ ok: false } & Block);
+
+/** A block of a non-recursive classifier's reason (null: no block). */
+function classifierBlock(reason: string | null): Block | null {
+	return reason === null ? null : { reason, shellLaunch: false };
+}
 
 // TEMP_DIR is resolved in temp-dir.ts — imported above so both
 // readonly-bash and os-sandbox use the same canonical temp dir.
@@ -144,7 +159,7 @@ const UNPARSABLE_SHELLS = new Set(["pwsh", "pwsh.exe", "powershell", "powershell
 
 export function classifyBashCommand(cmd: string, cwd: string = process.cwd(), depth = 0, shellVars: ReadonlyMap<string, string> = new Map()): Verdict {
 	if (depth > 10) {
-		return { ok: false, reason: "recursion depth exceeded in command classification" };
+		return { ok: false, reason: "recursion depth exceeded in command classification", shellLaunch: false };
 	}
 	const localVars = new Map(shellVars);
 	for (const rawSegment of splitUnquotedShellSegments(cmd)) {
@@ -156,18 +171,18 @@ export function classifyBashCommand(cmd: string, cwd: string = process.cwd(), de
 		for (const subcommand of extractCommandSubstitutions(segment)) {
 			const nested = classifyBashCommand(subcommand, cwd, depth + 1, localVars);
 			if (!nested.ok) {
-				return { ok: false, reason: `command substitution blocked: ${nested.reason}` };
+				return { ok: false, reason: `command substitution blocked: ${nested.reason}`, shellLaunch: nested.shellLaunch };
 			}
 		}
 
 		const redirectTarget = getUnsafeWriteRedirectTarget(segment, cwd, localVars);
 		if (redirectTarget !== null && redirectTarget !== "") {
-			return { ok: false, reason: `write redirect blocked outside temp dir: ${redirectTarget}` };
+			return { ok: false, reason: `write redirect blocked outside temp dir: ${redirectTarget}`, shellLaunch: false };
 		}
 
-		const mutationReason = getFilesystemMutationReason(segment, cwd, depth, localVars);
-		if (mutationReason !== null && mutationReason !== "") {
-			return { ok: false, reason: mutationReason };
+		const mutation = getFilesystemMutationReason(segment, cwd, depth, localVars);
+		if (mutation !== null && mutation.reason !== "") {
+			return { ok: false, reason: mutation.reason, shellLaunch: mutation.shellLaunch };
 		}
 
 		for (const [name, value] of getStandaloneShellAssignments(segment, cwd, localVars)) {
@@ -191,7 +206,7 @@ export function classifyBashCommand(cmd: string, cwd: string = process.cwd(), de
 // ── Command-specific mutation classifiers (one per command, ≤15 lines each) ──
 
 /** Strip subshell parens: (rm file) → rm file, then classify recursively. */
-function classifySubshellSegment(segment: string, cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): string | null {
+function classifySubshellSegment(segment: string, cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): Block | null {
 	if (!segment.startsWith("(") || !segment.endsWith(")")) {
 		return null;
 	}
@@ -200,32 +215,32 @@ function classifySubshellSegment(segment: string, cwd: string, depth: number, sh
 }
 
 /** eval/exec: recursively classify the remaining argument string. */
-function classifyEvalExec(command: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): string | null {
+function classifyEvalExec(command: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): Block | null {
 	if (command !== "eval" && command !== "exec") {
 		return null;
 	}
 	const inner = tokens.slice(1).map(stripMatchingQuotes).join(" ");
 	const nested = classifyBashCommand(inner, cwd, depth + 1, shellVars);
-	return nested.ok ? null : nested.reason;
+	return nested.ok ? null : nested;
 }
 
 /** sudo: classify the command after sudo flags. */
-function classifySudo(command: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): string | null {
+function classifySudo(command: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): Block | null {
 	if (command !== "sudo") {
 		return null;
 	}
 	const nested = classifyBashCommand(tokens.slice(findSudoCommandIndex(tokens)).join(" "), cwd, depth + 1, shellVars);
-	return nested.ok ? null : nested.reason;
+	return nested.ok ? null : nested;
 }
 
 /** env: handle env prefix including -S/--split-string. */
-function classifyEnv(command: string, segment: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): string | null {
+function classifyEnv(command: string, segment: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): Block | null {
 	if (command !== "env") {
 		return null;
 	}
 	if (tokens.length > 1) {
 		const nested = classifyBashCommand(tokens.slice(1).join(" "), cwd, depth + 1, shellVars);
-		return nested.ok ? null : nested.reason;
+		return nested.ok ? null : nested;
 	}
 	// env with only flags (e.g., env -S "cmd") — extract -S value
 	const sMatch = /\benv\b.*?(?:-S|--split-string)\s+/.exec(segment);
@@ -234,11 +249,11 @@ function classifyEnv(command: string, segment: string, tokens: string[], cwd: st
 	}
 	const afterS = segment.slice(sMatch.index + sMatch[0].length).trim();
 	const nested = classifyBashCommand(stripMatchingQuotes(afterS), cwd, depth + 1, shellVars);
-	return nested.ok ? null : nested.reason;
+	return nested.ok ? null : nested;
 }
 
 /** PowerShell and cmd: block unconditionally — their syntax is not parsed. */
-function classifyUnparsableShell(command: string): string | null {
+function classifyUnparsableShell(command: string): Block | null {
 	const shell = stripMatchingQuotes(command).split(/[\\/]/).pop();
 	if (shell === undefined) {
 		throw new Error("String split returned no segments.");
@@ -246,7 +261,7 @@ function classifyUnparsableShell(command: string): string | null {
 	if (!UNPARSABLE_SHELLS.has(shell)) {
 		return null;
 	}
-	return `${shell} blocked: readonly cannot inspect commands run through ${shell}`;
+	return { reason: `${shell} blocked: readonly cannot inspect commands run through ${shell}`, shellLaunch: true };
 }
 
 /** git: classify subcommand via three-tier allowlist (immutable/mutable/mixed). */
@@ -258,7 +273,7 @@ function classifyGit(command: string, tokens: string[]): string | null {
 }
 
 /** Interpreters with inline-execution flags — classify inline code recursively. */
-function classifyInterpreter(command: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): string | null {
+function classifyInterpreter(command: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): Block | null {
 	if (!INTERPRETERS.has(command)) {
 		return null;
 	}
@@ -270,7 +285,7 @@ function classifyInterpreter(command: string, tokens: string[], cwd: string, dep
 		}
 		const nested = classifyBashCommand(stripMatchingQuotes(args[idx + 1]), cwd, depth + 1, shellVars);
 		if (!nested.ok) {
-			return `${command} ${flag} blocked: ${nested.reason}`;
+			return { reason: `${command} ${flag} blocked: ${nested.reason}`, shellLaunch: nested.shellLaunch };
 		}
 	}
 	return null;
@@ -315,7 +330,7 @@ function classifyCurl(command: string, tokens: string[], cwd: string, shellVars:
 }
 
 /** xargs: classify the command xargs would run + block targetless mutation commands. */
-function classifyXargs(command: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): string | null {
+function classifyXargs(command: string, tokens: string[], cwd: string, depth: number, shellVars: ReadonlyMap<string, string>): Block | null {
 	if (command !== "xargs") {
 		return null;
 	}
@@ -339,11 +354,11 @@ function classifyXargs(command: string, tokens: string[], cwd: string, depth: nu
 	const xTokens = xArgs.slice(cmdStart);
 	const nested = classifyBashCommand(xTokens.join(" "), cwd, depth + 1, shellVars);
 	if (!nested.ok) {
-		return nested.reason;
+		return nested;
 	}
 	const xCmd = xTokens[0]?.toLowerCase();
 	if (xCmd && getMutationTargets(xCmd, xTokens) !== null) {
-		return `xargs ${xCmd} blocked: mutation command via xargs`;
+		return { reason: `xargs ${xCmd} blocked: mutation command via xargs`, shellLaunch: false };
 	}
 	return null;
 }
@@ -364,7 +379,7 @@ function classifyGenericMutation(command: string, tokens: string[], cwd: string,
 
 // ── Main dispatcher ─────────────────────────────────────────────────
 
-function getFilesystemMutationReason(segment: string, cwd: string, depth = 0, shellVars: ReadonlyMap<string, string> = new Map()): string | null {
+function getFilesystemMutationReason(segment: string, cwd: string, depth = 0, shellVars: ReadonlyMap<string, string> = new Map()): Block | null {
 	const tokens = getCommandTokens(segment);
 	const command = tokens[0]?.toLowerCase();
 	if (!command) {
@@ -377,14 +392,14 @@ function getFilesystemMutationReason(segment: string, cwd: string, depth = 0, sh
 		classifySudo(command, tokens, cwd, depth, shellVars) ??
 		classifyEnv(command, segment, tokens, cwd, depth, shellVars) ??
 		classifyUnparsableShell(command) ??
-		classifyGit(command, tokens) ??
+		classifierBlock(classifyGit(command, tokens)) ??
 		classifyInterpreter(command, tokens, cwd, depth, shellVars) ??
-		classifyDdOutput(segment, cwd, shellVars) ??
-		classifyPackageManager(command, tokens) ??
-		classifyWget(command, tokens, cwd, shellVars) ??
-		classifyCurl(command, tokens, cwd, shellVars) ??
+		classifierBlock(classifyDdOutput(segment, cwd, shellVars)) ??
+		classifierBlock(classifyPackageManager(command, tokens)) ??
+		classifierBlock(classifyWget(command, tokens, cwd, shellVars)) ??
+		classifierBlock(classifyCurl(command, tokens, cwd, shellVars)) ??
 		classifyXargs(command, tokens, cwd, depth, shellVars) ??
-		classifyGenericMutation(command, tokens, cwd, shellVars)
+		classifierBlock(classifyGenericMutation(command, tokens, cwd, shellVars))
 	);
 }
 
@@ -1447,10 +1462,21 @@ export type ReadonlyBashGuardResult = { action: "allow" } | { action: "block"; r
  * @returns Structured result: allow, block (with reason), or sandbox (with wrapped command)
  */
 export function applyReadonlyBashGuard(cmd: unknown, cwd: string): ReadonlyBashGuardResult {
+	return decideReadonlyBashGuard(cmd, cwd).result;
+}
+
+/** Why the readonly bash guard blocked a command, for public readonly_guard facts. */
+export type ReadonlyBashBlockKind = "classifier" | "shell_launch" | "invalid_input";
+
+/** `applyReadonlyBashGuard`'s result with the typed kind of a block (null unless blocked). */
+export function decideReadonlyBashGuard(cmd: unknown, cwd: string): { result: ReadonlyBashGuardResult; blockKind: ReadonlyBashBlockKind | null } {
 	if (typeof cmd !== "string") {
 		return {
-			action: "block",
-			reason: buildReadonlyBashBlockReason(READONLY_INVALID_BASH_COMMAND_REASON, "<invalid input>"),
+			result: {
+				action: "block",
+				reason: buildReadonlyBashBlockReason(READONLY_INVALID_BASH_COMMAND_REASON, "<invalid input>"),
+			},
+			blockKind: "invalid_input",
 		};
 	}
 
@@ -1458,15 +1484,21 @@ export function applyReadonlyBashGuard(cmd: unknown, cwd: string): ReadonlyBashG
 	if (canUseOsSandbox()) {
 		const verdict = classifyBashCommand(cmd, cwd);
 		if (!verdict.ok) {
-			return { action: "block", reason: buildReadonlyBashBlockReason(verdict.reason, cmd) };
+			return {
+				result: { action: "block", reason: buildReadonlyBashBlockReason(verdict.reason, cmd) },
+				blockKind: verdict.shellLaunch ? "shell_launch" : "classifier",
+			};
 		}
-		return { action: "sandbox", sandboxedCommand: wrapCommandWithOsSandbox(cmd) };
+		return { result: { action: "sandbox", sandboxedCommand: wrapCommandWithOsSandbox(cmd) }, blockKind: null };
 	}
 
 	// L2: Pattern inspection fallback (no sandbox available)
 	const verdict = classifyBashCommand(cmd, cwd);
 	if (!verdict.ok) {
-		return { action: "block", reason: buildReadonlyBashBlockReason(verdict.reason, cmd) };
+		return {
+			result: { action: "block", reason: buildReadonlyBashBlockReason(verdict.reason, cmd) },
+			blockKind: verdict.shellLaunch ? "shell_launch" : "classifier",
+		};
 	}
-	return { action: "allow" };
+	return { result: { action: "allow" }, blockKind: null };
 }

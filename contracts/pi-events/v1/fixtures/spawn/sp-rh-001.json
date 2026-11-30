@@ -1,0 +1,255 @@
+{
+  "id": "SP-RH-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real host: an inherited spawn and an unknown-group fallback spawn each emit one start and one success end joined by spawnId and childSessionId; an empty group is rejected (route/empty) with no start; no prompt or child output text",
+  "requirements": [
+    "SP-START-PUBLISHED",
+    "SP-END-success",
+    "SP-END-rejected",
+    "SP-END-KIND-route",
+    "SP-END-ROUTE-empty",
+    "SP-DATA",
+    "MG-LOAD",
+    "EV-REALHOST-BUS",
+    "PRIV-SENTINEL"
+  ],
+  "requires": ["real-host", "branch-persistence"],
+  "given": {
+    "sessionId": "rh-sp-1"
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only. Child-origin notebook and readonly-guard facts are excluded on this lane: the real child sessions run the scripted child provider, which makes no tool calls.",
+  "steps": [
+    {
+      "act": "modelGroupsHost",
+      "global": {
+        "e": {
+          "models": []
+        }
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "prompt",
+      "script": [
+        {
+          "name": "spawn",
+          "id": "sp1",
+          "arguments": {
+            "prompt": "SENTINEL é"
+          }
+        },
+        {
+          "name": "spawn",
+          "id": "sp2",
+          "arguments": {
+            "prompt": "SENTINEL",
+            "group": "e"
+          }
+        },
+        {
+          "name": "spawn",
+          "id": "sp3",
+          "arguments": {
+            "prompt": "SENTINEL",
+            "group": "nope"
+          }
+        }
+      ],
+      "runs": 1
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL", "child reply"],
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-sp-1",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-sp-1",
+          "groupCount": 1,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 1,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-sp-1",
+          "spawnId": "sp1",
+          "attempt": 1,
+          "childSessionId": {
+            "$var": "C1"
+          },
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "off",
+          "thinkingEffective": "off",
+          "constraintKeys": [],
+          "promptBytes": 11,
+          "toolCount": {
+            "$any": "integer"
+          },
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-sp-1",
+          "spawnId": "sp1",
+          "durationMs": {
+            "$range": {
+              "min": 0
+            }
+          },
+          "attempts": 1,
+          "childSessionId": {
+            "$var": "C1"
+          },
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "off",
+          "resultBytes": 11,
+          "truncated": false,
+          "outcome": "success"
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-sp-1",
+          "spawnId": "sp2",
+          "durationMs": {
+            "$range": {
+              "min": 0
+            }
+          },
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "route",
+          "routeErrorReason": "empty"
+        }
+      },
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-sp-1",
+          "spawnId": "sp3",
+          "attempt": 1,
+          "childSessionId": {
+            "$var": "C3"
+          },
+          "route": {
+            "status": "unknown-fallback",
+            "requestedGroup": "nope",
+            "provider": "schematic-e2e",
+            "modelId": "schematic-e2e-model"
+          },
+          "thinkingRequested": "off",
+          "thinkingEffective": "off",
+          "constraintKeys": [],
+          "promptBytes": 8,
+          "toolCount": {
+            "$any": "integer"
+          },
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-sp-1",
+          "spawnId": "sp3",
+          "durationMs": {
+            "$range": {
+              "min": 0
+            }
+          },
+          "attempts": 1,
+          "childSessionId": {
+            "$var": "C3"
+          },
+          "route": {
+            "status": "unknown-fallback",
+            "requestedGroup": "nope",
+            "provider": "schematic-e2e",
+            "modelId": "schematic-e2e-model"
+          },
+          "thinkingEffective": "off",
+          "resultBytes": 11,
+          "truncated": false,
+          "outcome": "success"
+        }
+      }
+    ],
+    "observations": {
+      "tool.sp1": {
+        "isError": false,
+        "text": "child reply"
+      },
+      "tool.sp2": {
+        "isError": true,
+        "text": "Model Group 'e' has no model entries."
+      },
+      "tool.sp3": {
+        "isError": false,
+        "text": "child reply"
+      }
+    }
+  }
+}

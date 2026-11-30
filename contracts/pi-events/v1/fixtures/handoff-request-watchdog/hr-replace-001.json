@@ -58,6 +58,20 @@
     "terminals": "exactlyOne",
     "trace": [
       {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
         "channel": "schematic:handoff_request",
         "payload": {
           "v": 1,
@@ -137,6 +151,20 @@
           "readonly": false,
           "clearCause": "new",
           "durationMs": 4
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600015,
+          "sessionId": "s-new",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "new"
         }
       }
     ],

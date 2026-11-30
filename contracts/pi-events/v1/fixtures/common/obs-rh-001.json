@@ -1,0 +1,135 @@
+{
+  "id": "OBS-RH-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real pi.events bus: a throwing, mutating, retaining or never-settling async listener ahead of a healthy one changes no behavior, result, entry or notification; every listener sees the emitted, deeply frozen, fresh payload; async listeners do not delay settlement",
+  "requirements": ["OBS-BEHAVIOR", "OBS-THROWER", "OBS-MUTATOR", "OBS-RETAINER", "OBS-ASYNC", "EV-FREEZE", "EV-FRESH", "EV-REALHOST-BUS"],
+  "requires": ["real-host", "branch-persistence", "in-process-evidence", "observer-behaviors"],
+  "given": {
+    "sessionId": "rh-obs-1"
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only. Each observer mode runs in its own pi process; recorded payloads differ across processes in ts and durations, so sameEvents is not asserted on this lane (the deterministic OBS-ISOLATION-001 asserts it). The transport-throws fault cannot be armed on pi's real bus and is excluded here.",
+  "observerModes": [
+    {
+      "name": "baseline",
+      "observers": []
+    },
+    {
+      "name": "recorder",
+      "observers": [
+        {
+          "behavior": "recorder"
+        }
+      ]
+    },
+    {
+      "name": "thrower-first",
+      "observers": [
+        {
+          "behavior": "thrower"
+        },
+        {
+          "behavior": "recorder"
+        }
+      ]
+    },
+    {
+      "name": "mutator-first",
+      "observers": [
+        {
+          "behavior": "mutator"
+        },
+        {
+          "behavior": "recorder"
+        }
+      ]
+    },
+    {
+      "name": "retainer",
+      "observers": [
+        {
+          "behavior": "retainer"
+        },
+        {
+          "behavior": "recorder"
+        }
+      ]
+    },
+    {
+      "name": "async-gated",
+      "observers": [
+        {
+          "behavior": "async-gated"
+        },
+        {
+          "behavior": "recorder"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "Obs Topic"
+    },
+    {
+      "act": "prompt",
+      "script": [
+        {
+          "name": "notebook_write",
+          "id": "w1",
+          "arguments": {
+            "name": "obs-page",
+            "content": "Alpha"
+          }
+        },
+        {
+          "name": "notebook_read",
+          "id": "r1",
+          "arguments": {
+            "name": "obs-page"
+          }
+        }
+      ],
+      "runs": 1
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    }
+  ],
+  "assert": {
+    "allEvents": {
+      "$partial": {
+        "v": 1,
+        "ts": {
+          "$any": "integer"
+        },
+        "sessionId": "rh-obs-1"
+      }
+    },
+    "count": [
+      {
+        "select": "event(schematic:notebook)",
+        "n": 4
+      },
+      {
+        "select": "event(schematic:readonly)",
+        "n": 1
+      }
+    ],
+    "observerIsolation": {
+      "sameObservations": true,
+      "sameListenerViews": true,
+      "mutationsRejected": true,
+      "freshPayloads": true,
+      "deepFrozen": true,
+      "retainedUnchanged": true,
+      "asyncObserversNotAwaited": true
+    }
+  }
+}

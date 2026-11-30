@@ -1,0 +1,157 @@
+{
+  "id": "RO-CHANGE-012",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Both lanes: /notebook sets then repeats a human topic (set, unchanged) and /readonly toggles on and off; the same fixture and oracle run on the deterministic and the real-host adapter",
+  "requirements": ["RO-CHANGE-command", "NB-TOPIC-set", "NB-TOPIC-unchanged", "EV-COMMON", "EV-REALHOST-BUS"],
+  "requires": [],
+  "given": {
+    "sessionId": "dual-1"
+  },
+  "$comment": "Requires no capability, so every adapter with these actions runs it: the deterministic lane and the real-host lane. A model_groups_loaded fact appears only where the host provides a model registry at session start (the real host), so the trace is an ordered subsequence plus counts, not an exact trace.",
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "Release Notes"
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "Release Notes"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "allEvents": {
+      "$partial": {
+        "v": 1,
+        "ts": {
+          "$any": "integer"
+        },
+        "sessionId": "dual-1"
+      }
+    },
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "dual-1",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "dual-1",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "human",
+          "topicOutcome": "set",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "dual-1",
+          "op": "topic_set",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "topicSource": "human",
+          "topicOutcome": "unchanged",
+          "boundary": false
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "dual-1",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "dual-1",
+          "source": "command",
+          "enabled": false,
+          "previous": true,
+          "pendingHandoffRequest": false
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:notebook)",
+        "n": 3
+      },
+      {
+        "select": "event(schematic:readonly)",
+        "n": 2
+      },
+      {
+        "select": "event(schematic:readonly_guard)",
+        "n": 0
+      },
+      {
+        "select": "event(schematic:handoff)",
+        "n": 0
+      }
+    ],
+    "observations": {
+      "command.notebook": {
+        "ok": true,
+        "value": null
+      },
+      "command.readonly": {
+        "ok": true,
+        "value": null
+      }
+    }
+  }
+}

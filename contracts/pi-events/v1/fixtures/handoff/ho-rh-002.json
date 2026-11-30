@@ -1,0 +1,258 @@
+{
+  "id": "HO-RH-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real host: a model handoff discarding one of two pages: stored writes, staged with discard counts, rebuilt/handoff with the kept page and next epoch, completed with pagesDiscarded 1; the notebook rewrite and cut are persisted before rebuilt/handoff is delivered",
+  "requirements": ["HO-END-COMPLETED", "HO-STAGE-FIELDS", "NB-WRITE-STORED", "NB-REBUILD-handoff", "EV-REALHOST-BUS", "PRIV-SENTINEL"],
+  "requires": ["real-host", "branch-persistence"],
+  "given": {
+    "sessionId": "rh-ho-2"
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only.",
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "prompt",
+      "script": [
+        {
+          "name": "notebook_write",
+          "id": "w1",
+          "arguments": {
+            "name": "SENTINEL-keep",
+            "content": "kept"
+          }
+        },
+        {
+          "name": "notebook_write",
+          "id": "w2",
+          "arguments": {
+            "name": "SENTINEL-drop",
+            "content": "dropped"
+          }
+        },
+        {
+          "name": "handoff",
+          "id": "h1",
+          "arguments": {
+            "nextInstruction": "SENTINEL-NEXT é",
+            "context": "SENTINEL-CTX",
+            "discardPages": ["SENTINEL-drop"]
+          }
+        }
+      ],
+      "runs": 1
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-2",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-2",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-2",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 1,
+          "inputBytes": 4,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 4,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-2",
+          "op": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 2,
+          "epoch": 1,
+          "inputBytes": 7,
+          "outcome": "stored",
+          "overwrite": false,
+          "storedBytes": 7,
+          "storedLines": 1,
+          "clipped": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-2",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "contextTokens": 50000,
+          "contextPercent": 25,
+          "instructionBytes": 16,
+          "contextBytes": 12,
+          "discardRequested": 1,
+          "notebookPages": 2,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-2",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 2,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-ho-2",
+          "phase": "completed",
+          "toolCallId": "h1",
+          "handoffId": {
+            "$var": "H"
+          },
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "successorRan": true,
+          "pagesKept": 1,
+          "pagesDiscarded": 1,
+          "discardNotPersisted": 0,
+          "durationMs": {
+            "$range": {
+              "min": 0
+            }
+          }
+        }
+      }
+    ],
+    "observations": {
+      "host.cuts": [
+        {
+          "$var": "H"
+        }
+      ],
+      "host.successors": [
+        {
+          "$var": "H"
+        }
+      ],
+      "delivery.6.branch": [
+        {
+          "type": "custom",
+          "customType": "notebook-entry"
+        },
+        {
+          "type": "custom",
+          "customType": "notebook-entry"
+        },
+        {
+          "type": "custom",
+          "customType": "notebook-generation"
+        },
+        {
+          "type": "custom",
+          "customType": "notebook-entry"
+        },
+        {
+          "type": "custom",
+          "customType": "notebook-generation"
+        },
+        {
+          "type": "compaction",
+          "handoffId": {
+            "$var": "H"
+          }
+        },
+        {
+          "type": "custom_message",
+          "customType": "pi-schematic-handoff",
+          "handoffId": {
+            "$var": "H"
+          }
+        },
+        {
+          "type": "custom_message",
+          "customType": "pi-schematic-handoff-note",
+          "handoffId": {
+            "$var": "H"
+          }
+        }
+      ],
+      "delivery.3.branch": [
+        {
+          "type": "custom",
+          "customType": "notebook-entry"
+        }
+      ]
+    }
+  }
+}

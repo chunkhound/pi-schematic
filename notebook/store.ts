@@ -103,12 +103,24 @@ export interface TruncationReport {
 	outputBytes: number;
 }
 
+/**
+ * Observes one serialized write's outcome from inside the write lock (public `schematic:notebook`
+ * write facts, contract docs/contracts/pi-events-v1.md §3.5): `overwrite` is whether the page existed immediately before the
+ * mutation point; the notebook counts are read by the observer at the call, still inside the lock.
+ * `stored` follows a successful `appendEntry` only. Neither may throw.
+ */
+export interface NotebookWriteObserver {
+	rejected(rejectReason: "first_line_too_long" | "empty_after_truncation", overwrite: boolean): void;
+	stored(fact: { overwrite: boolean; storedBytes: number; storedLines: number; clipped: boolean }): void;
+}
+
 export async function saveNotebookPage(
 	pi: ExtensionAPI,
 	state: SchematicState,
 	name: string,
 	content: string,
 	assertWritable?: () => void | Promise<void>,
+	observer?: NotebookWriteObserver,
 ): Promise<{ entries: string[]; preview: string; truncation: TruncationReport | null; clipped: boolean }> {
 	return withWriteLock(async () => {
 		await assertWritable?.();
@@ -116,11 +128,13 @@ export async function saveNotebookPage(
 			maxLines: DEFAULT_MAX_LINES,
 			maxBytes: DEFAULT_MAX_BYTES,
 		});
+		const overwrite = state.notebookPages.has(name);
 
 		// A first line that alone exceeds the byte cap cannot be represented by
 		// head truncation. Reject before any epoch/page/persist mutation so the
 		// prior page and its clipped flag stay intact.
 		if (truncated.firstLineExceedsLimit) {
+			observer?.rejected("first_line_too_long", overwrite);
 			throw new Error(
 				`Notebook page "${name}" rejected: first line exceeds ${formatByteCap(truncated.maxBytes)}. Split it into shorter lines or smaller pages.`,
 			);
@@ -130,6 +144,7 @@ export async function saveNotebookPage(
 		// head. Reject it the same way instead of overwriting the prior body with
 		// nothing (issue #42: never overwrite a page with nothing).
 		if (truncated.truncated && truncated.outputBytes === 0) {
+			observer?.rejected("empty_after_truncation", overwrite);
 			throw new Error(
 				`Notebook page "${name}" rejected: the first non-empty line exceeds ${formatByteCap(truncated.maxBytes)}, so truncation would retain no content. Split it into shorter lines or smaller pages.`,
 			);
@@ -163,6 +178,7 @@ export async function saveNotebookPage(
 			content: truncated.content,
 			clipped,
 		});
+		observer?.stored({ overwrite, storedBytes: truncated.outputBytes, storedLines: truncated.outputLines, clipped });
 
 		return {
 			entries: getPageNames(state),

@@ -1,0 +1,185 @@
+{
+  "id": "RO-GUARD-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Parent write/edit/powershell blocks while readonly (blockKind tool, classifier_only backend); readonly handoff block reports only the handoff refusal; nothing while readonly is off",
+  "requirements": ["RO-GUARD-write", "RO-GUARD-edit", "RO-GUARD-powershell", "RO-GUARD-KIND-tool", "RO-GUARD-BACKENDS", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "sandboxBackend",
+      "backend": "none"
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c0",
+      "payload": {
+        "toolCallId": "c0",
+        "toolName": "write",
+        "input": {
+          "path": "SENTINEL-RO-path",
+          "content": "x"
+        }
+      }
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c1",
+      "payload": {
+        "toolCallId": "c1",
+        "toolName": "write",
+        "input": {
+          "path": "SENTINEL-RO-path",
+          "content": "x"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c2",
+      "payload": {
+        "toolCallId": "c2",
+        "toolName": "edit",
+        "input": {
+          "path": "SENTINEL-RO-path"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c3",
+      "payload": {
+        "toolCallId": "c3",
+        "toolName": "powershell",
+        "input": {
+          "command": "SENTINEL-RO-path"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c4",
+      "payload": {
+        "toolCallId": "c4",
+        "toolName": "handoff",
+        "input": {
+          "instruction": "SENTINEL-RO-path"
+        }
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "as": "tool_call.c5",
+      "payload": {
+        "toolCallId": "c5",
+        "toolName": "read",
+        "input": {
+          "path": "SENTINEL-RO-path"
+        }
+      }
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:readonly",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "source": "command",
+          "enabled": true,
+          "previous": false,
+          "pendingHandoffRequest": false
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "write",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "block",
+          "enforcement": "classifier_only",
+          "blockKind": "tool"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "edit",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "block",
+          "enforcement": "classifier_only",
+          "blockKind": "tool"
+        }
+      },
+      {
+        "channel": "schematic:readonly_guard",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "tool": "powershell",
+          "origin": "parent",
+          "spawnId": null,
+          "decision": "block",
+          "enforcement": "classifier_only",
+          "blockKind": "tool"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "$partial": {
+            "phase": "refused",
+            "refuseReason": "readonly_blocked"
+          }
+        }
+      }
+    ],
+    "forbidPayloadText": ["SENTINEL-RO-path"]
+  }
+}

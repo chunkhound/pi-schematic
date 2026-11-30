@@ -1,0 +1,226 @@
+{
+  "id": "FM-APPLIED-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Model Group frontmatter: applied with routed route (group, member, the entry's thinking, or the clamped explicit thinking); explicit model wins over a group, which is omitted from fields; thinking alone applies the clamped level without a route",
+  "requirements": ["FM-applied", "FM-ROUTE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-e",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "modelGroupsHost",
+      "projectTrusted": true,
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "global": {
+        "fast": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "good",
+              "thinkingLevel": "low"
+            }
+          ]
+        },
+        "empty": {
+          "models": []
+        },
+        "dead": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "noauth"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "act": "frontmatterHost",
+      "files": [
+        {
+          "kind": "prompt",
+          "name": "g1",
+          "frontmatter": "model-group: fast"
+        },
+        {
+          "kind": "prompt",
+          "name": "g2",
+          "frontmatter": "model-group: fast\nthinking: xhigh"
+        },
+        {
+          "kind": "prompt",
+          "name": "g3",
+          "frontmatter": "model-group: fast\nmodel: prov/good"
+        },
+        {
+          "kind": "skill",
+          "name": "t1",
+          "frontmatter": "thinking: high"
+        }
+      ],
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent"
+      },
+      "models": [
+        {
+          "provider": "prov",
+          "id": "good",
+          "reasoning": true
+        },
+        {
+          "provider": "prov",
+          "id": "noauth",
+          "auth": false
+        },
+        {
+          "provider": "prov",
+          "id": "parent"
+        }
+      ],
+      "keepAgentDir": true
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "input",
+      "text": "/g1"
+    },
+    {
+      "act": "input",
+      "text": "/g2"
+    },
+    {
+      "act": "input",
+      "text": "/g3"
+    },
+    {
+      "act": "input",
+      "text": "/skill:t1"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "groupCount": 3,
+          "projectScopeEnabled": true,
+          "unavailableCount": 1,
+          "overrideCount": 0,
+          "emptyModalityCount": 1,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "applied",
+          "fields": ["model-group"],
+          "route": {
+            "status": "routed",
+            "group": "fast",
+            "provider": "prov",
+            "modelId": "good",
+            "thinking": "low"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "applied",
+          "fields": ["model-group", "thinking"],
+          "route": {
+            "status": "routed",
+            "group": "fast",
+            "provider": "prov",
+            "modelId": "good",
+            "thinking": "high"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "prompt",
+          "outcome": "applied",
+          "fields": ["model"],
+          "route": {
+            "status": "explicit-model",
+            "provider": "prov",
+            "modelId": "good"
+          }
+        }
+      },
+      {
+        "channel": "schematic:frontmatter",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-e",
+          "kind": "skill",
+          "outcome": "applied",
+          "fields": ["thinking"]
+        }
+      }
+    ],
+    "observations": {
+      "host.notifications": {
+        "$any": "array"
+      }
+    }
+  }
+}

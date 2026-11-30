@@ -38,6 +38,44 @@ export const CONSUMER_MODULE_SETTINGS = [
 	{ module: "esnext", moduleResolution: "bundler" },
 ];
 
+// Loads the packed extension next to an ordinary observer extension, starts one SDK session and
+// requires the session-start facts on the real pi.events bus: deeply frozen, contract version 1,
+// the session's own ID, and no content.
+export const EVENT_SMOKE_SOURCE = `
+import { createAgentSession, DefaultResourceLoader, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { join } from "node:path";
+const cwd = process.cwd();
+const agentDir = join(cwd, "agent");
+const extensionPath = join(cwd, "node_modules", "@chunkhound", "pi-schematic", "index.ts");
+const observed = [];
+const frozen = (value) => typeof value !== "object" || value === null || (Object.isFrozen(value) && Object.values(value).every(frozen));
+const observer = (pi) => {
+  for (const channel of ["schematic:notebook", "schematic:model_groups_loaded"]) {
+    pi.events.on(channel, (data) => { observed.push({ channel, frozen: frozen(data), payload: JSON.parse(JSON.stringify(data)) }); });
+  }
+};
+const settingsManager = SettingsManager.inMemory({}, { projectTrusted: false });
+const loader = new DefaultResourceLoader({ cwd, agentDir, settingsManager, additionalExtensionPaths: [extensionPath], extensionFactories: [observer], noSkills: true, noPromptTemplates: true, noThemes: true, noContextFiles: true });
+await loader.reload();
+const loaded = loader.getExtensions();
+if (loaded.errors.length > 0) throw new Error(JSON.stringify(loaded.errors));
+const { session } = await createAgentSession({ cwd, agentDir, resourceLoader: loader, settingsManager, sessionManager: SessionManager.inMemory(cwd) });
+try {
+  await session.bindExtensions({});
+  const sessionId = session.sessionManager.getSessionId();
+  const rebuilt = observed.filter(({ channel, payload }) => channel === "schematic:notebook" && payload.op === "rebuilt");
+  if (rebuilt.length !== 1 || rebuilt[0].payload.rebuildCause !== "session_start") throw new Error("expected one rebuilt/session_start fact: " + JSON.stringify(observed));
+  const groupsLoaded = observed.filter(({ channel }) => channel === "schematic:model_groups_loaded");
+  if (groupsLoaded.length !== 1 || groupsLoaded[0].payload.groupCount !== 0) throw new Error("expected one empty Model Groups load fact: " + JSON.stringify(observed));
+  for (const { channel, frozen: isFrozen, payload } of observed) {
+    if (!isFrozen || payload.v !== 1 || !Number.isInteger(payload.ts) || payload.sessionId !== sessionId) throw new Error(channel + " payload breaks the contract: " + JSON.stringify(payload));
+  }
+  process.stdout.write("observed " + observed.map(({ channel }) => channel).join(", ") + "\\n");
+} finally {
+  session.dispose();
+}
+`;
+
 /** The repository's own TypeScript compiler (a devDependency), as its package.json declares the bin. */
 function repoTypeScriptCompiler(root) {
 	const manifest = JSON.parse(readFileSync(join(root, "node_modules", "typescript", "package.json"), "utf8"));
@@ -118,7 +156,7 @@ if (loaded.extensions.length !== 1) throw new Error("packed extension did not lo
 		);
 		runChecked(process.execPath, ["smoke.mjs"], { cwd: host });
 
-		// Public events: the type-only subpath from the packed tarball.
+		// Public events: the type-only subpath from the packed tarball, and observation on the real bus.
 		writeFileSync(join(host, "consumer.ts"), CONSUMER_TYPES_SOURCE);
 		for (const settings of CONSUMER_MODULE_SETTINGS) {
 			writeFileSync(
@@ -127,12 +165,16 @@ if (loaded.extensions.length !== 1) throw new Error("packed extension did not lo
 			);
 			runChecked(process.execPath, [repoTypeScriptCompiler(root), "-p", "."], { cwd: host });
 		}
+		writeFileSync(join(host, "events-smoke.mjs"), EVENT_SMOKE_SOURCE);
+		mkdirSync(join(host, "agent"), { recursive: true });
+		// Model Groups and prompts resolve from PI_CODING_AGENT_DIR: an empty one, never the user's.
+		runChecked(process.execPath, ["events-smoke.mjs"], { cwd: host, env: { ...process.env, PI_CODING_AGENT_DIR: join(host, "agent"), PI_OFFLINE: "1" } });
 		writeCompatArtifacts(artifactDir, host, {
 			piVersion: latestPi.piVersion,
 			typeboxVersion: latestPi.typeboxVersion,
 		});
 		process.stdout.write(
-			`Packed latest Pi ${latestPi.piVersion} (typebox ${latestPi.typeboxVersion}) host smoke passed with host-provided peers and the type-only events subpath.\n`,
+			`Packed latest Pi ${latestPi.piVersion} (typebox ${latestPi.typeboxVersion}) host smoke passed with host-provided peers, the type-only events subpath and event observation.\n`,
 		);
 	} catch (error) {
 		writeCompatDiagnostics(artifactDir, host, error);

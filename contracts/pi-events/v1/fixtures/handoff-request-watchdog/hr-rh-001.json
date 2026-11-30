@@ -1,0 +1,194 @@
+{
+  "id": "HR-RH-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Real host: /new while a /handoff request is pending: the late cleared/new keeps the originating session, the replacement session reports one rebuilt/new and one model_groups_loaded under the new session ID",
+  "requirements": [
+    "HR-CLEARED-new",
+    "HR-REQUESTED",
+    "WD-requested_handoff",
+    "WD-COUNTER",
+    "NB-REBUILD-new",
+    "MG-LOAD",
+    "EV-REALHOST-BUS",
+    "EV-COMMON",
+    "PRIV-SENTINEL",
+    "BEST-STALE"
+  ],
+  "requires": ["real-host", "branch-persistence"],
+  "given": {
+    "sessionId": "rh-hr-1",
+    "newSessionIds": ["rh-hr-2"]
+  },
+  "$comment": "Real-host lane: the real pi CLI over RPC with the scripted probe provider; an ordinary observer extension records the real pi.events bus. Times, IDs and durations are matched by unit and range only. The /new is the command-context newSession (one session_start); pi 1.2.0's RPC new_session command delivers session_start twice, which is host behavior outside this contract.",
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "SENTINEL-DIR",
+      "runs": 1
+    },
+    {
+      "act": "newSession"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-hr-1",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "session_start"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-hr-1",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-hr-1",
+          "requestId": {
+            "$var": "R"
+          },
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": false,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-hr-1",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": false,
+          "eligible": false,
+          "contextPercent": {
+            "$any": "number"
+          },
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-hr-1",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 25.0005,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-hr-1",
+          "requestId": {
+            "$var": "R"
+          },
+          "action": "cleared",
+          "clearCause": "new",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": null,
+          "enforcementAttempts": 1,
+          "maxAttempts": 5,
+          "readonly": false,
+          "durationMs": {
+            "$range": {
+              "min": 0
+            }
+          }
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-hr-2",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "new"
+        }
+      },
+      {
+        "channel": "schematic:model_groups_loaded",
+        "payload": {
+          "v": 1,
+          "ts": {
+            "$any": "integer"
+          },
+          "sessionId": "rh-hr-2",
+          "groupCount": 0,
+          "projectScopeEnabled": false,
+          "unavailableCount": 0,
+          "overrideCount": 0,
+          "emptyModalityCount": 0,
+          "staleModalityOverrideCount": 0,
+          "loadIssueCount": 0
+        }
+      }
+    ],
+    "observations": {
+      "host.sessionId": "rh-hr-2"
+    }
+  }
+}

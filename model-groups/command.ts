@@ -2,6 +2,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { SchematicState } from "../state.js";
 import { createModelGroupsAccess } from "./store.js";
 import { createModelGroupsComponent } from "./tui.js";
+import { emitModelGroupsChanged } from "./events.js";
 
 export function registerModelGroupsCommand(pi: ExtensionAPI, state: SchematicState): void {
 	pi.registerCommand("model-groups", {
@@ -27,6 +28,9 @@ export function registerModelGroupsCommand(pi: ExtensionAPI, state: SchematicSta
 					onRefresh: (validation) => {
 						state.modelGroups.groups = validation.groups;
 						state.modelGroups.validation = validation;
+					},
+					onChanged: (change, groups) => {
+						emitModelGroupsChanged(state, ctx, change, groups);
 					},
 				}),
 			);
