@@ -928,3 +928,24 @@ test("a stale rebuild releases the shared ticker subscription", async () => {
 	getSingletons().frameScheduler.flushNow();
 	expect(spawnProgressTicker.size()).toBe(before);
 });
+
+test("the static fallback fits its progress line to the render width", async () => {
+	const state = createState();
+	const tool = await makeChildSpawnTool(state);
+	const progress = { phase: "tool", quietMs: 3000, elapsedMs: 72000, warning: false, staleMs: 0, activeTools: [{ toolCallId: "1", toolName: "rg" }] };
+	const component = tool.renderResult(
+		{ content: [], details: { model: "m", thinking: "medium", outcome: "running", progress } },
+		{ expanded: false, isPartial: true },
+		theme,
+		createToolRenderContext(),
+	);
+	for (const width of [30, 60]) {
+		for (const line of component.render(width).map(stripAnsi)) {
+			expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+		}
+	}
+	// The progress line is fitted to the width: its head and age stay on one row and nothing wraps onto a second.
+	const rows = component.render(30).map(stripAnsi);
+	expect(rows.filter((row) => row.includes("● rg"))).toHaveLength(1);
+	expect(rows.some((row) => row.includes("1m12s"))).toBe(false);
+});

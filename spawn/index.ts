@@ -36,7 +36,7 @@ import { renderSpawnCall, renderSpawnResult } from "./renderer.js";
 import { startSpawnMonitor, type SpawnMonitor } from "./monitor.js";
 import { parseSpawnStaleMs } from "./progress.js";
 import { progressLabel } from "./progress-display.js";
-import { QUIET_WIDGET_KEY, summarizeQuiet } from "./quiet-widget.js";
+import { QUIET_WIDGET_KEY, createQuietWidget, summarizeQuiet } from "./quiet-widget.js";
 import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type SpawnResultDetails, type SpawnToolResult } from "./shared.js";
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -622,7 +622,7 @@ export function executeSpawn(
 						});
 						const text = summarizeQuiet(children, children.length);
 						safely(() => {
-							ctx.ui.setWidget(QUIET_WIDGET_KEY, text === undefined ? undefined : [text]);
+							ctx.ui.setWidget(QUIET_WIDGET_KEY, text === undefined ? undefined : () => createQuietWidget(text));
 						});
 					};
 					const ownsProgress = () =>

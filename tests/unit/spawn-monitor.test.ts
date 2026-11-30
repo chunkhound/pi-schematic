@@ -231,7 +231,7 @@ test("TUI quiet warning shows once, clears on resume and on child completion", a
 	const f = await runningChild({ mode: "tui", stale: "1000" });
 	vi.advanceTimersByTime(1000);
 	expect({ widget: f.setWidget.mock.calls.at(-1), notifications: f.notify.mock.calls.length }).toEqual({
-		widget: ["schematic-spawn-quiet", [expect.stringContaining("children quiet")]],
+		widget: ["schematic-spawn-quiet", expect.any(Function)],
 		notifications: 1,
 	});
 	vi.advanceTimersByTime(1000);
@@ -252,7 +252,7 @@ test("TUI quiet warning shows once, clears on resume and on child completion", a
 test("session shutdown disposes a quiet TUI child, clears its widget and timers", async () => {
 	const f = await runningChild({ mode: "tui", stale: "1000" });
 	vi.advanceTimersByTime(1000);
-	expect(f.setWidget).toHaveBeenLastCalledWith("schematic-spawn-quiet", [expect.stringContaining("children quiet")]);
+	expect(f.setWidget).toHaveBeenLastCalledWith("schematic-spawn-quiet", expect.any(Function));
 	await stopChild(f, "shutdown");
 	expect(f.setWidget).toHaveBeenLastCalledWith("schematic-spawn-quiet", undefined);
 	expect(f.state.childProgress.size).toBe(0);

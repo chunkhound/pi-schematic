@@ -31,7 +31,7 @@ import {
 
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
-import { Container, Spacer, stripTerminalSequences, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { type Component, Container, Spacer, stripTerminalSequences, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { TUI } from "@earendil-works/pi-tui";
 import { escapeDisplayLabel } from "../model-groups/display.js";
 import { isThinkingLevel } from "../thinking-levels.js";
@@ -41,7 +41,7 @@ import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type Spa
 
 import { DEFAULT_SPAWN_STALE_MS, type SpawnProgressSnapshot } from "./progress.js";
 import { normalizeSpawnProgress, progressLabel } from "./progress-display.js";
-import { formatProgressLine } from "./progress-line.js";
+import { formatProgressLine, type ProgressLineInput } from "./progress-line.js";
 import { createProgressTicker, PROGRESS_TICK_MS } from "./progress-ticker.js";
 
 // ── Render-only constants ────────────────────────────────────────────
@@ -1453,7 +1453,7 @@ function renderSpawnResult(
 	theme: Theme,
 	context: { toolCallId: string; lastComponent?: unknown; invalidate: () => void; showImages: boolean; isError?: boolean },
 	state: SchematicState,
-): NestedAgentSessionComponent | Text {
+): NestedAgentSessionComponent | Component {
 	const details = normalizeSpawnResultDetails(result.details);
 	const forcedError = context.isError === true && details?.outcome !== "aborted";
 	const component = context.lastComponent instanceof NestedAgentSessionComponent ? context.lastComponent : new NestedAgentSessionComponent();
@@ -1490,30 +1490,50 @@ function renderSpawnResult(
 	const outcome = forcedError ? "error" : (details?.outcome ?? "running");
 	const meta = details ? `${getOutcomeMarker(outcome)}${formatSpawnIdentity(details)}` : "";
 	const status = getOutcomeStatusText(outcome);
-	const progressLine = details?.progress
-		? formatProgressLine(
-				{
-					phase: details.progress.phase,
-					quietMs: details.progress.quietMs,
-					elapsedMs: details.progress.elapsedMs,
-					staleMs: details.progress.staleMs ?? DEFAULT_SPAWN_STALE_MS,
-					tools: details.progress.activeTools.map((tool) => progressLabel(tool.toolName)),
-					retry: details.progress.retry,
-					fresh: false,
-				},
-				// Unbounded: the static Text component wraps instead of truncating.
-				Number.POSITIVE_INFINITY,
-			)
-		: undefined;
-	const text = [
+	const progress = details?.progress;
+	const progressInput = progress && {
+		phase: progress.phase,
+		quietMs: progress.quietMs,
+		elapsedMs: progress.elapsedMs,
+		staleMs: progress.staleMs ?? DEFAULT_SPAWN_STALE_MS,
+		tools: progress.activeTools.map((tool) => progressLabel(tool.toolName)),
+		retry: progress.retry,
+		fresh: false,
+	};
+	const body = [
 		meta ? theme.fg("dim", meta) : "",
-		outcome === "running" && progressLine ? theme.fg(progressLine.tone, progressLine.text) : "",
 		status !== undefined ? theme.fg(outcome === "error" ? "warning" : "dim", status) : "",
 		theme.fg("toolOutput", summary),
-	]
-		.filter(Boolean)
-		.join("\n");
-	return new Text(text, SPAWN_SHELL_PADDING_X, SPAWN_SHELL_PADDING_Y, getShellBackground(theme, outcome));
+	];
+	const shownBody = body.filter(Boolean).join("\n");
+	// The progress line is fitted to the real render width (never wrapped), so it stays one row.
+	return new StaticProgressResult(shownBody, progressInput && outcome === "running" ? progressInput : undefined, theme, outcome);
+}
+
+/** Static retained result: the progress line is fitted to each render width, the rest wraps as before. */
+class StaticProgressResult implements Component {
+	private readonly text: Text;
+	private readonly progressInput: ProgressLineInput | undefined;
+	private readonly theme: Theme;
+
+	constructor(body: string, progressInput: ProgressLineInput | undefined, theme: Theme, outcome: SpawnOutcome) {
+		this.text = new Text(body, SPAWN_SHELL_PADDING_X, SPAWN_SHELL_PADDING_Y, getShellBackground(theme, outcome));
+		this.progressInput = progressInput;
+		this.theme = theme;
+	}
+
+	render(width: number): string[] {
+		if (this.progressInput === undefined) {
+			return this.text.render(width);
+		}
+		const line = formatProgressLine(this.progressInput, Math.max(1, width - SPAWN_SHELL_PADDING_X * 2));
+		const progress = new Text(this.theme.fg(line.tone, line.text), SPAWN_SHELL_PADDING_X, 0);
+		return [...progress.render(width), ...this.text.render(width)];
+	}
+
+	invalidate(): void {
+		this.text.invalidate();
+	}
 }
 
 export { NestedAgentSessionComponent, renderSpawnCall, renderSpawnResult };
