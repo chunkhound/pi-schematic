@@ -2,9 +2,11 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+	applyStagedTree,
 	createCompatCopy,
-	latestPiDependencies,
+	PI_SYNC_PACKAGES,
 	prepareCompatCopy,
+	readInstalledGraph,
 	resolvePinnedLatestPi,
 	writeCompatArtifacts,
 	writeCompatDiagnostics,
@@ -13,7 +15,6 @@ import { repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-proces
 import { assertSynchronizedPackageVersions } from "./dependency-graph-assertions.mjs";
 
 const ROOT = repoRootFromScript(import.meta.url);
-const PI_SYNC_PACKAGES = ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
 
 // The unit tests the compat lane runs in the Vitest unit project.
 export const COMPAT_UNIT_FILES = [
@@ -62,24 +63,21 @@ const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
 async function main() {
 	assertCompatTestFiles(COMPAT_UNIT_FILES);
 	const artifactDir = process.env.COMPAT_ARTIFACT_DIR;
+	const treeDir = process.env.COMPAT_TREE_DIR;
+	if (!treeDir) {
+		throw new Error("COMPAT_TREE_DIR must be set; the compat lane consumes the producer's staged tree");
+	}
 	const { temp, copy } = createCompatCopy(ROOT, "pi-schematic-current-");
 
 	try {
 		prepareCompatCopy(copy);
 
+		// Strict injection: the tree comes from the producer's staged payload; the
+		// lane validates and tests it, it never installs or rebuilds.
+		applyStagedTree(copy, treeDir);
+
 		const latestPi = resolvePinnedLatestPi();
-		// WHY: agent-core is an exact devDependency, so it must move with the other Pi packages here, or
-		// the floor pin stays top-level and the latest coding-agent nests its own exact agent-core copy.
-		await runNpmWithRetry(copy, [
-			"install",
-			"--ignore-scripts",
-			"--save-dev",
-			"--save-exact",
-			...Object.entries(latestPiDependencies(latestPi)).map(([name, version]) => `${name}@${version}`),
-			`@earendil-works/pi-agent-core@${latestPi.piVersion}`,
-		]);
-		const graphResult = await runNpmWithRetry(copy, ["ls", "--all", "--json"], { capture: true });
-		const graph = JSON.parse(graphResult.stdout);
+		const graph = await readInstalledGraph(copy);
 		if (artifactDir) {
 			mkdirSync(artifactDir, { recursive: true });
 			writeFileSync(join(artifactDir, "dependency-graph.json"), JSON.stringify(graph, null, 2));
