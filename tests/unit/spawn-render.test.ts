@@ -9,11 +9,12 @@
  */
 
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { resetCapabilitiesCache, setCapabilities } from "@earendil-works/pi-tui";
+import { resetCapabilitiesCache, setCapabilities, visibleWidth } from "@earendil-works/pi-tui";
 import { assertPresent, expectPrefix } from "../assertions.js";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { createState, type SchematicState } from "../../state.js";
 import { registerSpawnTool } from "../../spawn/index.js";
+import { spawnProgressTicker } from "../../spawn/renderer.js";
 import {
 	theme,
 	ansiTheme,
@@ -684,25 +685,29 @@ for (const { name, outcome, isError, present, absent } of stopReasonOutcomeCases
 }
 
 test.each([false, true])("progress warning, recovery and retry render in nested and fallback views (expanded=%s)", async (expanded) => {
-	const state = createState();
-	const tool = await makeChildSpawnTool(state);
-	state.childSessions.set("tool-call-1", createSession([]));
-	const progress = { phase: "tool", elapsedMs: 10000, quietMs: 9000, activeTools: [{ toolCallId: "t", toolName: "read" }], warning: true };
-	const details = { model: "m", thinking: "medium", truncated: false, outcome: "running", progress };
-	const render = (value: unknown, lastComponent?: ReturnType<typeof tool.renderResult>) =>
-		tool.renderResult({ content: [], details: value }, { expanded, isPartial: true }, theme, createToolRenderContext({ lastComponent }));
-	const first = render(details);
-	expect(first.render(160).join("\n")).toContain("● read · active 9s ago");
-	expect(first.render(160).join("\n")).not.toContain("failed");
-	const resumed = render({ ...details, progress: { ...progress, warning: false, quietMs: 0 } }, first);
-	expect(resumed.render(160).join("\n")).not.toContain("◐ quiet");
-	const retry = render(
-		{ ...details, progress: { ...progress, phase: "retry", warning: false, retry: { attempt: 2, maxAttempts: 3, remainingDelayMs: 4000 } } },
-		resumed,
-	);
-	expect(retry.render(160).join("\n")).toContain("↻ retry 2/3 in 4s");
-	const done = render({ ...details, outcome: "success" }, retry);
-	expect(done.render(160).join("\n")).not.toMatch(/no activity observed|quiet/);
+	for (const nested of [false, true]) {
+		const state = createState();
+		const tool = await makeChildSpawnTool(state);
+		if (nested) {
+			state.childSessions.set("tool-call-1", createSession([]));
+		}
+		const progress = { phase: "tool", elapsedMs: 10000, quietMs: 9000, activeTools: [{ toolCallId: "t", toolName: "read" }], warning: true, staleMs: 5000 };
+		const details = { model: "m", thinking: "medium", truncated: false, outcome: "running", progress };
+		const render = (value: unknown, lastComponent?: ReturnType<typeof tool.renderResult>) =>
+			tool.renderResult({ content: [], details: value }, { expanded, isPartial: true }, theme, createToolRenderContext({ lastComponent }));
+		const first = render(details);
+		expect(first.render(160).join("\n")).toMatch(/◐ quiet 9s.*read/);
+		expect(first.render(160).join("\n")).not.toContain("failed");
+		const resumed = render({ ...details, progress: { ...progress, warning: false, quietMs: 0 } }, first);
+		expect(resumed.render(160).join("\n")).not.toContain("◐ quiet");
+		const retry = render(
+			{ ...details, progress: { ...progress, phase: "retry", warning: false, retry: { attempt: 2, maxAttempts: 3, remainingDelayMs: 4000 } } },
+			resumed,
+		);
+		expect(retry.render(160).join("\n")).toContain("↻ retry 2/3 in 4s");
+		const done = render({ ...details, outcome: "success" }, retry);
+		expect(done.render(160).join("\n")).not.toMatch(/quiet/);
+	}
 });
 
 test("running child shows live age and refreshes without events", async () => {
@@ -727,18 +732,14 @@ test("running child shows live age and refreshes without events", async () => {
 		theme,
 		createToolRenderContext(),
 	);
-	const first = component.render(120).join("\\n");
-	expect(first).toContain("active 3s ago");
+	const first = stripAnsi(component.render(120).join("\n"));
+	expect(first).toContain("● rg · active 3s ago · 1m12s");
 	expect(first).not.toContain("At last update:");
 	vi.advanceTimersByTime(5000);
-	expect(component.render(120).join("\\n")).toContain("active 8s ago");
+	expect(stripAnsi(component.render(120).join("\n"))).toContain("active 8s ago");
 });
 
-test.each([false, true])("inline telemetry is explicitly a last-update snapshot after silence (expanded=%s)", async (expanded) => {
-	vi.useFakeTimers();
-	onTestFinished(() => {
-		vi.useRealTimers();
-	});
+test("running progress line renders at narrow widths", async () => {
 	const state = createState();
 	const tool = await makeChildSpawnTool(state);
 	state.childSessions.set("tool-call-1", createSession([]));
@@ -749,22 +750,100 @@ test.each([false, true])("inline telemetry is explicitly a last-update snapshot 
 				model: "m",
 				thinking: "medium",
 				outcome: "running",
-				progress: {
-					phase: "retry",
-					elapsedMs: 12000,
-					quietMs: 0,
-					warning: false,
-					activeTools: [],
-					retry: { attempt: 1, maxAttempts: 3, remainingDelayMs: 4000 },
-				},
+				progress: { phase: "tool", quietMs: 3000, elapsedMs: 72000, warning: false, activeTools: [{ toolCallId: "1", toolName: "rg" }] },
 			},
 		},
-		{ expanded, isPartial: true },
+		{ expanded: false, isPartial: true },
 		theme,
 		createToolRenderContext(),
 	);
-	vi.advanceTimersByTime(120000);
-	expect(component.render(200).join("\n")).toContain("↻ retry 1/3 in 4s · 2m12s");
+	for (const width of [40, 60]) {
+		const lines = component.render(width).map(stripAnsi);
+		expect(lines.join("\n")).toContain("● rg · active 3s ago");
+		for (const line of lines) {
+			expect(visibleWidth(line)).toBeLessThanOrEqual(width);
+		}
+	}
+});
+
+test("completion removes the live progress line and releases the ticker", async () => {
+	const state = createState();
+	const tool = await makeChildSpawnTool(state);
+	state.childSessions.set("tool-call-1", createSession([]));
+	const progress = { phase: "tool", quietMs: 3000, elapsedMs: 72000, warning: false, activeTools: [{ toolCallId: "1", toolName: "rg" }] };
+	const before = spawnProgressTicker.size();
+	const running = tool.renderResult(
+		{ content: [], details: { model: "m", thinking: "medium", outcome: "running", progress } },
+		{ expanded: false, isPartial: true },
+		theme,
+		createToolRenderContext(),
+	);
+	expect(stripAnsi(running.render(120).join("\n"))).toContain("● rg");
+	expect(spawnProgressTicker.size()).toBe(before + 1);
+	const done = tool.renderResult(
+		{ content: [], details: { model: "m", thinking: "medium", outcome: "success", progress } },
+		{ expanded: false, isPartial: false },
+		theme,
+		createToolRenderContext({ lastComponent: running }),
+	);
+	expect(stripAnsi(done.render(120).join("\n"))).not.toContain("● rg");
+	expect(spawnProgressTicker.size()).toBe(before);
+});
+
+test("staleMs from the child result drives the quiet line; 0 never shows it", async () => {
+	const state = createState();
+	const tool = await makeChildSpawnTool(state);
+	state.childSessions.set("tool-call-1", createSession([]));
+	const progress = { phase: "tool", quietMs: 400000, elapsedMs: 410000, warning: true, activeTools: [{ toolCallId: "1", toolName: "rg" }] };
+	const render = (staleMs: number) =>
+		tool.renderResult(
+			{ content: [], details: { model: "m", thinking: "medium", outcome: "running", progress: { ...progress, staleMs } } },
+			{ expanded: false, isPartial: true },
+			theme,
+			createToolRenderContext(),
+		);
+	expect(stripAnsi(render(0).render(120).join("\n"))).not.toContain("quiet");
+	expect(stripAnsi(render(0).render(120).join("\n"))).toContain("● rg");
+	expect(stripAnsi(render(300000).render(120).join("\n"))).toContain("◐ quiet 6m40s");
+	expect(stripAnsi(render(500000).render(120).join("\n"))).not.toContain("quiet");
+});
+
+test.each([false, true])("inline telemetry is explicitly a last-update snapshot after silence (expanded=%s)", async (expanded) => {
+	vi.useFakeTimers();
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	for (const nested of [false, true]) {
+		const state = createState();
+		const tool = await makeChildSpawnTool(state);
+		if (nested) {
+			state.childSessions.set("tool-call-1", createSession([]));
+		}
+		const component = tool.renderResult(
+			{
+				content: [],
+				details: {
+					model: "m",
+					thinking: "medium",
+					outcome: "running",
+					progress: {
+						phase: "retry",
+						elapsedMs: 12000,
+						quietMs: 0,
+						warning: false,
+						activeTools: [],
+						retry: { attempt: 1, maxAttempts: 3, remainingDelayMs: 4000 },
+					},
+				},
+			},
+			{ expanded, isPartial: true },
+			theme,
+			createToolRenderContext(),
+		);
+		vi.advanceTimersByTime(120000);
+		// Nested children tick live; the fallback is a static snapshot at the last update.
+		expect(component.render(200).join("\n")).toContain(`↻ retry 1/3 in 4s · ${nested ? "2m12s" : "12s"}`);
+	}
 });
 
 test.each([null, {}, { phase: "evil" }, { phase: "tool", elapsedMs: -1, quietMs: Infinity, warning: true, activeTools: [null] }])(

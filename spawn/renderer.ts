@@ -42,7 +42,7 @@ import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type Spa
 import { DEFAULT_SPAWN_STALE_MS } from "./progress.js";
 import { normalizeSpawnProgress, progressLabel } from "./progress-display.js";
 import { formatProgressLine } from "./progress-line.js";
-import { createProgressTicker } from "./progress-ticker.js";
+import { createProgressTicker, PROGRESS_TICK_MS } from "./progress-ticker.js";
 
 // ── Render-only constants ────────────────────────────────────────────
 
@@ -449,7 +449,7 @@ export class SpawnFrameScheduler {
  * createTestHarness().
  */
 const spawnFrameScheduler = new SpawnFrameScheduler();
-const spawnProgressTicker = createProgressTicker();
+export const spawnProgressTicker = createProgressTicker();
 __setSingletons({ ...getSingletons(), frameScheduler: spawnFrameScheduler });
 
 // ── NestedAgentSessionComponent ───────────────────────────────────────
@@ -494,6 +494,7 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 	};
 	private details?: SpawnResultDetails;
 	private progressReceivedAt = 0;
+	/** Last ticker refresh (or receipt); drives the "active Ns ago" freshness flag. */
 	private progressTickAt = 0;
 	private unsubscribeProgressTicker?: () => void;
 	private nestTheme?: Theme;
@@ -1017,16 +1018,17 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 	private progressLine(width = 1000) {
 		const progress = this.details?.progress;
 		const now = performance.now();
+		// Running children have their age advanced by the time since receipt; the ticker keeps the render current.
 		const runningDelta = this.liveOutcome === "running" ? Math.max(0, now - this.progressReceivedAt) : 0;
 		return formatProgressLine(
 			{
 				phase: progress?.phase ?? "starting",
 				quietMs: (progress?.quietMs ?? 0) + runningDelta,
 				elapsedMs: (progress?.elapsedMs ?? 0) + runningDelta,
-				staleMs: DEFAULT_SPAWN_STALE_MS,
+				staleMs: progress?.staleMs ?? DEFAULT_SPAWN_STALE_MS,
 				tools: progress?.activeTools.map((tool) => progressLabel(tool.toolName)) ?? [],
 				retry: progress?.retry,
-				fresh: true,
+				fresh: now - this.progressTickAt <= 3 * PROGRESS_TICK_MS,
 			},
 			width,
 		);
@@ -1459,12 +1461,13 @@ function renderSpawnResult(
 					phase: details.progress.phase,
 					quietMs: details.progress.quietMs,
 					elapsedMs: details.progress.elapsedMs,
-					staleMs: DEFAULT_SPAWN_STALE_MS,
+					staleMs: details.progress.staleMs ?? DEFAULT_SPAWN_STALE_MS,
 					tools: details.progress.activeTools.map((tool) => progressLabel(tool.toolName)),
 					retry: details.progress.retry,
 					fresh: false,
 				},
-				120,
+				// Unbounded: the static Text component wraps instead of truncating.
+				Number.POSITIVE_INFINITY,
 			)
 		: undefined;
 	const text = [

@@ -56,5 +56,14 @@ export function normalizeSpawnProgress(value: unknown): SpawnProgressSnapshot | 
 		}
 		retry = { attempt: value.retry.attempt, maxAttempts: value.retry.maxAttempts, remainingDelayMs: value.retry.remainingDelayMs };
 	}
-	return { phase, elapsedMs: value.elapsedMs, quietMs: value.quietMs, warning: value.warning, activeTools, ...(retry ? { retry } : {}) };
+	const staleMs = typeof value.staleMs === "number" && Number.isSafeInteger(value.staleMs) && value.staleMs >= 0 ? value.staleMs : undefined;
+	return {
+		phase,
+		elapsedMs: value.elapsedMs,
+		quietMs: value.quietMs,
+		warning: value.warning,
+		activeTools,
+		...(retry ? { retry } : {}),
+		...(staleMs === undefined ? {} : { staleMs }),
+	};
 }

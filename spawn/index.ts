@@ -634,7 +634,9 @@ export function executeSpawn(
 								}
 							}
 							if (ownsProgress()) {
-								safely(() => onUpdate?.({ content: [{ type: "text", text }], details: { ...buildBaseDetails(false, "running"), progress } }));
+								safely(() =>
+									onUpdate?.({ content: [{ type: "text", text }], details: { ...buildBaseDetails(false, "running"), progress: { ...progress, staleMs } } }),
+								);
 							}
 						},
 						onDispose() {
@@ -653,7 +655,7 @@ export function executeSpawn(
 					// Preserve the existing initial observer error semantics.
 					onUpdate?.({
 						content: [{ type: "text", text: `Child ${progressLabel(childModel.id)}: starting.` }],
-						details: { ...buildBaseDetails(false, "running"), progress: monitor.snapshot() },
+						details: { ...buildBaseDetails(false, "running"), progress: { ...monitor.snapshot(), staleMs } },
 					});
 
 					if (signal?.aborted === true) {

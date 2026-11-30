@@ -19,6 +19,8 @@ export interface SpawnProgressSnapshot {
 	activeTools: { toolCallId: string; toolName: string }[];
 	retry?: { attempt: number; maxAttempts: number; remainingDelayMs: number };
 	warning: boolean;
+	/** Stale threshold the child ran with (0 = no quiet/warn). Absent on results persisted before it was recorded. */
+	staleMs?: number;
 }
 
 export function createSpawnProgress(startedAt: number): {
