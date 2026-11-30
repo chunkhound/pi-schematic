@@ -39,7 +39,10 @@ import { abortChildSession, type SchematicState } from "../state.js";
 import { __setSingletons, getSingletons } from "../runtime-singletons.js";
 import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type SpawnResultDetails, type SpawnRouteDetails } from "./shared.js";
 
-import { formatSpawnProgress, normalizeSpawnProgress } from "./progress-display.js";
+import { DEFAULT_SPAWN_STALE_MS } from "./progress.js";
+import { normalizeSpawnProgress, progressLabel } from "./progress-display.js";
+import { formatProgressLine } from "./progress-line.js";
+import { createProgressTicker } from "./progress-ticker.js";
 
 // ── Render-only constants ────────────────────────────────────────────
 
@@ -446,6 +449,7 @@ export class SpawnFrameScheduler {
  * createTestHarness().
  */
 const spawnFrameScheduler = new SpawnFrameScheduler();
+const spawnProgressTicker = createProgressTicker();
 __setSingletons({ ...getSingletons(), frameScheduler: spawnFrameScheduler });
 
 // ── NestedAgentSessionComponent ───────────────────────────────────────
@@ -489,6 +493,9 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		},
 	};
 	private details?: SpawnResultDetails;
+	private progressReceivedAt = 0;
+	private progressTickAt = 0;
+	private unsubscribeProgressTicker?: () => void;
 	private nestTheme?: Theme;
 	private ownedToolCallId?: string;
 	private state?: SchematicState;
@@ -619,8 +626,26 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		this.details = details;
 		this.nestTheme = theme;
 		this.liveOutcome = details.outcome;
+		if (details.progress && JSON.stringify(prior?.progress) !== JSON.stringify(details.progress)) {
+			this.progressReceivedAt = performance.now();
+			this.progressTickAt = this.progressReceivedAt;
+		}
+		this.syncProgressTicker();
 		if (changed) {
 			this.clearRenderCache();
+		}
+	}
+
+	private syncProgressTicker(): void {
+		if (this.liveOutcome === "running" && this.details?.progress && !this.unsubscribeProgressTicker) {
+			this.unsubscribeProgressTicker = spawnProgressTicker.subscribe(() => {
+				this.progressTickAt = performance.now();
+				this.clearRenderCache();
+				this.scheduleRender();
+			});
+		} else if ((this.liveOutcome !== "running" || !this.details?.progress) && this.unsubscribeProgressTicker) {
+			this.unsubscribeProgressTicker();
+			this.unsubscribeProgressTicker = undefined;
 		}
 	}
 
@@ -629,6 +654,7 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		this.liveOutcome = outcome;
 		this.lastAction = getOutcomeStatusText(outcome) ?? this.lastAction;
 		this.nestTheme = theme;
+		this.syncProgressTicker();
 		if (this.details) {
 			this.details = { ...this.details, outcome };
 		}
@@ -708,6 +734,8 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 	}
 
 	dispose(): void {
+		this.unsubscribeProgressTicker?.();
+		this.unsubscribeProgressTicker = undefined;
 		this.unsubscribe?.();
 		this.unsubscribe = undefined;
 		getSingletons().frameScheduler.cancelDirty(this);
@@ -986,6 +1014,24 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		return text.trim().split("\n")[0].slice(0, TOOL_RESULT_PREVIEW_CHARS);
 	}
 
+	private progressLine(width = 1000) {
+		const progress = this.details?.progress;
+		const now = performance.now();
+		const runningDelta = this.liveOutcome === "running" ? Math.max(0, now - this.progressReceivedAt) : 0;
+		return formatProgressLine(
+			{
+				phase: progress?.phase ?? "starting",
+				quietMs: (progress?.quietMs ?? 0) + runningDelta,
+				elapsedMs: (progress?.elapsedMs ?? 0) + runningDelta,
+				staleMs: DEFAULT_SPAWN_STALE_MS,
+				tools: progress?.activeTools.map((tool) => progressLabel(tool.toolName)) ?? [],
+				retry: progress?.retry,
+				fresh: true,
+			},
+			width,
+		);
+	}
+
 	private renderCollapsed(width: number): string[] {
 		const lines: string[] = [];
 		const details = this.details;
@@ -1001,7 +1047,8 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 
 		if (outcome === "running") {
 			if (details?.progress) {
-				lines.push(truncateAndColor(`At last update: ${formatSpawnProgress(details.progress)}`, width, color, details.progress.warning ? "warning" : "dim"));
+				const progressLine = this.progressLine(width);
+				lines.push(truncateAndColor(progressLine.text, width, color, progressLine.tone));
 			}
 			const liveSummary = this.lastAction || "⏳ initializing…";
 			lines.push(truncateAndColor(liveSummary, width, color, "dim"));
@@ -1054,13 +1101,8 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		}
 
 		if (this.liveOutcome === "running" && this.details?.progress) {
-			lines.push(
-				leftPad +
-					truncateToWidth(
-						colorExpanded(this.details.progress.warning ? "warning" : "dim", `At last update: ${formatSpawnProgress(this.details.progress)}`),
-						childWidth,
-					),
-			);
+			const progressLine = this.progressLine(childWidth);
+			lines.push(leftPad + truncateToWidth(colorExpanded(progressLine.tone, progressLine.text), childWidth));
 		}
 
 		for (const child of this.children) {
@@ -1411,11 +1453,23 @@ function renderSpawnResult(
 	const outcome = forcedError ? "error" : (details?.outcome ?? "running");
 	const meta = details ? `${getOutcomeMarker(outcome)}${formatSpawnIdentity(details)}` : "";
 	const status = getOutcomeStatusText(outcome);
+	const progressLine = details?.progress
+		? formatProgressLine(
+				{
+					phase: details.progress.phase,
+					quietMs: details.progress.quietMs,
+					elapsedMs: details.progress.elapsedMs,
+					staleMs: DEFAULT_SPAWN_STALE_MS,
+					tools: details.progress.activeTools.map((tool) => progressLabel(tool.toolName)),
+					retry: details.progress.retry,
+					fresh: false,
+				},
+				120,
+			)
+		: undefined;
 	const text = [
 		meta ? theme.fg("dim", meta) : "",
-		outcome === "running" && details?.progress
-			? theme.fg(details.progress.warning ? "warning" : "dim", `At last update: ${formatSpawnProgress(details.progress)}`)
-			: "",
+		outcome === "running" && progressLine ? theme.fg(progressLine.tone, progressLine.text) : "",
 		status !== undefined ? theme.fg(outcome === "error" ? "warning" : "dim", status) : "",
 		theme.fg("toolOutput", summary),
 	]
