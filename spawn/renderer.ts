@@ -1055,7 +1055,7 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 				elapsedMs: (progress?.elapsedMs ?? 0) + runningDelta,
 				staleMs,
 				tools: progress?.activeTools.map((tool) => progressLabel(tool.toolName)) ?? [],
-				retry: progress?.retry,
+				retry: progress?.retry && { ...progress.retry, remainingDelayMs: Math.max(0, progress.retry.remainingDelayMs - runningDelta) },
 				fresh,
 			},
 			width,

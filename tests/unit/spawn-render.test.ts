@@ -8,13 +8,13 @@
  * Execution and lifecycle tests remain in spawn.test.ts.
  */
 
-import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { resetCapabilitiesCache, setCapabilities, visibleWidth } from "@earendil-works/pi-tui";
 import { assertPresent, expectPrefix } from "../assertions.js";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { createState, type SchematicState } from "../../state.js";
 import { registerSpawnTool } from "../../spawn/index.js";
-import { spawnProgressTicker } from "../../spawn/renderer.js";
+import { NestedAgentSessionComponent, spawnProgressTicker } from "../../spawn/renderer.js";
 import {
 	theme,
 	ansiTheme,
@@ -33,11 +33,23 @@ let h: TestHarness;
 
 type SpawnRenderedResult = Parameters<ToolRenderResult>[0];
 
+// Nested components hold shared-ticker subscriptions; every component a test renders is disposed afterwards so later tests start with an empty ticker.
+const liveComponents = new Set<NestedAgentSessionComponent>();
+
 async function makeChildSpawnTool(state: SchematicState) {
 	const pi = await createTestHost((api) => {
 		registerSpawnTool(api, state);
 	});
-	return { renderResult: getToolRenderResult(pi, "spawn") };
+	const renderResult = getToolRenderResult(pi, "spawn");
+	return {
+		renderResult: (...args: Parameters<typeof renderResult>) => {
+			const component = renderResult(...args);
+			if (component instanceof NestedAgentSessionComponent) {
+				liveComponents.add(component);
+			}
+			return component;
+		},
+	};
 }
 
 // pi's theme is global and initTheme() cannot be undone, so every test in this file runs with it:
@@ -51,6 +63,16 @@ beforeEach(() => {
 	return () => {
 		h.teardown();
 	};
+});
+
+afterEach(() => {
+	for (const component of liveComponents) {
+		component.dispose();
+	}
+	liveComponents.clear();
+	if (spawnProgressTicker.size() !== 0) {
+		throw new Error("shared progress ticker still has subscribers after the test");
+	}
 });
 
 test("collapsed nested spawn render shows preview and stats", async () => {
@@ -685,6 +707,10 @@ for (const { name, outcome, isError, present, absent } of stopReasonOutcomeCases
 }
 
 test.each([false, true])("progress warning, recovery and retry render in nested and fallback views (expanded=%s)", async (expanded) => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
 	for (const nested of [false, true]) {
 		const state = createState();
 		const tool = await makeChildSpawnTool(state);
@@ -707,11 +733,16 @@ test.each([false, true])("progress warning, recovery and retry render in nested 
 		expect(retry.render(160).join("\n")).toContain("↻ retry 2/3 in 4s");
 		const done = render({ ...details, outcome: "success" }, retry);
 		expect(done.render(160).join("\n")).not.toMatch(/quiet/);
+		for (const component of [first, resumed, retry, done]) {
+			if (component instanceof NestedAgentSessionComponent) {
+				component.dispose();
+			}
+		}
 	}
 });
 
 test("running child shows live age and refreshes without events", async () => {
-	vi.useFakeTimers();
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
 	onTestFinished(() => {
 		vi.useRealTimers();
 	});
@@ -809,7 +840,7 @@ test("staleMs from the child result drives the quiet line; 0 never shows it", as
 });
 
 test.each([false, true])("inline telemetry is explicitly a last-update snapshot after silence (expanded=%s)", async (expanded) => {
-	vi.useFakeTimers();
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
 	onTestFinished(() => {
 		vi.useRealTimers();
 	});
@@ -840,9 +871,17 @@ test.each([false, true])("inline telemetry is explicitly a last-update snapshot 
 			theme,
 			createToolRenderContext(),
 		);
-		vi.advanceTimersByTime(120000);
-		// Nested children tick live; the fallback is a static snapshot at the last update.
-		expect(component.render(200).join("\n")).toContain(`↻ retry 1/3 in 4s · ${nested ? "2m12s" : "12s"}`);
+		// The fallback (no owned monitor) advances from receipt; the static fallback view stays at its last update.
+		vi.advanceTimersByTime(1000);
+		expect(component.render(200).join("\n")).toContain(nested ? "↻ retry 1/3 in 3s · 13s" : "↻ retry 1/3 in 4s · 12s");
+		vi.advanceTimersByTime(119000);
+		// Once the backoff has elapsed the live view is neutral, never a frozen or "in 0s" countdown.
+		expect(component.render(200).join("\n")).toContain(nested ? "↻ retry 1/3 · awaiting attempt · 2m12s" : "↻ retry 1/3 in 4s · 12s");
+		expect(component.render(200).join("\n")).not.toContain("in 0s");
+		// Only the nested component owns a ticker subscription; the fallback is a static Text.
+		if (component instanceof NestedAgentSessionComponent) {
+			component.dispose();
+		}
 	}
 });
 

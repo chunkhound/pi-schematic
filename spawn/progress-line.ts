@@ -83,7 +83,12 @@ export function progressSegments(input: ProgressLineInput): Segments {
 
 	if (input.phase === "retry") {
 		const retry = input.retry;
-		const head = retry ? `↻ retry ${retry.attempt}/${retry.maxAttempts} in ${formatDuration(retry.remainingDelayMs)}` : "↻ retry";
+		// Once the backoff has elapsed the attempt is pending: neutral, never a frozen or "in 0s" countdown.
+		const head = !retry
+			? "↻ retry"
+			: retry.remainingDelayMs > 0
+				? `↻ retry ${retry.attempt}/${retry.maxAttempts} in ${formatDuration(retry.remainingDelayMs)}`
+				: `↻ retry ${retry.attempt}/${retry.maxAttempts} · awaiting attempt`;
 		return { head, elapsed, tone: "dim" };
 	}
 
