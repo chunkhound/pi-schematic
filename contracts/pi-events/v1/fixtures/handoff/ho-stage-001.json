@@ -1,0 +1,120 @@
+{
+  "id": "HO-STAGE-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Staged carries UTF-8 sizes of the trimmed instruction and raw context, deduplicated discard count (missing pages included), pages and topic; no terminal at tool return or draft submission",
+  "requirements": ["HO-STAGE-FIELDS", "HO-STAGE-NO-EARLY-TERMINAL", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 45000.5,
+      "percent": 22.5,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "keep-SENTINEL-PAGE",
+        "content": "kept"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w2",
+      "args": {
+        "name": "drop-SENTINEL-PAGE",
+        "content": "dropped"
+      }
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "SENTINEL-TOPIC-HO"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "  SENTINEL-INSTR h\u00e9llo \u2713  ",
+        "context": " SENTINEL-CTX \u2713 ",
+        "discardPages": ["drop-SENTINEL-PAGE", "drop-SENTINEL-PAGE", "missing-SENTINEL-PAGE"]
+      }
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ]
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "atMostOne",
+    "forbidPayloadText": ["SENTINEL", "h\u00e9llo", "\u2713"],
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": {
+            "$any": "id"
+          },
+          "contextTokens": 45000.5,
+          "contextPercent": 22.5,
+          "instructionBytes": 25,
+          "contextBytes": 18,
+          "discardRequested": 2,
+          "notebookPages": 2,
+          "topicSet": true
+        }
+      }
+    ],
+    "observations": {
+      "tool.h1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Handoff staged. This context is cut when the turn ends, and the successor continues in the same run."
+            }
+          ],
+          "details": {},
+          "terminate": true
+        }
+      }
+    }
+  }
+}

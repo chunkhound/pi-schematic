@@ -18,31 +18,60 @@ import { HANDOFF_ALREADY_STAGED, HANDOFF_IN_PROGRESS_STATUS, HANDOFF_STAGED_RESU
 import { formatHandoffFailure } from "./format.js";
 import { asPromise } from "../as-promise.js";
 import { MIN_HANDOFF_TOKENS, estimateHandoffContextTokens, formatHandoffContextUsage, normalizeContextPercent } from "./eligibility.js";
-import type { SchematicState } from "../state.js";
+import type { SchematicState, StagedHandoff } from "../state.js";
+import { emitHandoffRejected, emitHandoffStaged, stagingOrigin, type HandoffRejection, type HandoffUsageSample } from "./events.js";
 import { STATUS_KEY_HANDOFF } from "../tui.js";
 
 /** Name the handoff tool is registered and called under. */
 export const HANDOFF_TOOL_NAME = "handoff";
 
-function validateHandoffRequest(nextInstruction: string, ctx: ExtensionContext): void {
+/** A validation rejection: the typed public fact and the unchanged error text. */
+interface HandoffValidationRejection {
+	rejection: Exclude<HandoffRejection, { rejectReason: "already_staged" }>;
+	message: string;
+}
+
+/**
+ * Validate a resolved handoff call against the usage sample it reads once. Returns that sample's
+ * token value (non-null when valid) and the rejection, if any, beside the existing error text.
+ */
+function validateHandoffRequest(
+	nextInstruction: string,
+	ctx: ExtensionContext,
+): { contextTokens: number; contextPercent: number | null; rejection: null } | { rejection: HandoffValidationRejection } {
 	const usage = ctx.getContextUsage();
+	const approximateTokens = estimateHandoffContextTokens(usage);
+	const contextPercent = normalizeContextPercent(usage?.percent);
 	if (!nextInstruction) {
 		const pct = normalizeContextPercent(usage?.percent);
-		throw new Error(
-			`Context at ${pct === null ? "?" : String(Math.round(pct)) + "%"}. Empty handoff nextInstruction rejected. Save findings to notebook, then call handoff with the instruction the successor must execute.`,
-		);
+		return {
+			rejection: {
+				rejection: { rejectReason: "empty_instruction", usage: { contextTokens: approximateTokens, contextPercent } },
+				message: `Context at ${pct === null ? "?" : String(Math.round(pct)) + "%"}. Empty handoff nextInstruction rejected. Save findings to notebook, then call handoff with the instruction the successor must execute.`,
+			},
+		};
 	}
 
-	const approximateTokens = estimateHandoffContextTokens(usage);
 	if (approximateTokens === null) {
-		throw new Error("Context usage unavailable; handoff rejected. Continue working and retry.");
+		return {
+			rejection: {
+				rejection: { rejectReason: "usage_unavailable", usage: { contextTokens: null, contextPercent } },
+				message: "Context usage unavailable; handoff rejected. Continue working and retry.",
+			},
+		};
 	}
 	if (approximateTokens < MIN_HANDOFF_TOKENS) {
 		const tokenLabel = formatHandoffContextUsage(usage);
 		const percent = normalizeContextPercent(usage?.percent);
 		const pctLabel = percent === null ? "?" : `~${Math.round(percent)}%`;
-		throw new Error(`Context at ${pctLabel} (${tokenLabel}); handoff unavailable yet. Continue working and retry.`);
+		return {
+			rejection: {
+				rejection: { rejectReason: "below_threshold", usage: { contextTokens: approximateTokens, contextPercent } },
+				message: `Context at ${pctLabel} (${tokenLabel}); handoff unavailable yet. Continue working and retry.`,
+			},
+		};
 	}
+	return { contextTokens: approximateTokens, contextPercent, rejection: null };
 }
 
 /**
@@ -126,13 +155,20 @@ export function registerHandoffTool(pi: ExtensionAPI, state: SchematicState): vo
 		execute(toolCallId, params, _signal, _onUpdate, ctx) {
 			return asPromise(() => {
 				if (state.stagedHandoff) {
+					emitHandoffRejected(state, ctx, toolCallId, { rejectReason: "already_staged" });
 					throw new Error(HANDOFF_ALREADY_STAGED);
 				}
 				const { nextInstruction, context } = resolveHandoffRequest(state, params);
 				// The error result is the only report of a rejected call: a queued follow-up
 				// would outlive this run and reach a later successor.
+				let usage: HandoffUsageSample & { contextTokens: number };
 				try {
-					validateHandoffRequest(nextInstruction, ctx);
+					const validation = validateHandoffRequest(nextInstruction, ctx);
+					if (validation.rejection !== null) {
+						emitHandoffRejected(state, ctx, toolCallId, validation.rejection.rejection);
+						throw new Error(validation.rejection.message);
+					}
+					usage = { contextTokens: validation.contextTokens, contextPercent: validation.contextPercent };
 				} catch (error) {
 					if (!state.pendingRequestedHandoff || !(error instanceof Error)) {
 						throw error;
@@ -144,7 +180,8 @@ export function registerHandoffTool(pi: ExtensionAPI, state: SchematicState): vo
 					ctx.ui.setStatus(STATUS_KEY_HANDOFF, ctx.ui.theme.fg("accent", HANDOFF_IN_PROGRESS_STATUS));
 				}
 				const discardPages = [...new Set(params.discardPages ?? [])];
-				state.stagedHandoff = {
+				const origin = stagingOrigin(state);
+				const staged: StagedHandoff = {
 					handoffId: randomUUID(),
 					toolCallId,
 					nextInstruction,
@@ -154,9 +191,11 @@ export function registerHandoffTool(pi: ExtensionAPI, state: SchematicState): vo
 					phase: "staged",
 					declineReason: null,
 				};
+				state.stagedHandoff = staged;
 				if (state.pendingRequestedHandoff) {
 					state.pendingRequestedHandoff.toolCalled = true;
 				}
+				emitHandoffStaged(state, ctx, staged, origin, usage);
 
 				return {
 					content: [{ type: "text", text: HANDOFF_STAGED_RESULT }],

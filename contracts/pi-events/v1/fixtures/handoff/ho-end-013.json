@@ -1,0 +1,155 @@
+{
+  "id": "HO-END-013",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "pi's /new as the outgoing instance sees it (session_shutdown reason new only, repeated): abandoned/new then cleared/new, once",
+  "requirements": ["HO-END-ABANDON-new", "HR-CLEARED-new", "HO-END-ONE-TERMINAL"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids"],
+  "given": {
+    "sessionId": "s-out",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "do it"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {}
+    },
+    {
+      "act": "advanceClock",
+      "ms": 3
+    },
+    {
+      "act": "hostEvent",
+      "event": "session_shutdown",
+      "payload": {
+        "reason": "new"
+      }
+    },
+    {
+      "act": "hostEvent",
+      "event": "session_shutdown",
+      "payload": {
+        "reason": "new"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-out",
+          "requestId": "req-1",
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-out",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "enforcementAttempts": 0,
+          "instructionBytes": 5,
+          "contextBytes": 0,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600003,
+          "sessionId": "s-out",
+          "phase": "abandoned",
+          "toolCallId": "h1",
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "abandonCause": "new",
+          "durationMs": 3
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600003,
+          "sessionId": "s-out",
+          "requestId": "req-1",
+          "action": "cleared",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": null,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false,
+          "clearCause": "new",
+          "durationMs": 3
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:handoff)",
+        "n": 2
+      },
+      {
+        "select": "event(schematic:handoff_request)",
+        "n": 2
+      }
+    ]
+  }
+}

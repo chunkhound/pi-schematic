@@ -1,0 +1,285 @@
+{
+  "id": "HR-CANCEL-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Budget exhaustion: five eligible nudged settled runs count once each and the fifth cancels the request (eligible null, counters at cancellation)",
+  "requirements": ["HR-CANCELLED", "WD-COUNTER", "WD-requested_handoff"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids"],
+  "given": {
+    "sessionId": "s-hr",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "go"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "advanceClock",
+      "ms": 8
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "requestId": "req-1",
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600008,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600008,
+          "sessionId": "s-hr",
+          "requestId": "req-1",
+          "action": "cancelled",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": null,
+          "enforcementAttempts": 5,
+          "maxAttempts": 5,
+          "readonly": false,
+          "durationMs": 8
+        }
+      }
+    ],
+    "observations": {
+      "host.notifications": [
+        {
+          "message": "Required handoff cancelled after 5 attempts without completion. Use /handoff <direction> again to retry.",
+          "type": "warning"
+        }
+      ]
+    }
+  }
+}

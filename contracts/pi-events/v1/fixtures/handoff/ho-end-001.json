@@ -1,0 +1,232 @@
+{
+  "id": "HO-END-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Completed at turn_start: rebuilt/handoff then completed with successorRan true, discard counts and duration; IDs join the persisted cut and successor",
+  "requirements": ["HO-END-COMPLETED", "HO-END-ONE-TERMINAL", "NB-REBUILD-handoff"],
+  "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "keep-SENTINEL-PAGE",
+        "content": "kept"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w2",
+      "args": {
+        "name": "drop-SENTINEL-PAGE",
+        "content": "dropped"
+      }
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "SENTINEL-TOPIC-HO"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "go",
+        "discardPages": ["drop-SENTINEL-PAGE"]
+      }
+    },
+    {
+      "act": "advanceClock",
+      "ms": 25
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ]
+    },
+    {
+      "act": "advanceClock",
+      "ms": 5
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "instructionBytes": 2,
+          "contextBytes": 0,
+          "discardRequested": 1,
+          "notebookPages": 2,
+          "topicSet": true
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600030,
+          "sessionId": "s-ho",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 1,
+          "epoch": 2,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600030,
+          "sessionId": "s-ho",
+          "phase": "completed",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "successorRan": true,
+          "pagesKept": 1,
+          "pagesDiscarded": 1,
+          "discardNotPersisted": 0,
+          "durationMs": 30
+        }
+      }
+    ],
+    "equal": [
+      [
+        "observation(host.branch).5.details.handoffId",
+        {
+          "$var": "H"
+        }
+      ],
+      [
+        "observation(host.branch).6.details.handoffId",
+        {
+          "$var": "H"
+        }
+      ]
+    ],
+    "observations": {
+      "host.branch": [
+        {
+          "type": "custom",
+          "customType": "notebook-entry"
+        },
+        {
+          "type": "custom",
+          "customType": "notebook-entry"
+        },
+        {
+          "type": "custom",
+          "customType": "notebook-generation"
+        },
+        {
+          "type": "custom",
+          "customType": "notebook-entry"
+        },
+        {
+          "type": "custom",
+          "customType": "notebook-generation"
+        },
+        {
+          "type": "compaction",
+          "details": {
+            "handoff": true,
+            "handoffId": {
+              "$var": "H"
+            }
+          }
+        },
+        {
+          "type": "custom_message",
+          "customType": "pi-schematic-handoff",
+          "details": {
+            "handoffId": {
+              "$var": "H"
+            }
+          }
+        },
+        {
+          "type": "custom_message",
+          "customType": "pi-schematic-handoff-note",
+          "details": {
+            "handoffId": {
+              "$var": "H"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

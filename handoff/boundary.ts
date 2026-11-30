@@ -41,6 +41,10 @@ import {
 } from "./format.js";
 import { HANDOFF_TOOL_NAME } from "./tool.js";
 import { settleExhaustsHandoffBudget } from "../watchdog.js";
+import { NO_FACT, emitFacts, type PublicFact } from "../events.js";
+import type { HandoffFailReason } from "../event-types.js";
+import { notebookRebuiltFact } from "../notebook/events.js";
+import { emitHandoffRefused, handoffDeclineKind, handoffTerminalFact, recordHandoffDecline, requestTerminalFact } from "./events.js";
 
 /**
  * Drafts that write `staged` as one boundary: notebook discard, cut, successor,
@@ -139,17 +143,45 @@ function finalizeHandoffState(state: SchematicState): void {
 function completeHandoff(state: SchematicState, ctx: ExtensionContext, staged: StagedHandoff, branch: readonly SessionEntry[], successorRan: boolean): void {
 	// Pages, epoch and watermark follow what pi actually persisted.
 	reconstructNotebook(state, branch);
+	const rebuilt = notebookRebuiltFact(state, ctx, "handoff");
 	// A later turn_end handler can keep the cut but drop the notebook rewrite, and
 	// can add a page named by the request after the boundary. Only a page the
 	// boundary's discard drafts removed could be missing from the rebuilt notebook,
 	// so the check covers exactly that set: a page created later is neither counted
 	// as discarded nor warned about.
 	const notDiscarded = staged.discardedPages.filter((name) => state.notebookPages.has(name));
+	// Public facts in contract §5 order, captured now and emitted after the UI reactions.
+	const facts = [
+		rebuilt,
+		requestTerminalFact(state, state.pendingRequestedHandoff, { action: "fulfilled", handoffId: staged.handoffId }),
+		handoffTerminalFact(state, staged, {
+			phase: "completed",
+			successorRan,
+			pagesKept: state.notebookPages.size,
+			pagesDiscarded: staged.discardedPages.length - notDiscarded.length,
+			discardNotPersisted: notDiscarded.length,
+		}),
+	];
 	finalizeHandoffState(state);
 	state.stagedHandoff = null;
 	if (!ctx.hasUI) {
+		emitFacts(facts);
 		return;
 	}
+	try {
+		notifyHandoffComplete(state, ctx, staged, successorRan, notDiscarded);
+	} finally {
+		emitFacts(facts);
+	}
+}
+
+function notifyHandoffComplete(
+	state: SchematicState,
+	ctx: ExtensionContext,
+	staged: StagedHandoff,
+	successorRan: boolean,
+	notDiscarded: readonly string[],
+): void {
 	ctx.ui.setStatus(STATUS_KEY_HANDOFF, undefined);
 	if (successorRan) {
 		const discarded = staged.discardedPages.length - notDiscarded.length;
@@ -176,7 +208,19 @@ function notifyHandoffFailure(ctx: ExtensionContext, reason: string, pendingRequ
 	ctx.ui.notify(`Handoff failed: ${reason}. The handoff can be retried.`, "error");
 }
 
-function failStagedHandoff(pi: ExtensionAPI, state: SchematicState, ctx: ExtensionContext, reason: string): void {
+/**
+ * Fail the staged handoff with `reason` (unchanged user-facing copy) and the typed `failReason`.
+ * `rebuilt` is the notebook rebuild fact of a submitted boundary, emitted before the terminal.
+ */
+function failStagedHandoff(
+	pi: ExtensionAPI,
+	state: SchematicState,
+	ctx: ExtensionContext,
+	reason: string,
+	failReason: Exclude<HandoffFailReason, "successor_not_persisted"> | null,
+	rebuilt: PublicFact = NO_FACT,
+): void {
+	const staged = state.stagedHandoff;
 	state.stagedHandoff = null;
 	state.handoffFailedInRun = true;
 	const request = state.pendingRequestedHandoff;
@@ -187,13 +231,23 @@ function failStagedHandoff(pi: ExtensionAPI, state: SchematicState, ctx: Extensi
 	}
 	const exhausted = request !== null && settleExhaustsHandoffBudget(request);
 	const pendingRequest = exhausted ? null : request;
-	// Never start a run from here: a cause that drops every cut (another
-	// extension's turn_end handler) would otherwise retry without bound.
-	pi.sendMessage(
-		{ customType: HANDOFF_FAILED_CUSTOM_TYPE, content: formatHandoffFailure(reason, pendingRequest !== null), display: true },
-		{ triggerTurn: false },
-	);
-	notifyHandoffFailure(ctx, reason, pendingRequest);
+	const facts = [
+		rebuilt,
+		staged === null || failReason === null
+			? NO_FACT
+			: handoffTerminalFact(state, staged, { phase: "failed", failReason, requestStillPending: pendingRequest !== null }),
+	];
+	try {
+		// Never start a run from here: a cause that drops every cut (another
+		// extension's turn_end handler) would otherwise retry without bound.
+		pi.sendMessage(
+			{ customType: HANDOFF_FAILED_CUSTOM_TYPE, content: formatHandoffFailure(reason, pendingRequest !== null), display: true },
+			{ triggerTurn: false },
+		);
+		notifyHandoffFailure(ctx, reason, pendingRequest);
+	} finally {
+		emitFacts(facts);
+	}
 }
 
 /**
@@ -212,9 +266,22 @@ function failLostSuccessor(
 	at: "turn_start" | "agent_settled",
 ): void {
 	reconstructNotebook(state, branch);
+	const facts = [
+		notebookRebuiltFact(state, ctx, "handoff"),
+		requestTerminalFact(state, state.pendingRequestedHandoff, { action: "cleared", clearCause: "successor_not_persisted", handoffId: staged.handoffId }),
+		handoffTerminalFact(state, staged, { phase: "failed", failReason: "successor_not_persisted" }),
+	];
 	finalizeHandoffState(state);
 	state.stagedHandoff = null;
 	state.handoffFailedInRun = true;
+	try {
+		reportLostSuccessor(pi, state, ctx, staged, at);
+	} finally {
+		emitFacts(facts);
+	}
+}
+
+function reportLostSuccessor(pi: ExtensionAPI, state: SchematicState, ctx: ExtensionContext, staged: StagedHandoff, at: "turn_start" | "agent_settled"): void {
 	const successor = buildNextUserMessage({ nextInstruction: staged.nextInstruction, context: staged.context });
 	pi.sendMessage(
 		{ customType: HANDOFF_FAILED_CUSTOM_TYPE, content: formatLostSuccessorFailure(REASON_SUCCESSOR_NOT_PERSISTED, successor), display: true },
@@ -242,14 +309,14 @@ function resolveStagedHandoff(pi: ExtensionAPI, state: SchematicState, ctx: Exte
 			// Still staged means no boundary was submitted (pi skipped turn_end, or building
 			// the drafts threw); only a settle fails it.
 			if (at === "agent_settled") {
-				failStagedHandoff(pi, state, ctx, REASON_NO_BOUNDARY);
+				failStagedHandoff(pi, state, ctx, REASON_NO_BOUNDARY, "no_boundary");
 			}
 			return;
 		case "declined":
 			if (staged.declineReason === null) {
 				throw new Error("Declined handoff has no decline reason.");
 			}
-			failStagedHandoff(pi, state, ctx, staged.declineReason);
+			failStagedHandoff(pi, state, ctx, staged.declineReason, handoffDeclineKind(staged));
 			return;
 		case "submitted": {
 			const branch = ctx.sessionManager.getBranch();
@@ -261,23 +328,29 @@ function resolveStagedHandoff(pi: ExtensionAPI, state: SchematicState, ctx: Exte
 			} else {
 				// A later turn_end handler can drop the cut but keep the notebook drafts.
 				reconstructNotebook(state, branch);
-				failStagedHandoff(pi, state, ctx, REASON_NOT_PERSISTED);
+				failStagedHandoff(pi, state, ctx, REASON_NOT_PERSISTED, "not_persisted", notebookRebuiltFact(state, ctx, "handoff"));
 			}
 			return;
 		}
 	}
 }
 
-function declineReason(event: TurnEndEvent, ctx: ExtensionContext, staged: StagedHandoff): string | null {
+/** Why `turn_end` declines the cut: the user-facing reason and its typed public kind. */
+interface Decline {
+	reason: string;
+	kind: "aborted" | "turn_failed" | "result_missing";
+}
+
+function declineReason(event: TurnEndEvent, ctx: ExtensionContext, staged: StagedHandoff): Decline | null {
 	if (ctx.signal?.aborted === true || event.outcome === "aborted") {
-		return REASON_ABORTED;
+		return { reason: REASON_ABORTED, kind: "aborted" };
 	}
 	if (event.outcome === "error") {
-		return REASON_TURN_FAILED;
+		return { reason: REASON_TURN_FAILED, kind: "turn_failed" };
 	}
 	const result = event.toolResults.find((toolResult) => toolResult.toolCallId === staged.toolCallId);
 	if (!result || result.isError) {
-		return REASON_RESULT_MISSING;
+		return { reason: REASON_RESULT_MISSING, kind: "result_missing" };
 	}
 	return null;
 }
@@ -294,6 +367,7 @@ export function registerHandoffBoundary(pi: ExtensionAPI, state: SchematicState)
 			return;
 		}
 		state.handoffRefusals.clear();
+		state.handoffRefusalReasons.clear();
 		const calls = event.message.content.filter((block) => block.type === "toolCall");
 		const handoffCalls = calls.filter((call) => call.name === HANDOFF_TOOL_NAME);
 		if (handoffCalls.length === 0) {
@@ -305,14 +379,16 @@ export function registerHandoffBoundary(pi: ExtensionAPI, state: SchematicState)
 		const alone = handoffCalls.length === calls.length;
 		for (const call of alone ? handoffCalls.slice(1) : handoffCalls) {
 			state.handoffRefusals.set(call.id, alone ? HANDOFF_EXTRA_CALL_REFUSAL : HANDOFF_NOT_ALONE_REFUSAL);
+			state.handoffRefusalReasons.set(call.id, alone ? "extra_call" : "not_alone");
 		}
 	});
 
-	pi.on("tool_call", (event) => {
+	pi.on("tool_call", (event, ctx) => {
 		const reason =
 			state.handoffRefusals.get(event.toolCallId) ??
 			(event.toolName === HANDOFF_TOOL_NAME && state.handoffFailedInRun ? HANDOFF_FAILED_IN_RUN_REFUSAL : undefined);
 		if (reason !== undefined) {
+			emitHandoffRefused(state, ctx, event.toolCallId, state.handoffRefusalReasons.get(event.toolCallId) ?? "failed_in_run");
 			return { block: true, reason, terminate: true };
 		}
 		return undefined;
@@ -320,14 +396,16 @@ export function registerHandoffBoundary(pi: ExtensionAPI, state: SchematicState)
 
 	pi.on("turn_end", (event, ctx) => {
 		state.handoffRefusals.clear();
+		state.handoffRefusalReasons.clear();
 		const staged = state.stagedHandoff;
 		if (staged?.phase !== "staged") {
 			return undefined;
 		}
-		const reason = declineReason(event, ctx, staged);
-		if (reason !== null) {
+		const decline = declineReason(event, ctx, staged);
+		if (decline !== null) {
 			staged.phase = "declined";
-			staged.declineReason = reason;
+			staged.declineReason = decline.reason;
+			recordHandoffDecline(staged, decline.kind);
 			return undefined;
 		}
 		const { drafts, discardedPages } = buildHandoffBoundaryDrafts(state, staged);

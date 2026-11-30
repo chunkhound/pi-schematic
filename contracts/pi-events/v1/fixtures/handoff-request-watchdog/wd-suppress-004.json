@@ -1,0 +1,300 @@
+{
+  "$comment": "Direct budget-exhausted suppression fixture (plan section 4 WD-*). After cancellation no requested_handoff nudge is injected or reported; the following default nudge is a real injection (ctx.afterCancel), the throttled one is not (ctx.afterCancelThrottled empty).",
+  "id": "WD-SUPPRESS-004",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Budget exhaustion: five eligible nudged runs cancel the request at the fifth settle; a repeated settle and a settle after cancellation emit nothing; the next context hook emits only the ordinary default nudge (no requested_handoff fact), and the next is throttled with no event",
+  "requirements": ["WD-SUPPRESSED", "WD-COUNTER"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids"],
+  "given": {
+    "sessionId": "s-wd",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "SENTINEL-DIR-WD"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.run1"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {},
+      "as": "settle.run1"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.run2"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {},
+      "as": "settle.run2"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.run3"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {},
+      "as": "settle.run3"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.run4"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {},
+      "as": "settle.run4"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.run5"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {},
+      "as": "settle.run5"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {},
+      "as": "settle.repeat"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.afterCancel"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.afterCancelThrottled"
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {},
+      "as": "settle.afterCancel"
+    }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "requestId": "req-1",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false,
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human"
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false,
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false,
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false,
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false,
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false,
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "requestId": "req-1",
+          "eligible": null,
+          "enforcementAttempts": 5,
+          "maxAttempts": 5,
+          "readonly": false,
+          "durationMs": 0,
+          "source": "command",
+          "instructionSource": "human",
+          "action": "cancelled"
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "contextPercent": 30,
+          "topicSet": false,
+          "readonly": false,
+          "kind": "default",
+          "handoffRequiredNow": false,
+          "eligible": true
+        }
+      }
+    ],
+    "observations": {
+      "ctx.run1": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": "A real handoff is required in this session now.\nDo not perform the new instruction here — this context is discarded at compaction.\nSave durable findings to the notebook if needed, then call handoff with only the remaining context.\nThe successor receives the instruction verbatim."
+        }
+      ],
+      "settle.run1": {
+        "ok": true,
+        "value": [null, null]
+      },
+      "ctx.run2": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": "A real handoff is required in this session now.\nDo not perform the new instruction here — this context is discarded at compaction.\nSave durable findings to the notebook if needed, then call handoff with only the remaining context.\nThe successor receives the instruction verbatim."
+        }
+      ],
+      "settle.run2": {
+        "ok": true,
+        "value": [null, null]
+      },
+      "ctx.run3": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": "A real handoff is required in this session now.\nDo not perform the new instruction here — this context is discarded at compaction.\nSave durable findings to the notebook if needed, then call handoff with only the remaining context.\nThe successor receives the instruction verbatim."
+        }
+      ],
+      "settle.run3": {
+        "ok": true,
+        "value": [null, null]
+      },
+      "ctx.run4": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": "A real handoff is required in this session now.\nDo not perform the new instruction here — this context is discarded at compaction.\nSave durable findings to the notebook if needed, then call handoff with only the remaining context.\nThe successor receives the instruction verbatim."
+        }
+      ],
+      "settle.run4": {
+        "ok": true,
+        "value": [null, null]
+      },
+      "ctx.run5": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": "A real handoff is required in this session now.\nDo not perform the new instruction here — this context is discarded at compaction.\nSave durable findings to the notebook if needed, then call handoff with only the remaining context.\nThe successor receives the instruction verbatim."
+        }
+      ],
+      "settle.run5": {
+        "ok": true,
+        "value": [null, null]
+      },
+      "settle.repeat": {
+        "ok": true,
+        "value": [null, null]
+      },
+      "ctx.afterCancel": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": "Context at 30% — choose your next step by topic fit.\nNo active notebook topic is set. Assign a short stable topic soon. If the work stays within that topic, prefer spawn for noisy subtasks. If the work shifts beyond it, prefer a deliberate handoff."
+        }
+      ],
+      "ctx.afterCancelThrottled": [],
+      "settle.afterCancel": {
+        "ok": true,
+        "value": [null, null]
+      },
+      "host.notifications": [
+        {
+          "message": "Required handoff cancelled after 5 attempts without completion. Use /handoff <direction> again to retry.",
+          "type": "warning"
+        }
+      ]
+    }
+  }
+}

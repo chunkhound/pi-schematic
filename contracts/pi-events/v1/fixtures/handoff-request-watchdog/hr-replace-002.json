@@ -1,0 +1,57 @@
+{
+  "id": "HR-REPLACE-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "/handoff while a handoff is staged throws unchanged and opens or closes no request",
+  "requirements": ["HR-REPLACE-ORDER"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids"],
+  "given": {
+    "sessionId": "s-hr",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "first"
+    },
+    {
+      "act": "tool",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {}
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "second"
+    }
+  ],
+  "assert": {
+    "terminals": "atMostOne",
+    "count": [
+      {
+        "select": "event(schematic:handoff_request)",
+        "n": 1
+      }
+    ],
+    "observations": {
+      "command.handoff": {
+        "ok": false,
+        "error": "A handoff is in progress; wait for it to complete before requesting another handoff."
+      }
+    }
+  }
+}

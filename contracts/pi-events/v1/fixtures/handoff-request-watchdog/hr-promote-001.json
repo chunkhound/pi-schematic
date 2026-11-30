@@ -1,0 +1,116 @@
+{
+  "id": "HR-PROMOTE-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "An eligible human topic boundary in readonly is promoted (topic_boundary/model, eligible true), nudged requested_handoff, and staged handoffs carry trigger requested / source model",
+  "requirements": ["HR-PROMOTED", "WD-requested_handoff", "HR-CLEARED-tree"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids"],
+  "given": {
+    "sessionId": "s-hr",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "SENTINEL-A"
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "SENTINEL-B"
+    },
+    {
+      "act": "contextHook"
+    },
+    {
+      "act": "navigateTree",
+      "to": "root"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL", "sentinel"],
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "requestId": "req-1",
+          "action": "promoted",
+          "source": "topic_boundary",
+          "instructionSource": "model",
+          "eligible": true,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": true
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "kind": "requested_handoff",
+          "handoffRequiredNow": true,
+          "eligible": true,
+          "contextPercent": 30,
+          "topicSet": true,
+          "readonly": true
+        }
+      },
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "requestId": "req-1",
+          "action": "cleared",
+          "source": "topic_boundary",
+          "instructionSource": "model",
+          "eligible": null,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": true,
+          "clearCause": "tree",
+          "durationMs": 0
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-hr",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "tree"
+        }
+      }
+    ]
+  }
+}

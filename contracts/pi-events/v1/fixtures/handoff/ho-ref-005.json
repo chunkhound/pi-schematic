@@ -1,0 +1,77 @@
+{
+  "id": "HO-REF-005",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Precedence: a not-alone handoff in readonly is refused not_alone by the boundary handler, never also readonly_blocked",
+  "requirements": ["HO-REF-PRECEDENCE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "r1",
+          "name": "read"
+        },
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "go"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "refused",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": true,
+          "handoffId": null,
+          "refuseReason": "not_alone"
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:handoff)",
+        "n": 1
+      }
+    ],
+    "absent": ["event(schematic:readonly_guard)"]
+  }
+}

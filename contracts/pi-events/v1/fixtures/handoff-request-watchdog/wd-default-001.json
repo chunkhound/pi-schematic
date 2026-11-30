@@ -1,0 +1,107 @@
+{
+  "id": "WD-DEFAULT-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Default nudges fire once per band crossing; throttled and below-30% contexts emit nothing",
+  "requirements": ["WD-default", "WD-SUPPRESSED"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-wd",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 10000,
+      "percent": 10,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.low"
+    },
+    {
+      "act": "setContextUsage",
+      "usage": {
+        "tokens": 70000,
+        "percent": 35,
+        "contextWindow": 200000
+      }
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.b0"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.throttled"
+    },
+    {
+      "act": "setContextUsage",
+      "usage": {
+        "tokens": 110000,
+        "percent": 55.5,
+        "contextWindow": 200000
+      }
+    },
+    {
+      "act": "command",
+      "name": "notebook",
+      "args": "t"
+    },
+    {
+      "act": "contextHook",
+      "as": "ctx.b1"
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "trace": [
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "kind": "default",
+          "handoffRequiredNow": false,
+          "eligible": true,
+          "contextPercent": 35,
+          "topicSet": false,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:watchdog",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-wd",
+          "kind": "default",
+          "handoffRequiredNow": false,
+          "eligible": true,
+          "contextPercent": 55.5,
+          "topicSet": true,
+          "readonly": false
+        }
+      }
+    ],
+    "observations": {
+      "ctx.low": [],
+      "ctx.throttled": [],
+      "ctx.b0": [
+        {
+          "customType": "pi-schematic-watchdog",
+          "content": {
+            "$any": "string"
+          }
+        }
+      ]
+    }
+  }
+}

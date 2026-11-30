@@ -12,8 +12,11 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { isHandoffEligible } from "./handoff/eligibility.js";
 import { HANDOFF_REQUIRED_STATUS } from "./handoff/copy.js";
 import { buildReadonlyBoundaryPromotionNotification } from "./notifications.js";
-import { newRequestedHandoff, type SchematicState } from "./state.js";
+import type { SchematicState } from "./state.js";
 import { STATUS_KEY_HANDOFF } from "./tui.js";
+import { MAX_HANDOFF_ATTEMPTS } from "./watchdog.js";
+import { emitFacts } from "./events.js";
+import { createRequestedHandoff, requestStartFact } from "./handoff/events.js";
 
 /** Can the queued human-set topic boundary be promoted to a handoff bypass right now? */
 export function canPromoteBoundary(state: SchematicState, usage: ReturnType<ExtensionContext["getContextUsage"]>): boolean {
@@ -31,15 +34,23 @@ export function discardNonHumanBoundary(state: SchematicState): boolean {
 	return true;
 }
 
-/** Create pendingRequestedHandoff from the queued topic boundary and notify the user. */
-export function promoteBoundary(state: SchematicState, ctx: ExtensionContext): void {
+/**
+ * Create pendingRequestedHandoff from the queued topic boundary and notify the user. `eligible` is
+ * the eligibility of the usage sample the caller's promotion decision already read (null if none).
+ */
+export function promoteBoundary(state: SchematicState, ctx: ExtensionContext, eligible: boolean | null = null): void {
 	// A topic boundary carries no human direction, so the model must supply the instruction.
-	state.pendingRequestedHandoff = newRequestedHandoff(null);
-	if (ctx.hasUI) {
-		if (ctx.ui.theme) {
-			ctx.ui.setStatus(STATUS_KEY_HANDOFF, ctx.ui.theme.fg("accent", HANDOFF_REQUIRED_STATUS));
+	const request = createRequestedHandoff(ctx, null, "topic_boundary", MAX_HANDOFF_ATTEMPTS);
+	state.pendingRequestedHandoff = request;
+	try {
+		if (ctx.hasUI) {
+			if (ctx.ui.theme) {
+				ctx.ui.setStatus(STATUS_KEY_HANDOFF, ctx.ui.theme.fg("accent", HANDOFF_REQUIRED_STATUS));
+			}
+			ctx.ui.notify(buildReadonlyBoundaryPromotionNotification(), "warning");
 		}
-		ctx.ui.notify(buildReadonlyBoundaryPromotionNotification(), "warning");
+	} finally {
+		emitFacts([requestStartFact(state, request, eligible)]);
 	}
 }
 

@@ -1,0 +1,83 @@
+{
+  "id": "HO-REF-004",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "In readonly without a request, handoff is refused readonly_blocked and reported only as the handoff fact",
+  "requirements": ["HO-REF-readonly_blocked", "HO-REF-PRECEDENCE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "go"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "refused",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": true,
+          "handoffId": null,
+          "refuseReason": "readonly_blocked"
+        }
+      }
+    ],
+    "absent": ["event(schematic:readonly_guard)", "event(schematic:handoff,staged)"],
+    "count": [
+      {
+        "select": "event(schematic:handoff)",
+        "n": 1
+      }
+    ],
+    "observations": {
+      "tool.h1": {
+        "ok": true,
+        "value": {
+          "blocked": true,
+          "reason": "Readonly mode: handoff blocked until an explicit /handoff or an eligible human topic boundary enables the temporary exception. Use spawn for same-topic delegation.",
+          "terminate": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "id": "HO-REJ-003",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Unavailable usage is rejected usage_unavailable with contextTokens null; a pending request adds enforcementAttempts and the request-pending error",
+  "requirements": ["HO-REJ-usage_unavailable"],
+  "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "idPrefix": "req-",
+    "contextUsage": null
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "command",
+      "name": "handoff",
+      "args": "SENTINEL-DIR-REJ"
+    },
+    {
+      "act": "tool",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {}
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "atMostOne",
+    "forbidPayloadText": ["SENTINEL-DIR-REJ"],
+    "trace": [
+      {
+        "channel": "schematic:handoff_request",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "requestId": "req-1",
+          "action": "requested",
+          "source": "command",
+          "instructionSource": "human",
+          "eligible": false,
+          "enforcementAttempts": 0,
+          "maxAttempts": 5,
+          "readonly": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "rejected",
+          "toolCallId": "h1",
+          "trigger": "requested",
+          "instructionSource": "human",
+          "readonly": false,
+          "handoffId": null,
+          "rejectReason": "usage_unavailable",
+          "contextTokens": null,
+          "contextPercent": null,
+          "enforcementAttempts": 0
+        }
+      }
+    ],
+    "observations": {
+      "tool.h1": {
+        "ok": false,
+        "error": "Handoff failed \u2014 Context usage unavailable; handoff rejected. Continue working and retry.. The required handoff remains pending; retry when context usage is eligible."
+      }
+    }
+  }
+}

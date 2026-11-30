@@ -1,0 +1,144 @@
+{
+  "id": "HO-END-008",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A cut persisted without its successor: rebuilt/handoff, failed successor_not_persisted (contextCut true, request not pending); the turn_start path aborts the run",
+  "requirements": ["HO-END-FAIL-successor_not_persisted", "HO-END-ONE-TERMINAL"],
+  "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "assistantMessage",
+      "calls": [
+        {
+          "id": "h1",
+          "name": "handoff"
+        }
+      ]
+    },
+    {
+      "act": "modelToolCall",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "go"
+      }
+    },
+    {
+      "act": "endTurn",
+      "toolResults": [
+        {
+          "callId": "h1"
+        }
+      ],
+      "drop": "successor"
+    },
+    {
+      "act": "advanceClock",
+      "ms": 3
+    },
+    {
+      "act": "hostEvent",
+      "event": "turn_start",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    },
+    {
+      "act": "hostEvent",
+      "event": "agent_settled",
+      "payload": {}
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "exactlyOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "instructionBytes": 2,
+          "contextBytes": 0,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:notebook",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600003,
+          "sessionId": "s-ho",
+          "op": "rebuilt",
+          "origin": "parent",
+          "spawnId": null,
+          "pageCount": 0,
+          "epoch": 0,
+          "rebuildCause": "handoff"
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600003,
+          "sessionId": "s-ho",
+          "phase": "failed",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": {
+            "$var": "H"
+          },
+          "failReason": "successor_not_persisted",
+          "contextCut": true,
+          "requestStillPending": false,
+          "durationMs": 3
+        }
+      }
+    ],
+    "equal": [
+      [
+        "observation(host.branch).0.details.handoffId",
+        {
+          "$var": "H"
+        }
+      ]
+    ],
+    "observations": {
+      "host.aborts": 1
+    }
+  }
+}

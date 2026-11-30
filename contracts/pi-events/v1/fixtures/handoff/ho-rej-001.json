@@ -1,0 +1,92 @@
+{
+  "id": "HO-REJ-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A second handoff while one is staged is rejected already_staged (no usage fields) and does not end the staged lifecycle",
+  "requirements": ["HO-REJ-already_staged", "HO-REJ-NO-TERMINATE-STAGED", "HO-STAGE-NO-EARLY-TERMINAL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-ho",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "contextUsage": {
+      "tokens": 60000,
+      "percent": 30,
+      "contextWindow": 200000
+    }
+  },
+  "steps": [
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "handoff",
+      "callId": "h1",
+      "args": {
+        "nextInstruction": "first"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "handoff",
+      "callId": "h2",
+      "args": {
+        "nextInstruction": "second"
+      }
+    }
+  ],
+  "assert": {
+    "noUnexpectedEvents": true,
+    "terminals": "atMostOne",
+    "trace": [
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "staged",
+          "toolCallId": "h1",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": {
+            "$any": "id"
+          },
+          "contextTokens": 60000,
+          "contextPercent": 30,
+          "instructionBytes": 5,
+          "contextBytes": 0,
+          "discardRequested": 0,
+          "notebookPages": 0,
+          "topicSet": false
+        }
+      },
+      {
+        "channel": "schematic:handoff",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-ho",
+          "phase": "rejected",
+          "toolCallId": "h2",
+          "trigger": "model",
+          "instructionSource": "model",
+          "readonly": false,
+          "handoffId": null,
+          "rejectReason": "already_staged"
+        }
+      }
+    ],
+    "absent": ["event(schematic:handoff,completed)", "event(schematic:handoff,failed)", "event(schematic:handoff,abandoned)"],
+    "observations": {
+      "tool.h2": {
+        "ok": false,
+        "error": "A handoff is already staged in this turn; wait for it to complete."
+      }
+    }
+  }
+}
