@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { disposeChildProgress, type SchematicState } from "../state.js";
 import { Type } from "typebox";
 import { DEFAULT_SPAWN_STALE_MS, type SpawnProgressSnapshot } from "./progress.js";
@@ -49,8 +50,8 @@ function statusRows(monitors: [string, SpawnMonitor][]): string {
 		);
 		return { label: progressLabel(id), detail: parts.join(" · ") };
 	});
-	const width = Math.max(...rows.map((row) => row.label.length));
-	const lines = rows.map((row) => `${row.label.padEnd(width)}   ${row.detail}`);
+	const width = Math.max(...rows.map((row) => visibleWidth(row.label)));
+	const lines = rows.map((row) => `${row.label}${" ".repeat(width - visibleWidth(row.label))}   ${row.detail}`);
 	if (monitors.length > STATUS_ROWS_MAX) {
 		lines.push(`+${monitors.length - STATUS_ROWS_MAX} more`);
 	}

@@ -37,7 +37,8 @@ function toolSummary(tools: string[]): string | undefined {
 	return tools.length > 1 ? `${first} +${tools.length - 1}` : first;
 }
 
-function phaseWord(phase: ProgressLineInput["phase"]): string {
+// Retry returns its own head before reaching here, so this takes only the non-retry phases.
+function phaseWord(phase: Exclude<ProgressLineInput["phase"], "retry">): string {
 	switch (phase) {
 		case "starting":
 			return "starting";
@@ -48,7 +49,6 @@ function phaseWord(phase: ProgressLineInput["phase"]): string {
 		case "settling":
 			return "settling";
 		case "tool":
-		case "retry":
 			return "tool";
 	}
 }

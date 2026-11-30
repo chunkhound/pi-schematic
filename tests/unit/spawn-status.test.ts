@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { visibleWidth } from "@earendil-works/pi-tui";
 import { createState } from "../../state.js";
 import { registerSpawnProgress } from "../../spawn/status.js";
 import type { SpawnProgressSnapshot } from "../../spawn/progress.js";
@@ -127,6 +128,17 @@ test("slash status renders one aligned row per running child in the inline words
 	]);
 	const lines = (await statusNotice(pi)).split("\n");
 	expect(lines).toStrictEqual(["researcher   ◐ quiet 5m · still running · last: rg · elapsed 12m", "writer       ● thinking · active 3s ago · elapsed 1m12s"]);
+});
+
+test("slash status aligns wide labels by visible width, not code units", async () => {
+	const pi = await rowHost([
+		["中文", quietRunning],
+		["ab", { ...quietRunning, warning: false, quietMs: 3000, elapsedMs: 72000, activeTools: [], phase: "model" }],
+	]);
+	const lines = (await statusNotice(pi)).split("\n");
+	// "中文" is 2 code units but 4 columns; the detail column must start at the same visible column on both rows.
+	const column = (line: string) => visibleWidth(line.slice(0, line.includes("◐") ? line.indexOf("◐") : line.indexOf("●")));
+	expect(new Set(lines.map(column)).size).toBe(1);
 });
 
 test("slash status shows ten rows then +N more", async () => {

@@ -1,12 +1,14 @@
 import { createExtensionRuntime } from "@earendil-works/pi-coding-agent";
+import { visibleWidth as visibleWidthForLine } from "@earendil-works/pi-tui";
 import { expect, test, vi } from "vitest";
-import { progressLabel, formatSpawnProgress } from "../../spawn/progress-display.js";
+import { boundRaw, progressLabel, formatSpawnProgress } from "../../spawn/progress-display.js";
 import { createState } from "../../state.js";
 import { registerSpawnProgress } from "../../spawn/status.js";
 import type { SpawnProgressSnapshot } from "../../spawn/progress.js";
 import { createSession, createToolContext, createUIContext } from "./helpers.js";
 import { createTestHost, getTool } from "./test-host.js";
 import { isRecord } from "../assertions.js";
+import { formatProgressLine, type ProgressLineInput } from "../../spawn/progress-line.js";
 
 function statusText(result: unknown): string {
 	if (!isRecord(result) || !Array.isArray(result.content) || !isRecord(result.content[0]) || typeof result.content[0].text !== "string") {
@@ -104,7 +106,9 @@ test("index-level: hostile model id never reaches live progress payloads raw", a
 		registerSpawnProgress(api, state);
 	});
 	void executeSpawn("child", pi, ctx, state, { prompt: "p" }, new AbortController().signal, updates, "off", factory);
-	await Promise.resolve();
+	await vi.waitFor(() => {
+		expect([...notify.mock.calls, ...setStatus.mock.calls, ...updates.mock.calls].length).toBeGreaterThan(0);
+	});
 	const texts = [...notify.mock.calls.map((c) => c[0]), ...setStatus.mock.calls.map((c) => c[1]), ...updates.mock.calls.map((c) => statusText(c[0]))];
 	expect(texts.length).toBeGreaterThan(0);
 	for (const text of texts) {
@@ -112,9 +116,6 @@ test("index-level: hostile model id never reaches live progress payloads raw", a
 		expect(text).not.toContain("\n");
 	}
 });
-
-import { formatProgressLine, type ProgressLineInput } from "../../spawn/progress-line.js";
-import { visibleWidth as visibleWidthForLine } from "@earendil-works/pi-tui";
 
 const lineBase: ProgressLineInput = { phase: "tool", quietMs: 3000, elapsedMs: 72000, staleMs: 300000, tools: ["rg"], fresh: true };
 
@@ -175,4 +176,16 @@ test("line: narrow width keeps marker and quiet label, drops elapsed then step",
 	expect(formatProgressLine(quiet, 20).text.startsWith("◐ quiet 5m")).toBe(true);
 	const active = formatProgressLine({ ...lineBase }, 24).text;
 	expect(active).toBe("● rg · active 3s ago");
+});
+
+test("boundRaw never splits a surrogate pair when truncating", () => {
+	// 147 ASCII units then an astral emoji (2 UTF-16 units) straddles the 148-unit cut.
+	const value = `${"a".repeat(147)}😀${"b".repeat(30)}`;
+	const out = boundRaw(value);
+	expect(out).toMatch(/\[truncated\]$/);
+	const hasLoneHighSurrogate = Array.from({ length: out.length }, (_, i) => {
+		const code = out.charCodeAt(i);
+		return code >= 0xd800 && code <= 0xdbff && !(out.charCodeAt(i + 1) >= 0xdc00 && out.charCodeAt(i + 1) <= 0xdfff);
+	}).some(Boolean);
+	expect(hasLoneHighSurrogate).toBe(false);
 });
