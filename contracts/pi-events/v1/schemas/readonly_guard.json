@@ -1,0 +1,608 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/readonly_guard.json",
+  "title": "schematic:readonly_guard",
+  "description": "One actual readonly guard decision. allow and sandbox occur for bash only. enforcement is the observed guard posture, not machine capability or proof a blocked call launched a sandbox. Unprobed tool/invalid-input blocks report classifier_only without probing; this does not assert OS sandbox unavailability (contract section 3.6).",
+  "oneOf": [
+    {
+      "title": "tool block, classifier only (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "tool", "decision", "blockKind"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "classifier_only"
+        },
+        "tool": {
+          "enum": ["write", "edit", "powershell"]
+        },
+        "decision": {
+          "type": "string",
+          "const": "block"
+        },
+        "blockKind": {
+          "type": "string",
+          "const": "tool"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "tool block, os sandbox (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "sandbox", "tool", "decision", "blockKind"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "enum": ["write", "edit", "powershell"]
+        },
+        "decision": {
+          "type": "string",
+          "const": "block"
+        },
+        "blockKind": {
+          "type": "string",
+          "const": "tool"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "bash block, classifier only (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "tool", "decision", "blockKind"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "classifier_only"
+        },
+        "tool": {
+          "type": "string",
+          "const": "bash"
+        },
+        "decision": {
+          "type": "string",
+          "const": "block"
+        },
+        "blockKind": {
+          "enum": ["classifier", "shell_launch", "invalid_input"]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "bash block, os sandbox (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "sandbox", "tool", "decision", "blockKind"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "type": "string",
+          "const": "bash"
+        },
+        "decision": {
+          "type": "string",
+          "const": "block"
+        },
+        "blockKind": {
+          "enum": ["classifier", "shell_launch", "invalid_input"]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "bash sandboxed (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "sandbox", "tool", "decision"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "type": "string",
+          "const": "bash"
+        },
+        "decision": {
+          "type": "string",
+          "const": "sandbox"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "bash allowed (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "tool", "decision"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "classifier_only"
+        },
+        "tool": {
+          "type": "string",
+          "const": "bash"
+        },
+        "decision": {
+          "type": "string",
+          "const": "allow"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "tool block, classifier only (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "tool", "decision", "blockKind"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "classifier_only"
+        },
+        "tool": {
+          "enum": ["write", "edit", "powershell"]
+        },
+        "decision": {
+          "type": "string",
+          "const": "block"
+        },
+        "blockKind": {
+          "type": "string",
+          "const": "tool"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "tool block, os sandbox (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "sandbox", "tool", "decision", "blockKind"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "enum": ["write", "edit", "powershell"]
+        },
+        "decision": {
+          "type": "string",
+          "const": "block"
+        },
+        "blockKind": {
+          "type": "string",
+          "const": "tool"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "bash block, classifier only (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "tool", "decision", "blockKind"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "classifier_only"
+        },
+        "tool": {
+          "type": "string",
+          "const": "bash"
+        },
+        "decision": {
+          "type": "string",
+          "const": "block"
+        },
+        "blockKind": {
+          "enum": ["classifier", "shell_launch", "invalid_input"]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "bash block, os sandbox (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "sandbox", "tool", "decision", "blockKind"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "type": "string",
+          "const": "bash"
+        },
+        "decision": {
+          "type": "string",
+          "const": "block"
+        },
+        "blockKind": {
+          "enum": ["classifier", "shell_launch", "invalid_input"]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "bash sandboxed (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "sandbox", "tool", "decision"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "os_sandbox"
+        },
+        "sandbox": {
+          "enum": ["sandbox-exec", "bwrap"]
+        },
+        "tool": {
+          "type": "string",
+          "const": "bash"
+        },
+        "decision": {
+          "type": "string",
+          "const": "sandbox"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "bash allowed (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "origin", "spawnId", "enforcement", "tool", "decision"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enforcement": {
+          "type": "string",
+          "const": "classifier_only"
+        },
+        "tool": {
+          "type": "string",
+          "const": "bash"
+        },
+        "decision": {
+          "type": "string",
+          "const": "allow"
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

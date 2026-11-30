@@ -1,0 +1,318 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/fixture.schema.json",
+  "title": "pi-events/v1 conformance fixture (protocol 1)",
+  "description": "Grammar of one fixture file. Semantics: assertions.md; actions and observers: adapter-protocol.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "contract", "protocol", "title", "requirements", "requires", "steps", "assert"],
+  "properties": {
+    "$comment": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]*(-[A-Z0-9]+)*-[0-9]{3}$"
+    },
+    "contract": {
+      "const": "pi-events/v1"
+    },
+    "protocol": {
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "requirements": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]+(-[A-Za-z0-9_]+)+$"
+      }
+    },
+    "requires": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*$"
+      }
+    },
+    "given": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$"
+        },
+        "newSessionIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "clock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["epochMs", "monotonicMs"],
+          "properties": {
+            "epochMs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "monotonicMs": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "idPrefix": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]+$"
+        },
+        "contextUsage": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tokens": {
+                  "type": ["number", "null"]
+                },
+                "percent": {
+                  "type": ["number", "null"]
+                },
+                "contextWindow": {
+                  "type": "number"
+                }
+              }
+            }
+          ]
+        },
+        "hasUI": {
+          "type": "boolean"
+        },
+        "sessionUnavailable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "observerModes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "observers"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "observers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["behavior"],
+              "properties": {
+                "behavior": {
+                  "enum": ["recorder", "thrower", "mutator", "retainer", "async-gated"]
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^(/[^/]*)*$"
+                  }
+                }
+              }
+            }
+          },
+          "faults": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": ["transport-throws"]
+            }
+          }
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["act"],
+        "properties": {
+          "act": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9]*$"
+          }
+        }
+      }
+    },
+    "assert": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "type": "boolean"
+        },
+        "trace": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["channel", "payload"],
+            "properties": {
+              "channel": {
+                "type": "string"
+              },
+              "payload": {}
+            }
+          }
+        },
+        "noUnexpectedEvents": {
+          "type": "boolean"
+        },
+        "absent": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^event\\([a-z_:-]+(,[A-Za-z0-9_.-]+)?\\)(\\[[0-9]+\\])?$"
+          }
+        },
+        "count": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["select", "n"],
+            "properties": {
+              "select": {
+                "type": "string",
+                "pattern": "^event\\([a-z_:-]+(,[A-Za-z0-9_.-]+)?\\)(\\[[0-9]+\\])?$"
+              },
+              "n": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "string",
+              "pattern": "^event\\([a-z_:-]+(,[A-Za-z0-9_.-]+)?\\)(\\[[0-9]+\\])?$"
+            }
+          }
+        },
+        "bind": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(event\\([a-z_:-]+(,[A-Za-z0-9_.-]+)?\\)(\\[[0-9]+\\])?|observation\\([A-Za-z0-9_.-]+\\))(\\.[A-Za-z0-9_-]+)*$"
+          }
+        },
+        "equal": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(event\\([a-z_:-]+(,[A-Za-z0-9_.-]+)?\\)(\\[[0-9]+\\])?|observation\\([A-Za-z0-9_.-]+\\))(\\.[A-Za-z0-9_-]+)*$"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["$var"],
+                  "properties": {
+                    "$var": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["$literal"],
+                  "properties": {
+                    "$literal": {}
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "forbidPayloadText": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "terminals": {
+          "enum": ["exactlyOne", "atMostOne"]
+        },
+        "allEvents": {},
+        "observations": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "observerIsolation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sameObservations": {
+              "type": "boolean"
+            },
+            "sameEvents": {
+              "type": "boolean"
+            },
+            "sameListenerViews": {
+              "type": "boolean"
+            },
+            "mutationsRejected": {
+              "type": "boolean"
+            },
+            "freshPayloads": {
+              "type": "boolean"
+            },
+            "deepFrozen": {
+              "type": "boolean"
+            },
+            "asyncObserversNotAwaited": {
+              "type": "boolean"
+            },
+            "retainedUnchanged": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -22,6 +22,10 @@ lib-cov
 coverage
 *.lcov
 
+# Vitest JSON results and the pi-events conformance report (scripts/conformance-report.mjs)
+test-results/
+conformance-report.json
+
 # nyc test coverage
 .nyc_output
 

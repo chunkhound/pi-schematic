@@ -25,12 +25,18 @@ import {
 	isJsonObject,
 	parseBarrierReport,
 	parseProbeRecord,
+	EVENTS_LOG_ENV_VAR,
+	EVENTS_OBSERVERS_ENV_VAR,
+	parseObservedEventRecord,
 	PROBE_BARRIER_STATUS_KEY,
 	PROBE_COMMAND,
 	PROBE_LOG_ENV_VAR,
 	PROBE_MODEL_ID,
+	PROBE_PING_CHANNEL,
 	PROBE_PROVIDER,
 	type BarrierReport,
+	type ObservedEventRecord,
+	type ObserverBehaviorSpec,
 	type ProbeRecord,
 	type ScriptedStep,
 } from "./real-host-protocol.js";
@@ -39,6 +45,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const SCHEMATIC_ENTRY = resolve(HERE, "..", "..", "index.ts");
 const PROBE_ENTRY = resolve(HERE, "real-host-probe.ts");
 const CHILD_PROBE_ENTRY = resolve(HERE, "real-host-child-probe.ts");
+const EVENTS_OBSERVER_ENTRY = resolve(HERE, "real-host-events-observer.ts");
 // The CLI is the file pi's manifest declares as `bin.pi`, the one the `pi` command runs.
 const PI_MANIFEST: unknown = JSON.parse(readFileSync(piManifestPath, "utf8"));
 const PI_BIN = isJsonObject(PI_MANIFEST) && isJsonObject(PI_MANIFEST.bin) ? PI_MANIFEST.bin.pi : undefined;
@@ -92,6 +99,11 @@ const REAL_HOST_TIMEOUT_MS = readTimeout();
 
 export const REAL_HOST_TEST_TIMEOUT_MS = testTimeoutFor(REAL_HOST_TIMEOUT_MS);
 
+/** Vitest timeout for a test that starts `hosts` hosts one after another, each allowed `phases` barrier phases (`RealHostOptions.barrierPhases`). */
+export function realHostTestTimeoutFor(hosts: number, phases: number): number {
+	return hosts * (phases * (REAL_HOST_TIMEOUT_MS + BARRIER_REPORT_MARGIN_MS) + 60_000);
+}
+
 /**
  * Deadline a step shares with every barrier round it makes: the budget of a single barrier before
  * the retry, the probe deadline plus the harness's backstop for its report.
@@ -128,6 +140,18 @@ interface RealHostSettings {
 
 export interface RealHostOptions {
 	settings?: RealHostSettings;
+	/** Observer behaviors the public-event observer attaches after its transport recorder (see `EVENTS_OBSERVERS_ENV_VAR`). */
+	observers?: ObserverBehaviorSpec[];
+	/** Further pi CLI arguments, such as `--session-id`. */
+	args?: string[];
+	/**
+	 * Accept `extension_error` events that pi reports for a throwing `pi.events` listener of the
+	 * observer extension (pi >= 1.6.0 reports them against the listener's extension; earlier pi
+	 * printed them with console.error). Errors from schematic or any other source still fail.
+	 */
+	allowObserverListenerErrors?: boolean;
+	/** Barrier phases this host may use, its close included (default REAL_HOST_MAX_BARRIERS_PER_TEST); size the test timeout with `realHostTestTimeoutFor`. */
+	barrierPhases?: number;
 }
 
 function pathEnv(): Record<string, string> {
@@ -164,6 +188,18 @@ function countRuns(events: RpcEvent[]): number {
 		}
 	}
 	return runs;
+}
+
+/** An extension_error pi reports for a throwing `pi.events` listener of the observer extension. */
+export function isObserverListenerError(event: RpcEvent): boolean {
+	return (
+		event.type === "extension_error" &&
+		typeof event.extensionPath === "string" &&
+		resolve(event.extensionPath) === EVENTS_OBSERVER_ENTRY &&
+		typeof event.event === "string" &&
+		(event.event.startsWith("events:schematic:") || event.event === `events:${PROBE_PING_CHANNEL}`) &&
+		event.error === "real-host observer: thrower"
+	);
 }
 
 function describeError(error: unknown): string {
@@ -235,6 +271,7 @@ export class RealHost {
 	readonly projectDir: string;
 	private readonly root: string;
 	private readonly logPath: string;
+	private readonly eventsLogPath: string;
 	private closing: Promise<void> | null = null;
 	/** Barrier phases begun — one per step, one for `close()`; the rounds of a step share its phase. */
 	private barrierPhases = 0;
@@ -243,9 +280,15 @@ export class RealHost {
 	/** Runs counted inside step windows. */
 	private stepRuns = 0;
 
-	private constructor(root: string, logPath: string, client: RpcClient, events: RpcEvent[]) {
+	private readonly maxBarrierPhases: number;
+	private readonly allowObserverListenerErrors: boolean;
+
+	private constructor(root: string, logPath: string, eventsLogPath: string, client: RpcClient, events: RpcEvent[], options: RealHostOptions) {
+		this.maxBarrierPhases = options.barrierPhases ?? REAL_HOST_MAX_BARRIERS_PER_TEST;
+		this.allowObserverListenerErrors = options.allowObserverListenerErrors === true && options.observers?.some((spec) => spec.behavior === "thrower") === true;
 		this.root = root;
 		this.logPath = logPath;
+		this.eventsLogPath = eventsLogPath;
 		this.projectDir = join(root, "project");
 		this.client = client;
 		this.events = events;
@@ -263,10 +306,12 @@ export class RealHost {
 				const projectDir = join(root, "project");
 				const sessionsDir = join(root, "sessions");
 				const logPath = join(root, "probe.jsonl");
+				const eventsLogPath = join(root, "events.jsonl");
 				for (const dir of [agentDir, homeDir, projectDir, sessionsDir]) {
 					mkdirSync(dir);
 				}
 				writeFileSync(logPath, "");
+				writeFileSync(eventsLogPath, "");
 				// Spawned child sessions discover extensions in the agent directory; the parent
 				// runs with --no-extensions and loads only the -e entries below.
 				mkdirSync(join(agentDir, "extensions"));
@@ -292,6 +337,9 @@ export class RealHost {
 					SCHEMATIC_ENTRY,
 					"-e",
 					PROBE_ENTRY,
+					"-e",
+					EVENTS_OBSERVER_ENTRY,
+					...(options.args ?? []),
 				];
 				const clientOptions: RpcClientOptions = {
 					cliPath: CLI_PATH,
@@ -304,6 +352,8 @@ export class RealHost {
 						HOME: homeDir,
 						USERPROFILE: homeDir,
 						[PROBE_LOG_ENV_VAR]: logPath,
+						[EVENTS_LOG_ENV_VAR]: eventsLogPath,
+						[EVENTS_OBSERVERS_ENV_VAR]: JSON.stringify(options.observers ?? []),
 						FORCE_COLOR: "0",
 						NODE_OPTIONS: "",
 						...pathEnv(),
@@ -311,7 +361,7 @@ export class RealHost {
 					args,
 				};
 				const { client, events } = await startClient(clientOptions);
-				return new RealHost(root, logPath, client, events);
+				return new RealHost(root, logPath, eventsLogPath, client, events, options);
 			},
 			() => {
 				removeRoot(root);
@@ -345,6 +395,24 @@ export class RealHost {
 		const spaceIndex = text.indexOf(" ");
 		const name = spaceIndex === -1 ? text.slice(1) : text.slice(1, spaceIndex);
 		this.assertNoExtensionErrors(mark, text, `command:${name}`);
+	}
+
+	/**
+	 * Submit `text` on an idle session whatever pi does with it: a command handled at once, a
+	 * command that starts runs (`/handoff`), or a prompt (a prompt template); a step that starts
+	 * `runs` runs. With no runs and a handled command it requires no extension_error, like `command`.
+	 */
+	async send(text: string, runs: number): Promise<void> {
+		const mark = this.events.length;
+		const disposition = await this.client.prompt(text);
+		if (disposition !== "handled" && disposition !== "started") {
+			throw new Error(`"${text}" reported "${disposition}", expected "handled" or "started"`);
+		}
+		if (runs === 0 && disposition === "handled") {
+			this.assertNoExtensionErrors(mark, text);
+			return;
+		}
+		await this.step(mark, `"${text}"`, runs);
 	}
 
 	/** Submit a user prompt on an idle session; a step that starts `runs` runs, its own included. */
@@ -388,6 +456,14 @@ export class RealHost {
 			.split("\n")
 			.filter((line) => line !== "")
 			.map((line) => parseProbeRecord(line));
+	}
+
+	/** What the ordinary public-event observer extension recorded from the real `pi.events` bus, in delivery order. */
+	observedEvents(): ObservedEventRecord[] {
+		return readFileSync(this.eventsLogPath, "utf8")
+			.split("\n")
+			.filter((line) => line !== "")
+			.map((line) => parseObservedEventRecord(line));
 	}
 
 	/** Handoff cuts the probe saw in turn_end boundaries, in order, with whether it dropped each one. */
@@ -434,7 +510,10 @@ export class RealHost {
 	 * after `mark`. An error from extension path `commandPath` is reported as the command's own failure.
 	 */
 	private assertNoExtensionErrors(mark: number, action: string, commandPath?: string): void {
-		const failures = this.events.slice(mark).filter((event) => event.type === "extension_error");
+		const failures = this.events
+			.slice(mark)
+			.filter((event) => event.type === "extension_error")
+			.filter((event) => !(this.allowObserverListenerErrors && isObserverListenerError(event)));
 		const own = commandPath === undefined ? undefined : failures.find((event) => event.extensionPath === commandPath);
 		if (own) {
 			throw new Error(`${action} failed: ${requireString(own, "error")}`);
@@ -498,9 +577,9 @@ export class RealHost {
 	/** Claim a barrier phase; the test timeout from `testTimeoutFor` bounds the body's phases, while the close's phase runs in the finish callback outside it and still counts toward REAL_HOST_MAX_BARRIERS_PER_TEST, so a body that used every phase fails the close with this error before its unexpected-run check runs. */
 	private startBarrierPhase(): void {
 		const phase = ++this.barrierPhases;
-		if (phase > REAL_HOST_MAX_BARRIERS_PER_TEST) {
+		if (phase > this.maxBarrierPhases) {
 			throw new Error(
-				`Barrier phase ${phase} exceeds REAL_HOST_MAX_BARRIERS_PER_TEST (${REAL_HOST_MAX_BARRIERS_PER_TEST}), ` +
+				`Barrier phase ${phase} exceeds the host's barrier phases (${this.maxBarrierPhases}), ` +
 					"which sizes REAL_HOST_TEST_TIMEOUT_MS; raise it for this test",
 			);
 		}

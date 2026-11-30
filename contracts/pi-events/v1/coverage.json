@@ -1,0 +1,1136 @@
+{
+  "$comment": "Requirement IDs (implementation plan section 4) mapped to fixture IDs, evidence suites and execution lanes. fixtures and every fixture's requirements are exact inverses. suites (optional) are repository-relative test files of a lane's Vitest project for evidence the fixture grammar cannot express; the conformance report requires each to run and pass on every lane the requirement claims. Every claimed lane is declared in lanes and reportable by scripts/conformance-report.mjs. status: passing = at least one fixture or suite, and every listed fixture and suite passes on each listed lane; unsupported fixtures and named lane exclusions remain exclusions, never passes or full-conformance evidence. partial = some coverage passes, more is required; pending = not implemented and not claimed. A pending or partial requirement is an exclusion, never a pass.",
+  "contract": "pi-events/v1",
+  "lanes": {
+    "deterministic": "In-process pi adapter over the unit test host (tests/conformance/pi-adapter.ts); runs every fixture except those requiring real-host (tests/unit/public-events.test.ts)",
+    "real-host": "Real pi CLI over RPC with an ordinary observer extension on the real pi.events bus (tests/e2e/real-host-adapter.ts, tests/e2e/public-events-conformance.test.ts); runs every fixture requiring real-host or no capability, with the same runner and oracle. Hand-written real-host joins remain in tests/e2e/public-events.test.ts"
+  },
+  "requirements": [
+    {
+      "id": "EV-COMMON",
+      "family": "common",
+      "description": "Every payload has v: 1, integer epoch ts and the parent sessionId",
+      "fixtures": ["OBS-ISOLATION-001", "PRIV-COMMON-001", "EV-SESSION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "EV-SESSION-NULL",
+      "family": "common",
+      "description": "sessionId is null when unavailable, never fabricated",
+      "fixtures": ["EV-SESSION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "EV-FRESH",
+      "family": "common",
+      "description": "A fresh payload object per emission",
+      "fixtures": ["OBS-ISOLATION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "EV-FREEZE",
+      "family": "common",
+      "description": "Root, nested route and arrays are deeply frozen; retained payloads stay unchanged",
+      "fixtures": ["OBS-ISOLATION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "EV-NO-CONTEXT-GROWTH",
+      "family": "common",
+      "description": "Events add no messages, prompt sections or session entries",
+      "fixtures": ["OBS-ISOLATION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "EV-REALHOST-BUS",
+      "family": "common",
+      "description": "An ordinary extension on the real pi.events bus receives schematic:* channels",
+      "fixtures": [],
+      "suites": ["tests/e2e/public-events.test.ts"],
+      "lanes": ["real-host"],
+      "status": "partial",
+      "note": "Partial: tests/e2e/public-events.test.ts proves an ordinary extension on the real pi.events bus receives frozen payloads another extension emits and that the observer subscribes to exactly the contract's channels; no schematic:* real-host fixture exists yet (later layers of the #119 stack)."
+    },
+    {
+      "id": "HO-REF-not_alone",
+      "family": "handoff",
+      "description": "Refusal not_alone: no stage, null handoffId, no duration; existing precedence",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-REF-extra_call",
+      "family": "handoff",
+      "description": "Refusal extra_call: no stage, null handoffId, no duration; existing precedence",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-REF-failed_in_run",
+      "family": "handoff",
+      "description": "Refusal failed_in_run: no stage, null handoffId, no duration; existing precedence",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-REF-readonly_blocked",
+      "family": "handoff",
+      "description": "Refusal readonly_blocked: no stage, null handoffId, no duration; existing precedence",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-REF-PRECEDENCE",
+      "family": "handoff",
+      "description": "Competing refusal conditions follow existing precedence; readonly handoff refusal emits only the handoff fact",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-REJ-already_staged",
+      "family": "handoff",
+      "description": "Rejection already_staged: existing error unchanged; usage fields per §2.5",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-REJ-empty_instruction",
+      "family": "handoff",
+      "description": "Rejection empty_instruction: existing error unchanged; usage fields per §2.5",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-REJ-usage_unavailable",
+      "family": "handoff",
+      "description": "Rejection usage_unavailable: existing error unchanged; usage fields per §2.5",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-REJ-below_threshold",
+      "family": "handoff",
+      "description": "Rejection below_threshold: existing error unchanged; usage fields per §2.5",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-REJ-NO-TERMINATE-STAGED",
+      "family": "handoff",
+      "description": "A second rejected call does not terminate the first staged lifecycle",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-STAGE-FIELDS",
+      "family": "handoff",
+      "description": "Staged trigger, instruction source, readonly, metrics, UTF-8 byte sizes, discard/page counts, topic presence",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-STAGE-NO-EARLY-TERMINAL",
+      "family": "handoff",
+      "description": "No terminal at tool return or draft submission",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-COMPLETED",
+      "family": "handoff",
+      "description": "Completed with successor turn and with run settling before it; cut/successor ID joins",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-FAIL-aborted",
+      "family": "handoff",
+      "description": "Failed aborted with contextCut, request survival, duration",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-FAIL-turn_failed",
+      "family": "handoff",
+      "description": "Failed turn_failed with contextCut, request survival, duration",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-FAIL-result_missing",
+      "family": "handoff",
+      "description": "Failed result_missing with contextCut, request survival, duration",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-FAIL-no_boundary",
+      "family": "handoff",
+      "description": "Failed no_boundary with contextCut, request survival, duration",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-FAIL-not_persisted",
+      "family": "handoff",
+      "description": "Failed not_persisted with contextCut, request survival, duration",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-FAIL-successor_not_persisted",
+      "family": "handoff",
+      "description": "Failed successor_not_persisted with contextCut, request survival, duration",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-ABANDON-tree",
+      "family": "handoff",
+      "description": "Abandoned by /tree",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-ABANDON-new",
+      "family": "handoff",
+      "description": "Abandoned by /new",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HO-END-ONE-TERMINAL",
+      "family": "handoff",
+      "description": "Repeated settlement callbacks yield exactly one terminal",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HR-REQUESTED",
+      "family": "handoff-request-watchdog",
+      "description": "requested from /handoff with source/instructionSource/eligible(null)/counters",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HR-PROMOTED",
+      "family": "handoff-request-watchdog",
+      "description": "promoted from a topic boundary",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HR-FULFILLED",
+      "family": "handoff-request-watchdog",
+      "description": "fulfilled with the completing handoffId",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HR-CANCELLED",
+      "family": "handoff-request-watchdog",
+      "description": "cancelled when the enforcement budget runs out",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HR-CLEARED-tree",
+      "family": "handoff-request-watchdog",
+      "description": "cleared/tree (A1 where applicable)",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HR-CLEARED-new",
+      "family": "handoff-request-watchdog",
+      "description": "cleared/new (A1 where applicable)",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HR-CLEARED-replaced",
+      "family": "handoff-request-watchdog",
+      "description": "cleared/replaced (A1 where applicable)",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HR-CLEARED-successor_not_persisted",
+      "family": "handoff-request-watchdog",
+      "description": "cleared/successor_not_persisted (A1 where applicable)",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "HR-REPLACE-ORDER",
+      "family": "handoff-request-watchdog",
+      "description": "Replacement: old cleared/replaced before new requested; distinct IDs; fresh counters/clock",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "WD-default",
+      "family": "handoff-request-watchdog",
+      "description": "One default event per injected nudge",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "WD-topic_boundary",
+      "family": "handoff-request-watchdog",
+      "description": "One topic_boundary event per injected nudge",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "WD-requested_handoff",
+      "family": "handoff-request-watchdog",
+      "description": "One requested_handoff event per injected nudge",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "WD-SUPPRESSED",
+      "family": "handoff-request-watchdog",
+      "description": "No event for throttled, readonly-suppressed, ineligible, already-staged or budget-exhausted nudges",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "WD-COUNTER",
+      "family": "handoff-request-watchdog",
+      "description": "Counter advances once per eligible nudged settled run",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-START-PUBLISHED",
+      "family": "spawn",
+      "description": "Start only after the child is live; route/thinking/constraint/prompt/tool/page/live counts",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-START-SIBLINGS",
+      "family": "spawn",
+      "description": "Concurrent siblings and null child ID where genuinely unavailable",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-success",
+      "family": "spawn",
+      "description": "Outcome success",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-aborted",
+      "family": "spawn",
+      "description": "Outcome aborted",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-error",
+      "family": "spawn",
+      "description": "Outcome error",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-invalidated",
+      "family": "spawn",
+      "description": "Outcome invalidated",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-rejected",
+      "family": "spawn",
+      "description": "Outcome rejected",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-KIND-no_model",
+      "family": "spawn",
+      "description": "errorKind no_model",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-KIND-constraint_invalid",
+      "family": "spawn",
+      "description": "errorKind constraint_invalid",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-KIND-route",
+      "family": "spawn",
+      "description": "errorKind route",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-KIND-session_create",
+      "family": "spawn",
+      "description": "errorKind session_create",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-KIND-child_error",
+      "family": "spawn",
+      "description": "errorKind child_error",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-KIND-no_output",
+      "family": "spawn",
+      "description": "errorKind no_output",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-KIND-prompt",
+      "family": "spawn",
+      "description": "errorKind prompt",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-KIND-cleanup",
+      "family": "spawn",
+      "description": "errorKind cleanup",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-KIND-unknown",
+      "family": "spawn",
+      "description": "errorKind unknown",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-ROUTE-empty",
+      "family": "spawn",
+      "description": "routeErrorReason empty",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-ROUTE-no-usable-models",
+      "family": "spawn",
+      "description": "routeErrorReason no-usable-models",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-ROUTE-missing-modality",
+      "family": "spawn",
+      "description": "routeErrorReason missing-modality",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-ROUTE-constraint-unsatisfied",
+      "family": "spawn",
+      "description": "routeErrorReason constraint-unsatisfied",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-END-UNPUBLISHED",
+      "family": "spawn",
+      "description": "Created-but-unpublished child: attempts 1, no start, one terminal",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "SP-DATA",
+      "family": "spawn",
+      "description": "Child identity/route, statsUnavailable, resultBytes before limiting, truncated, durations; cleanup and reset races per §2.2",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-WRITE-STORED",
+      "family": "notebook",
+      "description": "Create/overwrite; empty; limits; multibyte/newline; clipped metadata",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-WRITE-REJ-first_line_too_long",
+      "family": "notebook",
+      "description": "Write rejected first_line_too_long",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-WRITE-REJ-empty_after_truncation",
+      "family": "notebook",
+      "description": "Write rejected empty_after_truncation",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-WRITE-REJ-invalidated",
+      "family": "notebook",
+      "description": "Write rejected invalidated",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-WRITE-APPEND-FAILURE",
+      "family": "notebook",
+      "description": "Append failure emits no write fact; memory mutation preserved",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-WRITE-SERIALIZED",
+      "family": "notebook",
+      "description": "Count/epoch/overwrite captured inside the serialized write; lock order preserved",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-READ",
+      "family": "notebook",
+      "description": "Found/missing/clipped reads, byte and page counts; child origin joins; invalidated read emits nothing",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-INDEX",
+      "family": "notebook",
+      "description": "Index empty/nonempty; invalidated index emits nothing",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-TOPIC-set",
+      "family": "notebook",
+      "description": "Topic outcome set; human/agent sources; boundary",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-TOPIC-unchanged",
+      "family": "notebook",
+      "description": "Topic outcome unchanged; human/agent sources; boundary",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-TOPIC-changed",
+      "family": "notebook",
+      "description": "Topic outcome changed; human/agent sources; boundary",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-TOPIC-refused",
+      "family": "notebook",
+      "description": "Topic outcome refused; human/agent sources; boundary",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-REBUILD-tree",
+      "family": "notebook",
+      "description": "rebuilt/tree (A2 for session_start/new)",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-REBUILD-handoff",
+      "family": "notebook",
+      "description": "rebuilt/handoff (A2 for session_start/new)",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-REBUILD-session_start",
+      "family": "notebook",
+      "description": "rebuilt/session_start (A2 for session_start/new)",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "NB-REBUILD-new",
+      "family": "notebook",
+      "description": "rebuilt/new (A2 for session_start/new)",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-CHANGE-command",
+      "family": "readonly",
+      "description": "Readonly change source command",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-CHANGE-shortcut",
+      "family": "readonly",
+      "description": "Readonly change source shortcut",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-CHANGE-flag",
+      "family": "readonly",
+      "description": "Readonly change source flag",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-CHANGE-frontmatter",
+      "family": "readonly",
+      "description": "Readonly change source frontmatter",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-CHANGE-branch",
+      "family": "readonly",
+      "description": "Readonly change source branch",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-CHANGE-RESTORE",
+      "family": "readonly",
+      "description": "Resume/tree/new final-posture rule; no intermediate reset facts; no-op suppression",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-write",
+      "family": "readonly",
+      "description": "Guard decisions for write",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-edit",
+      "family": "readonly",
+      "description": "Guard decisions for edit",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-powershell",
+      "family": "readonly",
+      "description": "Guard decisions for powershell",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-bash",
+      "family": "readonly",
+      "description": "Guard decisions for bash",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-KIND-tool",
+      "family": "readonly",
+      "description": "blockKind tool",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-KIND-classifier",
+      "family": "readonly",
+      "description": "blockKind classifier",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-KIND-shell_launch",
+      "family": "readonly",
+      "description": "blockKind shell_launch",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-KIND-invalid_input",
+      "family": "readonly",
+      "description": "blockKind invalid_input",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-BACKENDS",
+      "family": "readonly",
+      "description": "os_sandbox (sandbox-exec/bwrap) versus classifier_only; bash-only allow/sandbox",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RO-GUARD-CHILD",
+      "family": "readonly",
+      "description": "Child guard joins; filtered child tools fabricate nothing",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "MG-LOAD",
+      "family": "model-groups-frontmatter",
+      "description": "Session-start loaded counts; no extra loaded on ordinary refresh",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "MG-SAVE-created",
+      "family": "model-groups-frontmatter",
+      "description": "Change created after successful refresh",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "MG-SAVE-updated",
+      "family": "model-groups-frontmatter",
+      "description": "Change updated after successful refresh",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "MG-SAVE-renamed",
+      "family": "model-groups-frontmatter",
+      "description": "Change renamed after successful refresh",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "MG-SAVE-moved",
+      "family": "model-groups-frontmatter",
+      "description": "Change moved after successful refresh",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "MG-SAVE-deleted",
+      "family": "model-groups-frontmatter",
+      "description": "Change deleted after successful refresh",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "MG-SAVE-PARTIAL",
+      "family": "model-groups-frontmatter",
+      "description": "Cancelled, failed, partial-move and save-then-refresh failure emit no success",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "FM-applied",
+      "family": "model-groups-frontmatter",
+      "description": "Frontmatter outcome applied",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "FM-blocked_streaming",
+      "family": "model-groups-frontmatter",
+      "description": "Frontmatter outcome blocked_streaming",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "FM-selection_failed",
+      "family": "model-groups-frontmatter",
+      "description": "Frontmatter outcome selection_failed",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "FM-invalid",
+      "family": "model-groups-frontmatter",
+      "description": "Frontmatter outcome invalid",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "FM-ABSENT",
+      "family": "model-groups-frontmatter",
+      "description": "Exact absence for headless/bypassed/no-action paths (A4)",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "FM-ROUTE",
+      "family": "model-groups-frontmatter",
+      "description": "Routed/explicit-model/error routes; every route failure reason including set_model_failed",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "FM-DEFERRED",
+      "family": "model-groups-frontmatter",
+      "description": "Deferred readonly ordering and decision granularity (§2.3)",
+      "fixtures": [],
+      "lanes": ["deterministic", "real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "PRIV-SENTINEL",
+      "family": "common",
+      "description": "No user-content sentinel appears in any payload value",
+      "fixtures": ["PRIV-COMMON-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "PRIV-KEYS",
+      "family": "common",
+      "description": "No sentinel appears as a payload key",
+      "fixtures": ["PRIV-COMMON-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "OBS-BEHAVIOR",
+      "family": "common",
+      "description": "Observable behavior equal with observers absent and present",
+      "fixtures": ["OBS-ISOLATION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "OBS-THROWER",
+      "family": "common",
+      "description": "A throwing listener before a healthy listener changes nothing",
+      "fixtures": ["OBS-ISOLATION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "OBS-MUTATOR",
+      "family": "common",
+      "description": "Nested mutation attempts are rejected and later listeners see the emitted payload",
+      "fixtures": ["OBS-ISOLATION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "OBS-RETAINER",
+      "family": "common",
+      "description": "A retained payload stays unchanged after later state mutations",
+      "fixtures": ["OBS-ISOLATION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "OBS-ASYNC",
+      "family": "common",
+      "description": "An async listener held behind a gate does not delay operation settlement",
+      "fixtures": ["OBS-ISOLATION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "OBS-TRANSPORT",
+      "family": "common",
+      "description": "A transport emit that throws synchronously changes nothing",
+      "fixtures": ["OBS-ISOLATION-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "BEST-STALE",
+      "family": "common",
+      "description": "Stale-runtime emission failure is swallowed; no invented success",
+      "fixtures": ["BEST-STALE-001"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: no family emits yet. The listed fixtures assert unchanged behavior and outcomes (vacuous for payload checks while no event is emitted); the emission boundary itself (freeze, fresh payloads, never throws, never awaits, under every observer behavior) is unit-tested in tests/unit/public-events.test.ts. Not a pass."
+    },
+    {
+      "id": "BEST-EXIT",
+      "family": "common",
+      "description": "Process exit mid-lifecycle permits a missing terminal (subprocess test)",
+      "fixtures": [],
+      "lanes": ["real-host"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "RACE",
+      "family": "common",
+      "description": "tree/new races with staged handoff, requests, child creation/prompting/cleanup and queued writes",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "PROP",
+      "family": "common",
+      "description": "Seeded generated action schedules (supplementary)",
+      "fixtures": [],
+      "lanes": ["deterministic"],
+      "status": "pending",
+      "note": "Pending: this requirement's emission sites and fixtures land in a later layer of the #119 stack; not implemented and not claimed here."
+    },
+    {
+      "id": "MUT-ORACLE",
+      "family": "common",
+      "description": "The oracle rejects malformed traces and every deliberate defect the plan lists (duplicate/missing terminal, early completion, wrong parent/spawn ID, shallow freeze, content leak, awaited observer, wrong UTF-8 count, missing rejection event)",
+      "fixtures": [],
+      "suites": ["tests/unit/public-events.test.ts"],
+      "lanes": ["deterministic"],
+      "status": "partial",
+      "note": "Partial: the oracle negative controls (tests/unit/public-events.test.ts) feed canned traces with one defect each and require a failure; the mutation controls on recorded implementation traces land in a later layer of the #119 stack."
+    }
+  ],
+  "laneExclusions": {
+    "$comment": "Explicit, named exclusions per lane. An excluded case is never counted as a pass on that lane.",
+    "real-host": [
+      {
+        "what": "Fixtures requiring deterministic-core (deterministic clocks, IDs, host doubles, scripted child sessions, persistence faults)",
+        "why": "The real host has wall-clock time, real IDs and the real child provider; these fixtures assert exact ts/durations or inject faults the CLI cannot."
+      },
+      {
+        "what": "transport-throws mode fault, sameEvents across modes",
+        "why": "pi's real bus cannot be made to throw from emit; each observer mode runs in a separate pi process, so payload ts/durations differ across modes."
+      },
+      {
+        "what": "/tree navigation and a real stale-runtime emission (BEST-STALE)",
+        "why": "Not driven by the RPC harness: pi aborts and settles the old session's work, then invalidates the old runtime, so no old-instance emission can be scheduled after invalidation over RPC. The deterministic lane invalidates pi's real extension runtime (BEST-STALE-001)."
+      }
+    ]
+  }
+}

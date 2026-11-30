@@ -1,0 +1,162 @@
+# pi-events/v1 adapter protocol (fixture protocol 1)
+
+An **adapter** connects the portable fixture corpus to one implementation stack. It translates
+fixture actions into real operations on the real implementation and returns raw observations. It
+must **not** implement event decisions, manufacture events from expectations, normalize wrong
+joins into correct ones, or decide pass/fail; the oracle ([`assertions.md`](assertions.md)) does
+that. Fixture grammar: [`fixture.schema.json`](fixture.schema.json).
+
+Reference adapters in this repository:
+
+| Lane            | Adapter                                                                     | Host                                                                                |
+| --------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `deterministic` | `tests/conformance/pi-adapter.ts` (actions in `tests/conformance/actions/`) | The real extension loaded through pi's real loader (unit test host), in-process bus |
+| `real-host`     | `tests/e2e/real-host-adapter.ts` with `real-host-events-observer.ts`        | The real pi CLI over RPC; an ordinary observer extension on the real `pi.events`    |
+
+## 1. Operations
+
+An adapter instance runs **one** observer mode of **one** fixture and is then discarded.
+
+1. `open(given, mode)`: create an isolated session and configuration; apply `given` (§3); attach
+   the transport recorder and then the mode's observers, in order, to every contract channel; arm
+   the mode's faults.
+2. `act(step)`: perform one action (§4) and return once the action has settled. An action whose
+   operation fails records the failure as an observation; only an adapter defect (unknown action,
+   malformed argument) throws. The runner checks capabilities first: a missing capability makes the
+   fixture unsupported (an exclusion), while an action the adapter does not declare fails the
+   fixture.
+3. `observe()`: return the trace: `events` (transport recorder records), `observations` (§5) and,
+   with `in-process-evidence`, `evidence`. After collecting evidence the adapter releases async
+   gates.
+4. `close()`: release gates, unsubscribe observers, restore injected clocks/IDs and dispose
+   resources, also after failures.
+
+Faults and gates are family actions (§4); faults describe dependencies, never private method
+names. `barrier` (await a settled state with a bounded timeout and diagnostics; no arbitrary
+sleeps) is a reserved name no fixture uses yet.
+
+Out-of-process adapters exchange the same operations as JSONL envelopes
+`{ "protocol": 1, "requestId": n, "op": "act", ... }` over a dedicated pipe or artifact file —
+never over the application's TUI stdout. Event records are `{ "seq", "channel", "payload" }` with
+the unmodified payload.
+
+## 2. Capabilities
+
+An adapter reports the capabilities it supports. A fixture lists the ones it needs in `requires`;
+a missing one makes it **unsupported** (an exclusion, never a pass).
+
+| Capability                                    | Meaning                                                                                 |
+| --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `deterministic-core`                          | Drives the real implementation in-process with deterministic host doubles               |
+| `deterministic-clock`                         | Applies `given.clock` to emission timestamps and monotonic durations                    |
+| `deterministic-ids`                           | Applies `given.idPrefix` to opaque IDs the implementation generates (request IDs)       |
+| `in-process-evidence`                         | Reports per-emission evidence (§6) from listeners running in the emitting process       |
+| `observer-behaviors`                          | Supports every observer behavior of §6                                                  |
+| `fault-transport-throws`                      | Supports the `transport-throws` mode fault                                              |
+| `runtime-invalidation`                        | Supports the `invalidateRuntime` action                                                 |
+| `real-host`                                   | Runs the real host process (pi CLI) with the real inter-extension bus                   |
+| `branch-persistence`                          | Persists session entries on a real branch (cuts, successors) observable as observations |
+| `os-sandbox-bwrap`, `os-sandbox-sandbox-exec` | This machine really runs that readonly bash OS sandbox (a sandboxed command executes)   |
+| `os-sandbox-none`                             | This machine has no usable readonly bash OS sandbox (classifier-only lane)              |
+
+## 3. `given`
+
+| Member               | Meaning                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `sessionId`          | The parent session ID the host reports                                                                            |
+| `sessionUnavailable` | The host reports no session ID (payloads must carry `sessionId: null`)                                            |
+| `newSessionIds`      | Session IDs successive `/new` replacements take                                                                   |
+| `clock`              | `{ epochMs, monotonicMs }`: the injected epoch and monotonic clocks start here and advance only by `advanceClock` |
+| `idPrefix`           | Injected opaque IDs are `<idPrefix>1`, `<idPrefix>2`, … in generation order                                       |
+| `contextUsage`       | Initial `ctx.getContextUsage()` value (`null` = unavailable)                                                      |
+| `hasUI`              | Default `true`; `false` runs headless                                                                             |
+
+## 4. Actions
+
+Each step is `{ "act": name, ...arguments }`. Results are recorded under `as` when given, else the
+default observation name shown. Outcome observations are `{ "ok": true, "value": json }` or
+`{ "ok": false, "error": message }`.
+
+| Action              | Arguments                                                                  | Effect                                                                                                                                                                                                                                                                                                                | Default observation |
+| ------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `sessionStart`      | `reason` (`startup`, `reload`, `new`, `resume`, `fork`; default `startup`) | Deliver a session start to the extension                                                                                                                                                                                                                                                                              | —                   |
+| `tool`              | `name`, `callId`, `args`                                                   | Execute the registered tool; value is `{ content, details, terminate }`                                                                                                                                                                                                                                               | `tool.<callId>`     |
+| `command`           | `name`, `args` (string)                                                    | Run the registered slash command                                                                                                                                                                                                                                                                                      | `command.<name>`    |
+| `hostEvent`         | `event`, `payload`                                                         | Deliver one host lifecycle event (`tool_call`, `tool_result`, `turn_start`, `turn_end`, `message_end`, `agent_end`, `agent_settled`, `session_tree`, `session_shutdown`, `context`, `input`) to every handler in registration order; value is the handlers' results. The payload is supplied verbatim by the fixture. | `event.<event>`     |
+| `advanceClock`      | `ms`                                                                       | Advance both injected clocks                                                                                                                                                                                                                                                                                          | —                   |
+| `setContextUsage`   | `usage` (object or `null`)                                                 | Change what `ctx.getContextUsage()` reports                                                                                                                                                                                                                                                                           | —                   |
+| `invalidateRuntime` | —                                                                          | Invalidate the extension runtime as the host does on session replacement or reload                                                                                                                                                                                                                                    | —                   |
+
+Family owners add actions (for example handoff settlement, tree navigation, `/new`, child scripts,
+persistence faults). A new action is defined here first, with its arguments, effect and
+observations, and only then implemented by adapters.
+
+### Real-host lane
+
+The real-host adapter (`tests/e2e/real-host-adapter.ts`) reports capabilities `real-host`,
+`branch-persistence`, `in-process-evidence`, `observer-behaviors` and this machine's
+`os-sandbox-<backend>`. It runs one observer mode per real pi process, so it supports no mode
+`faults`. `sessionStart` launches pi (its session start is the process start; reason `startup`
+only) and must come first. It supports these actions:
+
+| Action         | Arguments                                             | Effect                                                                                                                                                                                                                                                                                                                                | Default observation |
+| -------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `sessionStart` | —                                                     | Launch pi with the setup; `given.sessionId` becomes `--session-id`                                                                                                                                                                                                                                                                    | —                   |
+| `command`      | `name`, `args`, `script`, `runs` (default 0)          | Arm `script` (scripted model steps: `{ name, id?, arguments }`, `{ calls }`, `{ text, inputTokens }`), then run the slash command; it must start exactly `runs` runs. With `runs: 0` a handled command's failure is recorded as an outcome; with `runs > 0` a failed step (wrong run count, an extension error) is an adapter failure | `command.<name>`    |
+| `prompt`       | `text` (default `"go"`), `script`, `runs` (default 1) | Arm `script`, then submit `text` (a user prompt) on the idle session; it must start exactly `runs` runs                                                                                                                                                                                                                               | —                   |
+
+Real-host observations: `tool.<toolCallId>` (`{ isError, text }` of each persisted tool result),
+`command.<name>`, `host.branch` (`{ type, customType?, details? }` per persisted entry, messages
+included), `host.cuts` and `host.successors` (persisted `details.handoffId`s), `host.notifications`,
+`host.sessionId` (the final session), and `delivery.<seq>.branch`: the extension and boundary
+entries (custom entries, custom messages and compactions, as `{ type, customType?, handoffId? }`)
+already persisted on the branch when event `<seq>` was delivered (`null` before the first session
+start reached the observer). This is what proves listeners see already-applied internal reactions.
+
+The real-host lane cannot run `deterministic-core` fixtures; coverage.json `laneExclusions` names
+every excluded case.
+
+## 5. Observations
+
+Besides action outcomes, `observe()` reports these host observations (JSON snapshots):
+
+| Name                    | Content                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `host.appendedEntries`  | Every `pi.appendEntry` call, `{ customType, data }`, in order                                                 |
+| `host.sentMessages`     | Every `pi.sendMessage` call                                                                                   |
+| `host.sentUserMessages` | Every `pi.sendUserMessage` call                                                                               |
+| `host.notifications`    | Every UI notification, `{ message, type }`, in order                                                          |
+| `host.statuses`         | Final UI status values by key                                                                                 |
+| `host.widgets`          | Final UI widget values by key                                                                                 |
+| `host.activeTools`      | Final active tool names                                                                                       |
+| `host.branch`           | The current branch as `{ type, customType?, details? }` per entry (no content); requires `branch-persistence` |
+| `host.aborts`           | How often the extension called `ctx.abort()`                                                                  |
+
+Private state inspection may support local unit tests but is not part of the portable oracle.
+
+## 6. Observer behaviors and evidence
+
+Observers are ordinary bus listeners attached, in mode order, to every contract channel after the
+transport recorder. Behaviors:
+
+| Behavior      | Listener action                                                                                                                                                                         |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recorder`    | Snapshots the payload it sees                                                                                                                                                           |
+| `thrower`     | Snapshots, then throws synchronously                                                                                                                                                    |
+| `mutator`     | Snapshots, then tries to change every object and array in the payload (or only those at `targets`, JSON-pointer paths; `""` is the root): adds a key, overwrites keys, pushes to arrays |
+| `retainer`    | Snapshots and keeps a reference; the reference is snapshotted again after the last step                                                                                                 |
+| `async-gated` | Snapshots, then returns a continuation that settles only when the adapter releases its gate at `observe()`                                                                              |
+
+Per-emission evidence (`in-process-evidence`): `seq`; `identity` (equal numbers mean the same
+object was delivered twice); `unfrozenPaths` (JSON-pointer paths of objects/arrays not frozen at
+emission); `listenerViews` (each observer's entry snapshot, by observer index); `mutations`
+(`{ observer, path, accepted }`); `retainedAtEnd` (retainer snapshots after the last step);
+`gatedInvoked` and `gatedPendingAtStepEnd` (async-gated observers invoked for this emission, and
+how many were still pending when the emitting step returned).
+
+## 7. Determinism and normalization
+
+The deterministic lane injects clocks and IDs and asserts exact `ts`/durations. The real-host lane
+asserts units and bounded windows (`$range`) instead of wall-clock equality. Only declared
+nondeterministic host IDs and times may be matched loosely (`$any`, `$var`, `$range`); content,
+result and error text, details, notification order and rendered bytes are compared exactly.

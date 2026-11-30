@@ -1,0 +1,1542 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/handoff.json",
+  "title": "schematic:handoff",
+  "description": "One handoff lifecycle phase. Producer shape: closed per phase. instructionSource human implies trigger requested; enforcementAttempts appears on staged and rejected exactly when trigger is requested, never on other phases.",
+  "oneOf": [
+    {
+      "title": "refused (model trigger)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "toolCallId", "readonly", "trigger", "instructionSource", "phase", "handoffId", "refuseReason"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "refused"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "refuseReason": {
+          "enum": ["not_alone", "extra_call", "failed_in_run", "readonly_blocked"]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "refused (requested trigger)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "toolCallId", "readonly", "trigger", "instructionSource", "phase", "handoffId", "refuseReason"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "refused"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "refuseReason": {
+          "enum": ["not_alone", "extra_call", "failed_in_run", "readonly_blocked"]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rejected before the usage read (model trigger)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "toolCallId", "readonly", "trigger", "instructionSource", "phase", "handoffId", "rejectReason"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "rejectReason": {
+          "type": "string",
+          "const": "already_staged"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rejected before the usage read (requested trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "rejectReason",
+        "enforcementAttempts"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "rejectReason": {
+          "type": "string",
+          "const": "already_staged"
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rejected: empty instruction (model trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "rejectReason",
+        "contextTokens",
+        "contextPercent"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "rejectReason": {
+          "type": "string",
+          "const": "empty_instruction"
+        },
+        "contextTokens": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contextPercent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rejected: empty instruction (requested trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "rejectReason",
+        "contextTokens",
+        "contextPercent",
+        "enforcementAttempts"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "rejectReason": {
+          "type": "string",
+          "const": "empty_instruction"
+        },
+        "contextTokens": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contextPercent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rejected: usage unavailable (model trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "rejectReason",
+        "contextTokens",
+        "contextPercent"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "rejectReason": {
+          "type": "string",
+          "const": "usage_unavailable"
+        },
+        "contextTokens": {
+          "type": "null"
+        },
+        "contextPercent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rejected: usage unavailable (requested trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "rejectReason",
+        "contextTokens",
+        "contextPercent",
+        "enforcementAttempts"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "rejectReason": {
+          "type": "string",
+          "const": "usage_unavailable"
+        },
+        "contextTokens": {
+          "type": "null"
+        },
+        "contextPercent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rejected: below threshold (model trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "rejectReason",
+        "contextTokens",
+        "contextPercent"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "rejectReason": {
+          "type": "string",
+          "const": "below_threshold"
+        },
+        "contextTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "contextPercent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rejected: below threshold (requested trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "rejectReason",
+        "contextTokens",
+        "contextPercent",
+        "enforcementAttempts"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "handoffId": {
+          "type": "null"
+        },
+        "rejectReason": {
+          "type": "string",
+          "const": "below_threshold"
+        },
+        "contextTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "contextPercent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "staged (model trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "contextTokens",
+        "contextPercent",
+        "instructionBytes",
+        "contextBytes",
+        "discardRequested",
+        "notebookPages",
+        "topicSet"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "staged"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contextTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "contextPercent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "instructionBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contextBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "discardRequested": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notebookPages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "topicSet": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "staged (requested trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "contextTokens",
+        "contextPercent",
+        "instructionBytes",
+        "contextBytes",
+        "discardRequested",
+        "notebookPages",
+        "topicSet",
+        "enforcementAttempts"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "staged"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "contextTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "contextPercent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "instructionBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contextBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "discardRequested": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notebookPages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "topicSet": {
+          "type": "boolean"
+        },
+        "enforcementAttempts": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "completed (model trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "durationMs",
+        "successorRan",
+        "pagesKept",
+        "pagesDiscarded",
+        "discardNotPersisted"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "completed"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "successorRan": {
+          "type": "boolean"
+        },
+        "pagesKept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pagesDiscarded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "discardNotPersisted": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "completed (requested trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "durationMs",
+        "successorRan",
+        "pagesKept",
+        "pagesDiscarded",
+        "discardNotPersisted"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "completed"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "successorRan": {
+          "type": "boolean"
+        },
+        "pagesKept": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pagesDiscarded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "discardNotPersisted": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "failed: successor not persisted (model trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "durationMs",
+        "failReason",
+        "contextCut",
+        "requestStillPending"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "failed"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "failReason": {
+          "type": "string",
+          "const": "successor_not_persisted"
+        },
+        "contextCut": {
+          "type": "boolean",
+          "const": true
+        },
+        "requestStillPending": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "failed: successor not persisted (requested trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "durationMs",
+        "failReason",
+        "contextCut",
+        "requestStillPending"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "failed"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "failReason": {
+          "type": "string",
+          "const": "successor_not_persisted"
+        },
+        "contextCut": {
+          "type": "boolean",
+          "const": true
+        },
+        "requestStillPending": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "failed without a cut (model trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "durationMs",
+        "failReason",
+        "contextCut",
+        "requestStillPending"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "failed"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "failReason": {
+          "enum": ["aborted", "turn_failed", "result_missing", "no_boundary", "not_persisted"]
+        },
+        "contextCut": {
+          "type": "boolean",
+          "const": false
+        },
+        "requestStillPending": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "failed without a cut (requested trigger)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "toolCallId",
+        "readonly",
+        "trigger",
+        "instructionSource",
+        "phase",
+        "handoffId",
+        "durationMs",
+        "failReason",
+        "contextCut",
+        "requestStillPending"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "failed"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "failReason": {
+          "enum": ["aborted", "turn_failed", "result_missing", "no_boundary", "not_persisted"]
+        },
+        "contextCut": {
+          "type": "boolean",
+          "const": false
+        },
+        "requestStillPending": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "abandoned (model trigger)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "toolCallId", "readonly", "trigger", "instructionSource", "phase", "handoffId", "durationMs", "abandonCause"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "model"
+        },
+        "instructionSource": {
+          "type": "string",
+          "const": "model"
+        },
+        "phase": {
+          "type": "string",
+          "const": "abandoned"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "abandonCause": {
+          "enum": ["tree", "new"]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "abandoned (requested trigger)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "toolCallId", "readonly", "trigger", "instructionSource", "phase", "handoffId", "durationMs", "abandonCause"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "toolCallId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "trigger": {
+          "type": "string",
+          "const": "requested"
+        },
+        "instructionSource": {
+          "enum": ["human", "model"]
+        },
+        "phase": {
+          "type": "string",
+          "const": "abandoned"
+        },
+        "handoffId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "abandonCause": {
+          "enum": ["tree", "new"]
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

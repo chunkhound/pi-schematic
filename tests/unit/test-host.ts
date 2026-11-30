@@ -17,6 +17,7 @@ import type {
 	BuildSystemPromptOptions,
 	CacheWarmingDecisionEventResult,
 	ContextEventResult,
+	EventBus,
 	Extension,
 	ExtensionAPI,
 	ExtensionContext,
@@ -195,6 +196,13 @@ export interface TestHostSeed {
 	allTools?: string[];
 	toolSources?: Record<string, string>;
 	thinkingLevel?: ThinkingLevel;
+	/**
+	 * The bus behind `pi.events`, as the loader's `eventBus` option takes it. Defaults to a fresh
+	 * bus pi's loader creates. Only `createTestHost` reads it.
+	 */
+	eventBus?: EventBus;
+	/** Called after each recorded `pi.appendEntry`, for hosts that also persist entries on a branch. */
+	onAppendEntry?: (customType: string, data: unknown) => void;
 }
 
 interface HostState {
@@ -206,6 +214,7 @@ interface HostState {
 	sentUserMessages: SentUserMessage[];
 	sentMessages: SentMessage[];
 	appendedEntries: AppendedEntry[];
+	onAppendEntry?: (customType: string, data: unknown) => void;
 }
 
 function defaultToolSource(): string {
@@ -261,6 +270,7 @@ function createHostState(seed: TestHostSeed): HostState {
 		sentUserMessages: [],
 		sentMessages: [],
 		appendedEntries: [],
+		onAppendEntry: seed.onAppendEntry,
 	};
 	for (const [name, source] of Object.entries(seed.toolSources ?? {})) {
 		state.toolSources.set(name, source);
@@ -295,6 +305,7 @@ function bindConversationActions(runtime: ExtensionRuntime, state: HostState): v
 		},
 		appendEntry: (customType: string, data?: unknown) => {
 			state.appendedEntries.push({ customType, data });
+			state.onAppendEntry?.(customType, data);
 		},
 		setSessionName: () => {
 			/* No test reads the session name back. */
@@ -332,10 +343,10 @@ function deriveTools(extension: Extension): TestToolMap {
 }
 
 // The extension and host state behind each host `createTestHost` returned, for the typed getters below.
-const hosts = new WeakMap<ExtensionAPI, { extension: Extension; state: HostState }>();
+const hosts = new WeakMap<ExtensionAPI, { extension: Extension; state: HostState; runtime?: ExtensionRuntime }>();
 
-function stampAccessors(api: ExtensionAPI, extension: Extension, state: HostState): TestPI {
-	hosts.set(api, { extension, state });
+function stampAccessors(api: ExtensionAPI, extension: Extension, state: HostState, runtime?: ExtensionRuntime): TestPI {
+	hosts.set(api, { extension, state, runtime });
 	// `tools` and `activeTools` start as values so the stamped object is typed as a TestPI; the
 	// non-enumerable accessors below replace them.
 	const pi: TestPI = Object.assign(api, {
@@ -398,6 +409,7 @@ async function loadExtensions(
 	factories: ExtensionFactory[],
 	state: HostState,
 	cwd: string,
+	eventBus?: EventBus,
 ): Promise<{ apis: ExtensionAPI[]; extensions: Extension[]; runtime: ExtensionRuntime }> {
 	const apis: ExtensionAPI[] = [];
 	const wrapped = factories.map((factory, index): ExtensionFactory => async (api) => {
@@ -410,6 +422,7 @@ async function loadExtensions(
 		// An untrusted project keeps pi from scanning `<cwd>/.pi` and ancestor `.agents/skills` directories.
 		settingsManager: SettingsManager.inMemory({}, { projectTrusted: false }),
 		extensionFactories: wrapped,
+		eventBus,
 		noExtensions: true,
 		noSkills: true,
 		noPromptTemplates: true,
@@ -444,8 +457,8 @@ async function loadExtensions(
 export async function createTestHost(factory: ExtensionFactory = registerSchematic, seed: TestHostSeed = {}): Promise<TestPI> {
 	const cwd = seed.cwd ?? process.cwd();
 	const state = createHostState(seed);
-	const { apis, extensions } = await loadExtensions([factory], state, cwd);
-	return stampAccessors(apis[0], extensions[0], state);
+	const { apis, extensions, runtime } = await loadExtensions([factory], state, cwd, seed.eventBus);
+	return stampAccessors(apis[0], extensions[0], state, runtime);
 }
 
 /**
@@ -498,7 +511,7 @@ export async function emitBeforeAgentStart(init: {
 	return { result, prompt: buildSystemPrompt(result.systemPromptOptions) };
 }
 
-function hostOf(pi: TestPI): { extension: Extension; state: HostState } {
+function hostOf(pi: TestPI): { extension: Extension; state: HostState; runtime?: ExtensionRuntime } {
 	const host = hosts.get(pi);
 	if (host === undefined) {
 		throw new Error("This api was not returned by createTestHost.");
@@ -647,4 +660,16 @@ export function getHostRecords(pi: TestPI): {
 } {
 	const { state } = hostOf(pi);
 	return { sentMessages: state.sentMessages, sentUserMessages: state.sentUserMessages, appendedEntries: state.appendedEntries };
+}
+
+/**
+ * Invalidate the runtime behind `pi` as pi does on session replacement or reload: every later
+ * `pi.*` action, `pi.events.emit` included, throws pi's stale-runtime error.
+ */
+export function invalidateTestHost(pi: TestPI, message?: string): void {
+	const { runtime } = hostOf(pi);
+	if (runtime === undefined) {
+		throw new Error("This test host has no runtime to invalidate.");
+	}
+	runtime.invalidate(message);
 }

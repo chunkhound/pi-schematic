@@ -91,6 +91,7 @@ import {
 import { STATUS_KEY_HANDOFF, STATUS_KEY_READONLY, STATUS_KEY_TOPIC, WIDGET_KEY_WARNING, updateIndicators } from "./tui.js";
 import { applyReadonlyBashGuard } from "./readonly-bash.js";
 import { appendSandboxBlockNoticeToResult } from "./os-sandbox.js";
+import { bindPublicEvents } from "./events.js";
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -561,6 +562,8 @@ function openNotebookList(
 
 export default function (pi: ExtensionAPI): void {
 	const state: SchematicState = createState();
+	// Public schematic:* lifecycle events go to this instance's host bus (events.ts).
+	bindPublicEvents(state, pi.events);
 
 	// ── Register all tools ──────────────────────────────────────────
 	registerNotebookTools(pi, state);

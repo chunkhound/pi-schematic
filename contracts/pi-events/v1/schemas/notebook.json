@@ -1,0 +1,842 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/notebook.json",
+  "title": "schematic:notebook",
+  "description": "Notebook write/read/index/topic/rebuild facts. pageHash is never emitted by this producer. A2 is pending upstream acceptance.",
+  "oneOf": [
+    {
+      "title": "write stored (parent)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "pageCount",
+        "epoch",
+        "origin",
+        "spawnId",
+        "op",
+        "inputBytes",
+        "outcome",
+        "overwrite",
+        "storedBytes",
+        "storedLines",
+        "clipped"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "op": {
+          "type": "string",
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "type": "string",
+          "const": "stored"
+        },
+        "overwrite": {
+          "type": "boolean"
+        },
+        "storedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storedLines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "clipped": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "write rejected by size (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "inputBytes", "outcome", "rejectReason", "overwrite"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "op": {
+          "type": "string",
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "rejectReason": {
+          "enum": ["first_line_too_long", "empty_after_truncation"]
+        },
+        "overwrite": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "read found (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "found", "bytes", "readClipped"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "op": {
+          "type": "string",
+          "const": "read"
+        },
+        "found": {
+          "type": "boolean",
+          "const": true
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readClipped": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "read missing (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "found", "bytes", "readClipped"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "op": {
+          "type": "string",
+          "const": "read"
+        },
+        "found": {
+          "type": "boolean",
+          "const": false
+        },
+        "bytes": {
+          "type": "number",
+          "const": 0
+        },
+        "readClipped": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "index (parent)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "op": {
+          "type": "string",
+          "const": "index"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "write stored (child)",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "pageCount",
+        "epoch",
+        "origin",
+        "spawnId",
+        "op",
+        "inputBytes",
+        "outcome",
+        "overwrite",
+        "storedBytes",
+        "storedLines",
+        "clipped"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "type": "string",
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "type": "string",
+          "const": "stored"
+        },
+        "overwrite": {
+          "type": "boolean"
+        },
+        "storedBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "storedLines": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "clipped": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "write rejected by size (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "inputBytes", "outcome", "rejectReason", "overwrite"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "type": "string",
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "rejectReason": {
+          "enum": ["first_line_too_long", "empty_after_truncation"]
+        },
+        "overwrite": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "read found (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "found", "bytes", "readClipped"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "type": "string",
+          "const": "read"
+        },
+        "found": {
+          "type": "boolean",
+          "const": true
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readClipped": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "read missing (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "found", "bytes", "readClipped"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "type": "string",
+          "const": "read"
+        },
+        "found": {
+          "type": "boolean",
+          "const": false
+        },
+        "bytes": {
+          "type": "number",
+          "const": 0
+        },
+        "readClipped": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "index (child)",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "type": "string",
+          "const": "index"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "write rejected: invalidated child",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "inputBytes", "outcome", "rejectReason"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "child"
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "type": "string",
+          "const": "write"
+        },
+        "inputBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "type": "string",
+          "const": "rejected"
+        },
+        "rejectReason": {
+          "type": "string",
+          "const": "invalidated"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "topic set without a boundary",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "topicSource", "topicOutcome", "boundary"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "op": {
+          "type": "string",
+          "const": "topic_set"
+        },
+        "topicSource": {
+          "enum": ["human", "agent"]
+        },
+        "topicOutcome": {
+          "enum": ["set", "unchanged", "refused"]
+        },
+        "boundary": {
+          "type": "boolean",
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "topic changed",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "topicSource", "topicOutcome", "boundary"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "op": {
+          "type": "string",
+          "const": "topic_set"
+        },
+        "topicSource": {
+          "enum": ["human", "agent"]
+        },
+        "topicOutcome": {
+          "type": "string",
+          "const": "changed"
+        },
+        "boundary": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "rebuilt",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pageCount", "epoch", "origin", "spawnId", "op", "rebuildCause"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "origin": {
+          "type": "string",
+          "const": "parent"
+        },
+        "spawnId": {
+          "type": "null"
+        },
+        "op": {
+          "type": "string",
+          "const": "rebuilt"
+        },
+        "rebuildCause": {
+          "description": "Amendment pending upstream acceptance: A2 adds session_start and new.",
+          "enum": ["tree", "handoff", "session_start", "new"]
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

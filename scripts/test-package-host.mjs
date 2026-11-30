@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -13,6 +13,40 @@ import {
 import { repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
 
 const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
+
+// A consumer of the type-only public event surface, compiled against the packed tarball: the
+// `@chunkhound/pi-schematic/events` subpath must resolve to declarations with no runtime import.
+export const CONSUMER_TYPES_SOURCE = `import type { SchematicEventChannel, SchematicEventMap } from "@chunkhound/pi-schematic/events";
+const channel: SchematicEventChannel = "schematic:spawn_end";
+function describe(event: SchematicEventMap["schematic:spawn_end"]): string {
+  return event.outcome === "rejected" ? \`rejected:\${event.errorKind}\` : \`\${event.outcome}:\${event.attempts}\`;
+}
+// @ts-expect-error a channel outside the contract is not a SchematicEventChannel
+const wrong: SchematicEventChannel = "schematic:not-a-channel";
+type Refused = Extract<SchematicEventMap["schematic:handoff"], { phase: "refused" }>;
+const base = { v: 1, ts: 0, sessionId: null, phase: "refused", toolCallId: "c", handoffId: null, readonly: false, refuseReason: "not_alone" } as const;
+const requested: Refused = { ...base, trigger: "requested", instructionSource: "human" };
+// @ts-expect-error a human instruction implies a requested trigger
+const humanModel: Refused = { ...base, trigger: "model", instructionSource: "human" };
+export { channel, describe, humanModel, requested, wrong };
+`;
+
+/** Module settings a consumer may compile the type-only subpath with; each must resolve it. */
+export const CONSUMER_MODULE_SETTINGS = [
+	{ module: "nodenext", moduleResolution: "nodenext" },
+	{ module: "node16", moduleResolution: "node16" },
+	{ module: "esnext", moduleResolution: "bundler" },
+];
+
+/** The repository's own TypeScript compiler (a devDependency), as its package.json declares the bin. */
+function repoTypeScriptCompiler(root) {
+	const manifest = JSON.parse(readFileSync(join(root, "node_modules", "typescript", "package.json"), "utf8"));
+	const bin = typeof manifest.bin === "string" ? manifest.bin : Object.values(manifest.bin ?? {})[0];
+	if (typeof bin !== "string") {
+		throw new Error("The repository's typescript devDependency declares no compiler bin");
+	}
+	return join(root, "node_modules", "typescript", bin);
+}
 
 async function main() {
 	const root = repoRootFromScript(import.meta.url);
@@ -83,11 +117,23 @@ if (loaded.extensions.length !== 1) throw new Error("packed extension did not lo
 `,
 		);
 		runChecked(process.execPath, ["smoke.mjs"], { cwd: host });
+
+		// Public events: the type-only subpath from the packed tarball.
+		writeFileSync(join(host, "consumer.ts"), CONSUMER_TYPES_SOURCE);
+		for (const settings of CONSUMER_MODULE_SETTINGS) {
+			writeFileSync(
+				join(host, "tsconfig.json"),
+				`${JSON.stringify({ compilerOptions: { ...settings, strict: true, noEmit: true, skipLibCheck: false, types: [] }, files: ["consumer.ts"] }, null, 2)}\n`,
+			);
+			runChecked(process.execPath, [repoTypeScriptCompiler(root), "-p", "."], { cwd: host });
+		}
 		writeCompatArtifacts(artifactDir, host, {
 			piVersion: latestPi.piVersion,
 			typeboxVersion: latestPi.typeboxVersion,
 		});
-		process.stdout.write(`Packed latest Pi ${latestPi.piVersion} host smoke passed with host-provided peers.\n`);
+		process.stdout.write(
+			`Packed latest Pi ${latestPi.piVersion} (typebox ${latestPi.typeboxVersion}) host smoke passed with host-provided peers and the type-only events subpath.\n`,
+		);
 	} catch (error) {
 		writeCompatDiagnostics(artifactDir, host, error);
 		throw error;
