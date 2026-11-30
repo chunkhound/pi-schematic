@@ -1,0 +1,108 @@
+{
+  "id": "SP-DATA-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "An answer over the byte cap: resultBytes counts the whole answer before limiting; truncated true",
+  "requirements": ["SP-DATA"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "x",
+          "repeat": 60000
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "d2",
+      "args": {
+        "prompt": "task"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "d2",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "d2",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 60000,
+          "truncated": true,
+          "outcome": "success"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.d2": {
+        "$partial": {
+          "ok": true,
+          "value": {
+            "$partial": {
+              "details": {
+                "$partial": {
+                  "truncated": true
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

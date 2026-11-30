@@ -1,0 +1,97 @@
+{
+  "id": "SP-END-REJ-008",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Unclassified pre-child failures in the tool registry and parent thinking getter each close once as rejected/unknown (A3)",
+  "requirements": ["SP-END-rejected", "SP-END-KIND-unknown"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "fault",
+      "name": "tool-registry-throws"
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "r8",
+      "args": {
+        "prompt": "task"
+      }
+    },
+    {
+      "act": "fault",
+      "name": "thinking-getter-throws"
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "r8-thinking",
+      "args": {
+        "prompt": "task"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "r8",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "unknown",
+          "route": {
+            "status": "inherited"
+          }
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "r8-thinking",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "unknown"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.r8": {
+        "ok": false,
+        "error": "conformance fault: tool registry unavailable"
+      },
+      "tool.r8-thinking": {
+        "ok": false,
+        "error": "conformance fault: thinking unavailable"
+      }
+    }
+  }
+}

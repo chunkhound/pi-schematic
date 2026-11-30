@@ -1,0 +1,127 @@
+{
+  "id": "SP-END-ABORT-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Signal already aborted: the child is published (start) and disposed without prompting; aborted via the caught-error path",
+  "requirements": ["SP-END-aborted", "SP-START-PUBLISHED"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "never"
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "a2",
+      "args": {
+        "prompt": "task"
+      },
+      "abort": "before"
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "a2"
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "a2",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "a2",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 0,
+          "truncated": false,
+          "outcome": "aborted"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.a2": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Child agent aborted: conformance abort"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "aborted",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      }
+    }
+  }
+}

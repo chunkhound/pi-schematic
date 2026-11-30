@@ -1,0 +1,126 @@
+{
+  "id": "SP-END-ERR-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Stop reason error: error/child_error (not prompt); the error message never reaches the payload",
+  "requirements": ["SP-END-error", "SP-END-KIND-child_error", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "messages": [
+        {
+          "text": "partial",
+          "stopReason": "error",
+          "errorMessage": "SENTINEL-ERR boom"
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "e1",
+      "args": {
+        "prompt": "task"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "e1",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 4,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "e1",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 7,
+          "truncated": false,
+          "outcome": "error",
+          "errorKind": "child_error"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.e1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Child agent failed: SENTINEL-ERR boom\n\npartial"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "error",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      }
+    }
+  }
+}

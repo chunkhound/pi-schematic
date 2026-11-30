@@ -1,0 +1,192 @@
+{
+  "id": "SP-START-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Routed start: group route, entry thinking requested vs the child's clamped level, registry constraint keys, readonly posture, page and tool counts",
+  "requirements": ["SP-START-PUBLISHED", "SP-END-success"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      },
+      "models": [
+        {
+          "provider": "prov",
+          "id": "vision",
+          "input": ["text", "image"],
+          "reasoning": true
+        }
+      ],
+      "modelGroups": {
+        "fast": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "vision",
+              "thinkingLevel": "high"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w1",
+      "args": {
+        "name": "SENTINEL-PAGE-a",
+        "content": "one"
+      }
+    },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "w2",
+      "args": {
+        "name": "SENTINEL-PAGE-b",
+        "content": "two"
+      }
+    },
+    {
+      "act": "command",
+      "name": "readonly"
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-r",
+      "thinkingLevel": "medium",
+      "messages": [
+        {
+          "text": "done"
+        }
+      ]
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "sp2",
+      "args": {
+        "prompt": "abc",
+        "group": "fast",
+        "constraints": {
+          "modalities": {
+            "required": ["image"]
+          }
+        }
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "sp2",
+          "attempt": 1,
+          "childSessionId": "child-r",
+          "route": {
+            "status": "routed",
+            "group": "fast",
+            "provider": "prov",
+            "modelId": "vision"
+          },
+          "thinkingRequested": "high",
+          "thinkingEffective": "medium",
+          "constraintKeys": ["modalities"],
+          "promptBytes": 3,
+          "toolCount": 5,
+          "notebookPages": 2,
+          "readonly": true,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "sp2",
+          "durationMs": 0,
+          "attempts": 1,
+          "childSessionId": "child-r",
+          "route": {
+            "status": "routed",
+            "group": "fast",
+            "provider": "prov",
+            "modelId": "vision"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 4,
+          "truncated": false,
+          "outcome": "success"
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:spawn_attempt_start)",
+        "n": 1
+      },
+      {
+        "select": "event(schematic:spawn_end)",
+        "n": 1
+      }
+    ],
+    "observations": {
+      "tool.sp2": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "done"
+            }
+          ],
+          "details": {
+            "model": "vision",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "success",
+            "route": {
+              "status": "routed",
+              "group": "fast",
+              "provider": "prov",
+              "modelId": "vision"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      }
+    }
+  }
+}

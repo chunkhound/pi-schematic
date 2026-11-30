@@ -1,0 +1,136 @@
+{
+  "id": "SP-START-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A live child: start after publication with the inherited route, caller prompt bytes and setup counts; one success end after a 40 ms prompt",
+  "requirements": ["SP-START-PUBLISHED", "SP-END-success", "SP-DATA", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "prompt": "gate",
+      "messages": [
+        {
+          "text": "  SENTINEL-ANSWER ok  "
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "sp1",
+      "args": {
+        "prompt": "SENTINEL-PROMPT é✓"
+      }
+    },
+    {
+      "act": "advanceClock",
+      "ms": 40
+    },
+    {
+      "act": "releaseChild",
+      "child": "c1",
+      "stage": "prompt"
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "sp1"
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_attempt_start",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "sp1",
+          "attempt": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingRequested": "medium",
+          "thinkingEffective": "medium",
+          "constraintKeys": [],
+          "promptBytes": 21,
+          "toolCount": 7,
+          "notebookPages": 0,
+          "readonly": false,
+          "liveChildren": 1
+        }
+      },
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600040,
+          "sessionId": "s-sp",
+          "spawnId": "sp1",
+          "durationMs": 40,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 18,
+          "truncated": false,
+          "outcome": "success"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.sp1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "SENTINEL-ANSWER ok"
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "success",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      }
+    }
+  }
+}

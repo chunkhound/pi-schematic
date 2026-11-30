@@ -11,6 +11,7 @@ import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "@earendil-works/pi-coding-
 import { Text } from "@earendil-works/pi-tui";
 import { Type, type Static } from "typebox";
 import { asPromise } from "../as-promise.js";
+import type { ChildEventContext } from "../events.js";
 import type { SchematicState } from "../state.js";
 import { updateIndicators } from "../tui.js";
 import { formatByteCap, formatPageList, formatPagePreview, getPageNames, saveNotebookPage, type TruncationReport } from "./store.js";
@@ -63,7 +64,15 @@ type ReadArgs = Static<typeof notebookReadParams>;
 export function createNotebookToolDefinitions(
 	pi: ExtensionAPI,
 	state: SchematicState,
-	options?: { withPromptHints?: boolean; isStale?: () => boolean },
+	options?: {
+		withPromptHints?: boolean;
+		isStale?: () => boolean;
+		/**
+		 * A spawned child's explicit parent event context (spawn/index.ts): the child-origin
+		 * attribution of this tool set's public notebook facts. Absent for the parent's tools.
+		 */
+		eventContext?: ChildEventContext;
+	},
 ): ToolDefinition[] {
 	const withHints = options?.withPromptHints ?? false;
 	const assertFresh = () => {

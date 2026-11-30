@@ -188,6 +188,22 @@ export interface LifecycleContext {
 	readonly startedAt: number;
 }
 
+/**
+ * The explicit parent event context of a spawned child's tools (contract docs/contracts/pi-events-v1.md §4).
+ * spawn/index.ts builds one per invocation (`childEventContext`) and passes it to the child's
+ * notebook tools and readonly bash wrapper; facts those tools cause use `origin: "child"`, this
+ * `spawnId` and this originating parent `sessionId` (never the child session the child's tool
+ * context reports), on the parent's bus (the parent `SchematicState` the child tools share).
+ * Absent context means a parent tool: `origin: "parent"`, `spawnId: null`, the session of `ctx`.
+ */
+export interface ChildEventContext {
+	readonly origin: "child";
+	/** The spawn tool call ID; joins spawn_attempt_start / spawn_end. */
+	readonly spawnId: string;
+	/** The parent session captured at spawn execution entry; null when unavailable. */
+	readonly sessionId: string | null;
+}
+
 /** Where a session ID is read from: an extension context. */
 export interface SessionSource {
 	sessionManager?: { getSessionId?: () => string } | undefined;

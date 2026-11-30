@@ -30,7 +30,7 @@
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "pattern": "^[A-Z]+(-[A-Za-z0-9_]+)+$"
+        "pattern": "^[A-Z]+(-[A-Za-z0-9_]+)*$"
       }
     },
     "requires": {

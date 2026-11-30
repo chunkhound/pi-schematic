@@ -1,0 +1,94 @@
+{
+  "id": "SP-END-REJ-004",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Group whose members lack configured auth: rejected/route with routeErrorReason no-usable-models",
+  "requirements": ["SP-END-rejected", "SP-END-KIND-route", "SP-END-ROUTE-no-usable-models"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      },
+      "models": [
+        {
+          "provider": "prov",
+          "id": "vision",
+          "input": ["text", "image"],
+          "reasoning": true,
+          "auth": false
+        }
+      ],
+      "modelGroups": {
+        "fast": {
+          "models": [
+            {
+              "provider": "prov",
+              "modelId": "vision",
+              "thinkingLevel": "high"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "act": "sessionStart"
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "r4",
+      "args": {
+        "prompt": "task",
+        "group": "fast"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "r4",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "route",
+          "routeErrorReason": "no-usable-models"
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:spawn_attempt_start)",
+        "n": 0
+      },
+      {
+        "select": "event(schematic:spawn_end)",
+        "n": 1
+      }
+    ],
+    "observations": {
+      "tool.r4": {
+        "ok": false,
+        "error": "Model Group 'fast' has no configured/authenticated usable models."
+      }
+    }
+  }
+}

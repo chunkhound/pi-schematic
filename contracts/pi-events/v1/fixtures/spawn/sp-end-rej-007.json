@@ -1,0 +1,70 @@
+{
+  "id": "SP-END-REJ-007",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Session factory throws: rejected/session_create with the resolved route, attempts 0 (no child returned)",
+  "requirements": ["SP-END-rejected", "SP-END-KIND-session_create", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "factory": "throw",
+      "error": "SENTINEL-FACTORY failed"
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "r7",
+      "args": {
+        "prompt": "task"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "r7",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "session_create",
+          "route": {
+            "status": "inherited"
+          }
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.r7": {
+        "ok": false,
+        "error": "SENTINEL-FACTORY failed"
+      }
+    }
+  }
+}

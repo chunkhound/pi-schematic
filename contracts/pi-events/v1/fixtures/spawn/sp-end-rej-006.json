@@ -1,0 +1,66 @@
+{
+  "id": "SP-END-REJ-006",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A non-modality constraint the inherited model cannot satisfy: rejected/route with routeErrorReason constraint-unsatisfied",
+  "requirements": ["SP-END-rejected", "SP-END-KIND-route", "SP-END-ROUTE-constraint-unsatisfied"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"],
+        "contextWindow": 100
+      },
+      "constraints": "with-test-min-context"
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "r6",
+      "args": {
+        "prompt": "task",
+        "constraints": {
+          "testMinContext": 200
+        }
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "r6",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "route",
+          "routeErrorReason": "constraint-unsatisfied"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.r6": {
+        "ok": false,
+        "error": "Spawn route '<inherited>' cannot satisfy constraint requirements."
+      }
+    }
+  }
+}

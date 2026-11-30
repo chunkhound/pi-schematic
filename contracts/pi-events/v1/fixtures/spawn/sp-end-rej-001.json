@@ -1,0 +1,56 @@
+{
+  "id": "SP-END-REJ-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "No parent model: rejected/no_model with attempts 0, no start, the tool throws unchanged",
+  "requirements": ["SP-END-rejected", "SP-END-KIND-no_model"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": null
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "r1",
+      "args": {
+        "prompt": "task"
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "r1",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "no_model"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.r1": {
+        "ok": false,
+        "error": "No model configured. Cannot spawn child agent."
+      }
+    }
+  }
+}

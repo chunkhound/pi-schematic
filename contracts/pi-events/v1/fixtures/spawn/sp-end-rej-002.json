@@ -1,0 +1,63 @@
+{
+  "id": "SP-END-REJ-002",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Unknown constraint key: rejected/constraint_invalid; the arbitrary key is never reflected",
+  "requirements": ["SP-END-rejected", "SP-END-KIND-constraint_invalid", "PRIV-SENTINEL"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    }
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "tool",
+      "name": "spawn",
+      "callId": "r2",
+      "args": {
+        "prompt": "task",
+        "constraints": {
+          "SENTINEL-KEY": 1
+        }
+      }
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600000,
+          "sessionId": "s-sp",
+          "spawnId": "r2",
+          "durationMs": 0,
+          "attempts": 0,
+          "childSessionId": null,
+          "outcome": "rejected",
+          "errorKind": "constraint_invalid"
+        }
+      }
+    ],
+    "noUnexpectedEvents": true,
+    "observations": {
+      "tool.r2": {
+        "ok": false,
+        "error": "Unknown spawn constraint requirement 'SENTINEL-KEY'."
+      }
+    }
+  }
+}

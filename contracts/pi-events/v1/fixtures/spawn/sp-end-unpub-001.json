@@ -1,0 +1,128 @@
+{
+  "id": "SP-END-UNPUB-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "/new while the child is being created: the returned child is disposed unpublished: attempts 1, no start, one invalidated end",
+  "requirements": ["SP-END-UNPUBLISHED", "SP-END-invalidated", "RACE"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "s-sp",
+    "clock": {
+      "epochMs": 1767225600000,
+      "monotonicMs": 1000
+    },
+    "newSessionIds": ["s-new"]
+  },
+  "steps": [
+    {
+      "act": "spawnHost",
+      "parentModel": {
+        "provider": "prov",
+        "id": "parent-model",
+        "input": ["text"]
+      }
+    },
+    {
+      "act": "armChild",
+      "name": "c1",
+      "sessionId": "child-1",
+      "factory": "gate",
+      "messages": [
+        {
+          "text": "never"
+        }
+      ]
+    },
+    {
+      "act": "startSpawn",
+      "callId": "u1",
+      "args": {
+        "prompt": "task"
+      }
+    },
+    {
+      "act": "advanceClock",
+      "ms": 7
+    },
+    {
+      "act": "newSession"
+    },
+    {
+      "act": "releaseChild",
+      "child": "c1",
+      "stage": "factory"
+    },
+    {
+      "act": "awaitSpawn",
+      "callId": "u1"
+    }
+  ],
+  "assert": {
+    "terminals": "exactlyOne",
+    "forbidPayloadText": ["SENTINEL"],
+    "trace": [
+      {
+        "channel": "schematic:spawn_end",
+        "payload": {
+          "v": 1,
+          "ts": 1767225600007,
+          "sessionId": "s-sp",
+          "spawnId": "u1",
+          "durationMs": 7,
+          "attempts": 1,
+          "childSessionId": "child-1",
+          "route": {
+            "status": "inherited"
+          },
+          "thinkingEffective": "medium",
+          "resultBytes": 0,
+          "truncated": false,
+          "outcome": "invalidated"
+        }
+      }
+    ],
+    "count": [
+      {
+        "select": "event(schematic:spawn_attempt_start)",
+        "n": 0
+      },
+      {
+        "select": "event(schematic:spawn_end)",
+        "n": 1
+      }
+    ],
+    "absent": ["event(schematic:spawn_attempt_start)"],
+    "observations": {
+      "tool.u1": {
+        "ok": true,
+        "value": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Spawn invalidated by reset."
+            }
+          ],
+          "details": {
+            "model": "parent-model",
+            "thinking": "medium",
+            "truncated": false,
+            "outcome": "error",
+            "route": {
+              "status": "inherited"
+            },
+            "stats": {
+              "inputTokens": 0,
+              "outputTokens": 0,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "totalTokens": 0,
+              "cost": 0,
+              "turns": 0
+            }
+          },
+          "terminate": null
+        }
+      }
+    }
+  }
+}
