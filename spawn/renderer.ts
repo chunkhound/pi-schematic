@@ -39,7 +39,7 @@ import { abortChildSession, type SchematicState } from "../state.js";
 import { __setSingletons, getSingletons } from "../runtime-singletons.js";
 import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type SpawnResultDetails, type SpawnRouteDetails } from "./shared.js";
 
-import { DEFAULT_SPAWN_STALE_MS } from "./progress.js";
+import { DEFAULT_SPAWN_STALE_MS, type SpawnProgressSnapshot } from "./progress.js";
 import { normalizeSpawnProgress, progressLabel } from "./progress-display.js";
 import { formatProgressLine } from "./progress-line.js";
 import { createProgressTicker, PROGRESS_TICK_MS } from "./progress-ticker.js";
@@ -1015,20 +1015,48 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		return text.trim().split("\n")[0].slice(0, TOOL_RESULT_PREVIEW_CHARS);
 	}
 
+	/** The owned child's authoritative monitor snapshot; undefined once the child is not running or not owned. */
+	private liveSnapshot(): SpawnProgressSnapshot | undefined {
+		if (this.liveOutcome !== "running" || this.session === undefined || this.ownedToolCallId === undefined || this.state === undefined) {
+			return undefined;
+		}
+		const monitor = this.state.childProgress.get(this.ownedToolCallId);
+		return monitor?.session === this.session ? monitor.snapshot() : undefined;
+	}
+
 	private progressLine(width = 1000) {
 		const progress = this.details?.progress;
 		const now = performance.now();
-		// Running children have their age advanced by the time since receipt; the ticker keeps the render current.
+		const fresh = now - this.progressTickAt <= 3 * PROGRESS_TICK_MS;
+		const staleMs = progress?.staleMs ?? DEFAULT_SPAWN_STALE_MS;
+		const live = this.liveSnapshot();
+		if (live) {
+			// The monitor observes every event; the renderer reads it on each tick, never from a stale publication.
+			return formatProgressLine(
+				{
+					phase: live.phase,
+					quietMs: live.quietMs,
+					elapsedMs: live.elapsedMs,
+					staleMs,
+					warning: live.warning,
+					tools: live.activeTools.map((tool) => progressLabel(tool.toolName)),
+					retry: live.retry,
+					fresh,
+				},
+				width,
+			);
+		}
+		// Without an owned monitor (fallback / retained result), advance the last published snapshot by the time since receipt.
 		const runningDelta = this.liveOutcome === "running" ? Math.max(0, now - this.progressReceivedAt) : 0;
 		return formatProgressLine(
 			{
 				phase: progress?.phase ?? "starting",
 				quietMs: (progress?.quietMs ?? 0) + runningDelta,
 				elapsedMs: (progress?.elapsedMs ?? 0) + runningDelta,
-				staleMs: progress?.staleMs ?? DEFAULT_SPAWN_STALE_MS,
+				staleMs,
 				tools: progress?.activeTools.map((tool) => progressLabel(tool.toolName)) ?? [],
 				retry: progress?.retry,
-				fresh: now - this.progressTickAt <= 3 * PROGRESS_TICK_MS,
+				fresh,
 			},
 			width,
 		);
