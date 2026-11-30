@@ -86,7 +86,10 @@ describe("conformance corpus", () => {
 			fixture.steps
 				.map((step) => step.act)
 				.filter((act) => {
-					const deterministic = unsupportedBy(fixture).length === 0 && deterministicLane.actions.includes(act);
+					// A missing OS sandbox backend is a property of this machine, not of the lane: another
+					// machine runs the fixture on this same adapter, so its actions must still be declared here.
+					const laneCanRun = unsupportedBy(fixture).every((missing) => missing.startsWith("os-sandbox-"));
+					const deterministic = laneCanRun && deterministicLane.actions.includes(act);
 					const realHost = (fixture.requires.length === 0 || fixture.requires.includes("real-host")) && (REAL_HOST_ACTIONS as readonly string[]).includes(act);
 					return !deterministic && !realHost;
 				})
