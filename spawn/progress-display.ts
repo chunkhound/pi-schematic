@@ -1,10 +1,15 @@
 import { escapeDisplayLabel } from "../model-groups/display.js";
 import type { SpawnProgressSnapshot } from "./progress.js";
 
-/** Bound before escaping too: even pathological labels require only bounded work. */
+/** The single bound for raw names: at most 160 characters, cut to 148 plus a marker. Escaping never happens here. */
+export function boundRaw(value: string): string {
+	return value.length > 160 ? `${value.slice(0, 148)}…[truncated]` : value;
+}
+
+/** Bound before escaping too: even pathological labels require only bounded work. Escaping is applied exactly once. */
 export function progressLabel(value: string): string {
-	const escaped = escapeDisplayLabel(value.slice(0, 160));
-	return value.length > 160 || escaped.length > 160 ? `${escaped.slice(0, 148)}…[truncated]` : escaped;
+	const escaped = escapeDisplayLabel(boundRaw(value));
+	return escaped.length > 160 ? boundRaw(escaped) : escaped;
 }
 
 export function formatSpawnProgress(progress: SpawnProgressSnapshot): string {

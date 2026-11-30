@@ -249,6 +249,19 @@ test("TUI quiet warning shows once, clears on resume and on child completion", a
 	expect(f.setWidget).toHaveBeenLastCalledWith("schematic-spawn-quiet", undefined);
 });
 
+test("session shutdown disposes a quiet TUI child, clears its widget and timers", async () => {
+	const f = await runningChild({ mode: "tui", stale: "1000" });
+	vi.advanceTimersByTime(1000);
+	expect(f.setWidget).toHaveBeenLastCalledWith("schematic-spawn-quiet", [expect.stringContaining("children quiet")]);
+	await stopChild(f, "shutdown");
+	expect(f.setWidget).toHaveBeenLastCalledWith("schematic-spawn-quiet", undefined);
+	expect(f.state.childProgress.size).toBe(0);
+	expect(vi.getTimerCount()).toBe(0);
+	f.pending.resolve();
+	await f.result;
+	expect(f.listeners.size).toBe(0);
+});
+
 test("TUI disabled warning threshold never touches widget", async () => {
 	const f = await runningChild({ mode: "tui", stale: "0" });
 	vi.advanceTimersByTime(10000);

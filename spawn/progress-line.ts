@@ -8,6 +8,8 @@ export interface ProgressLineInput {
 	tools: string[]; // already-escaped labels
 	retry?: { attempt: number; maxAttempts: number; remainingDelayMs: number };
 	fresh: boolean; // false => "as of last update", no age
+	/** Authoritative quiet decision when the caller already has one (e.g. a monitor snapshot). */
+	warning?: boolean;
 }
 
 export interface ProgressLine {
@@ -17,7 +19,7 @@ export interface ProgressLine {
 
 const SEPARATOR = " · ";
 
-function formatDuration(ms: number): string {
+export function formatDuration(ms: number): string {
 	const totalSeconds = Math.floor(ms / 1000);
 	if (totalSeconds < 60) {
 		return `${totalSeconds}s`;
@@ -51,7 +53,7 @@ function phaseWord(phase: ProgressLineInput["phase"]): string {
 	}
 }
 
-interface Segments {
+export interface Segments {
 	head: string;
 	age?: string;
 	step?: string;
@@ -74,33 +76,36 @@ function fit({ head, age, step, elapsed, tone }: Segments, width: number): Progr
 	return { text: truncateToWidth(text, width, "…"), tone };
 }
 
-export function formatProgressLine(input: ProgressLineInput, width: number): ProgressLine {
+/** The words and parts of a progress line, before any width fitting. Shared by the inline line and `/spawn-status` rows. */
+export function progressSegments(input: ProgressLineInput): Segments {
 	const summary = toolSummary(input.tools);
 	const elapsed = formatDuration(input.elapsedMs);
 
 	if (input.phase === "retry") {
 		const retry = input.retry;
 		const head = retry ? `↻ retry ${retry.attempt}/${retry.maxAttempts} in ${formatDuration(retry.remainingDelayMs)}` : "↻ retry";
-		return fit({ head, elapsed, tone: "dim" }, width);
+		return { head, elapsed, tone: "dim" };
 	}
 
-	if (input.staleMs > 0 && input.quietMs >= input.staleMs) {
-		return fit(
-			{
-				head: `◐ quiet ${formatDuration(input.quietMs)}`,
-				age: "still running",
-				step: summary === undefined ? undefined : `last: ${summary}`,
-				tone: "warning",
-			},
-			width,
-		);
+	const quiet = input.warning ?? (input.staleMs > 0 && input.quietMs >= input.staleMs);
+	if (quiet) {
+		return {
+			head: `◐ quiet ${formatDuration(input.quietMs)}`,
+			age: "still running",
+			step: summary === undefined ? undefined : `last: ${summary}`,
+			tone: "warning",
+		};
 	}
 
 	if (input.phase === "starting") {
-		return fit({ head: "○ starting", elapsed, tone: "dim" }, width);
+		return { head: "○ starting", elapsed, tone: "dim" };
 	}
 
 	const head = `● ${summary ?? phaseWord(input.phase)}`;
 	const age = input.fresh ? `active ${formatDuration(input.quietMs)} ago` : "as of last update";
-	return fit({ head, age, elapsed, tone: "dim" }, width);
+	return { head, age, elapsed, tone: "dim" };
+}
+
+export function formatProgressLine(input: ProgressLineInput, width: number): ProgressLine {
+	return fit(progressSegments(input), width);
 }

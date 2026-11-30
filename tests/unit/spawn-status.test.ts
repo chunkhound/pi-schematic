@@ -95,3 +95,72 @@ test("slash status notifies synchronously without waiting for idle", async () =>
 	expect(waitForIdle).not.toHaveBeenCalled();
 	expect(notify).toHaveBeenCalledWith(expect.stringContaining("child-0"), "info");
 });
+
+async function statusNotice(pi: Awaited<ReturnType<typeof createTestHost>>): Promise<string> {
+	const notify = vi.fn();
+	await getCommand(pi, "spawn-status").handler("", createCommandContext({ ui: createUIContext({ notify }) }));
+	return String(notify.mock.calls[0]?.[0]);
+}
+
+async function rowHost(entries: [string, SpawnProgressSnapshot, string?][]) {
+	const state = createState();
+	for (const [id, snapshot, model] of entries) {
+		state.childProgress.set(id, { model: model ?? "m", snapshot: () => snapshot, dispose: vi.fn(), session: createSession([]) });
+	}
+	return createTestHost((api) => {
+		registerSpawnProgress(api, state);
+	});
+}
+
+const quietRunning: SpawnProgressSnapshot = {
+	phase: "tool",
+	elapsedMs: 12 * 60000,
+	quietMs: 5 * 60000,
+	warning: true,
+	activeTools: [{ toolCallId: "t", toolName: "rg" }],
+};
+
+test("slash status renders one aligned row per running child in the inline words", async () => {
+	const pi = await rowHost([
+		["researcher", quietRunning],
+		["writer", { ...quietRunning, warning: false, quietMs: 3000, elapsedMs: 72000, activeTools: [], phase: "model" }],
+	]);
+	const lines = (await statusNotice(pi)).split("\n");
+	expect(lines).toStrictEqual(["researcher   ◐ quiet 5m · still running · last: rg · elapsed 12m", "writer       ● thinking · active 3s ago · elapsed 1m12s"]);
+});
+
+test("slash status shows ten rows then +N more", async () => {
+	const entries: [string, SpawnProgressSnapshot][] = Array.from({ length: 12 }, (_, i) => [`c${i}`, quietRunning]);
+	const lines = (await statusNotice(await rowHost(entries))).split("\n");
+	expect({ rows: lines.length, last: lines.at(-1) }).toStrictEqual({ rows: 11, last: "+2 more" });
+});
+
+test("slash status says so when no child is running", async () => {
+	expect(await statusNotice(await rowHost([]))).toBe("No active child agents.");
+});
+
+test("slash status escapes hostile labels exactly once", async () => {
+	const pi = await rowHost([["a\\b\u001b[2J", { ...quietRunning, activeTools: [{ toolCallId: "t", toolName: "r\\d" }] }, "m\nx"]]);
+	const text = await statusNotice(pi);
+	expect(text).not.toContain("\u001b");
+	expect(text).not.toContain("\n");
+	expect(text).toBe("a\\\\b\\x1B[2J   ◐ quiet 5m · still running · last: r\\\\d · elapsed 12m");
+});
+
+test("slash status stays within 16 KiB with maximal hostile labels", async () => {
+	const hostile = "\u001b\n".repeat(200);
+	const entries: [string, SpawnProgressSnapshot, string][] = Array.from({ length: 10 }, (_, i) => [
+		`${hostile}${i}`,
+		{ ...quietRunning, activeTools: Array.from({ length: 20 }, () => ({ toolCallId: "t", toolName: hostile })) },
+		hostile,
+	]);
+	const text = await statusNotice(await rowHost(entries));
+	expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(16384);
+});
+
+test("spawn_status tool keeps its text and details shape", async () => {
+	const f = await fixture(1);
+	const result = await f.query();
+	expect(result.content).toStrictEqual([expect.objectContaining({ type: "text", text: expect.stringContaining("child-0 (model): ") as unknown })]);
+	expect(statusDetails(result.details)).toStrictEqual({ children: expect.any(Array) as unknown, omittedChildren: 0 });
+});
