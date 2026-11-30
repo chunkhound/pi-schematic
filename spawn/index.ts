@@ -683,6 +683,9 @@ export function executeSpawn(
 						},
 					});
 					state.childProgress.set(toolCallId, monitor);
+					if (canShowQuietWidget) {
+						syncQuietWidget();
+					}
 					// Preserve the existing initial observer error semantics.
 					onUpdate?.({
 						content: [{ type: "text", text: `Child ${progressLabel(childModel.id)}: starting.` }],

@@ -135,11 +135,11 @@ pi --spawn-stale-ms 600000  # ten minutes
 pi --spawn-stale-ms 0       # disable warning timers; retain progress tracking
 ```
 
-`/spawn-status` immediately shows active children, even while a foreground spawn is waiting. The read-only, parent-only `spawn_status` tool takes `{}` and returns the same summary plus structured details. It cannot interrupt an already-blocked foreground tool call: the parent model must regain control before it can call another tool. Completed/cancelled children disappear from status.
+`/spawn-status` immediately shows up to 10 active child rows, even while a foreground spawn is waiting. The read-only, parent-only `spawn_status` tool takes `{}` and returns a larger summary (up to 50 children and 20 tools per child) plus structured details. It cannot interrupt an already-blocked foreground tool call: the parent model must regain control before it can call another tool. Completed/cancelled children disappear from status.
 
 Status includes at most 50 children and 20 tools per child, caps labels at 160 characters and text at 16 KiB, and explicitly marks omissions/truncation. It excludes prompts, tool arguments, and provider error bodies.
 
-In the TUI, warning/retry progress appears in collapsed and expanded spawn views. Inline values are labeled **“At last update”**: they are snapshots, not ticking clocks. Use `/spawn-status` for current elapsed/quiet/backoff values. Headless consumers receive textual tool updates and structured `details.progress`; whether updates are displayed depends on the host. RPC clients can submit `/spawn-status` via a **prompt** request (not steer/follow-up); its reply uses an `extension_ui_request` notification. Some clients ignore notifications/status indicators. This is an observability aid, not a fix for an unresponsive provider or tool.
+In the TUI, warning/retry progress appears in collapsed and expanded spawn views. Active age and elapsed values update live; a quiet widget summarizes children that have crossed the warning threshold, with a single notification when each child becomes quiet (and one when activity resumes). `/spawn-status` provides current elapsed/quiet/backoff values. Headless consumers receive textual tool updates and structured `details.progress`; whether updates are displayed depends on the host. RPC clients can submit `/spawn-status` via a **prompt** request (not steer/follow-up); its reply uses an `extension_ui_request` notification. Some clients ignore notifications/status indicators. This is an observability aid, not a fix for an unresponsive provider or tool.
 
 ## Capabilities
 

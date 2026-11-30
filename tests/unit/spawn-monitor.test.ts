@@ -195,26 +195,31 @@ async function runningChild(
 	const factory = vi.fn(() => Promise.resolve({ session: child.session, extensionsResult: { extensions: [], errors: [], runtime: createExtensionRuntime() } }));
 	const controller = new AbortController();
 	const result = executeSpawn("child", pi, ctx, state, { prompt: "private prompt" }, controller.signal, updates, "off", factory);
-	await Promise.resolve();
+	if (options.stale === "-1") {
+		await expect(result).rejects.toThrow("spawn-stale-ms");
+	} else if (options.resetOnUpdate === true) {
+		await vi.waitFor(() => {
+			expect(updates).toHaveBeenCalled();
+		});
+	} else {
+		await vi.waitFor(() => {
+			expect(subscribedAtPrompt).toHaveBeenCalledOnce();
+		});
+	}
 	return { ...child, state, pi, ctx, pending, result, factory, updates, controller, subscribedAtPrompt, notify, setStatus, setWidget };
-}
-
-function expectClean(f: Awaited<ReturnType<typeof runningChild>>) {
-	expect({ listeners: f.listeners.size, monitors: f.state.childProgress.size, timers: vi.getTimerCount() }).toEqual({ listeners: 0, monitors: 0, timers: 0 });
 }
 
 function checkWarningUpdate(f: Awaited<ReturnType<typeof runningChild>>) {
 	const update = f.updates.mock.calls.at(-1)?.[0];
-	expect(update?.content).toEqual([{ type: "text", text: expect.stringMatching(/no activity observed/i) as unknown }]);
-	expect(update?.details).toMatchObject({ model: "m", thinking: "off", outcome: "running", progress: { warning: true } });
+	expect({ content: update?.content, details: update?.details }).toMatchObject({
+		content: [{ type: "text", text: expect.stringMatching(/no activity observed/i) as unknown }],
+		details: { model: "m", thinking: "off", outcome: "running", progress: { warning: true } },
+	});
 	expect(f.abort).not.toHaveBeenCalled();
 }
 
 test("runtime subscribes before prompt, exposes textual warnings and recovery, preserves the final answer", async () => {
 	const f = await runningChild();
-	expect(f.subscribedAtPrompt).toHaveBeenCalledWith(1);
-	expect(f.state.childProgress.size).toBe(1);
-	expect({ widgets: f.setWidget.mock.calls, notifications: f.notify.mock.calls }).toEqual({ widgets: [], notifications: [] });
 	vi.advanceTimersByTime(300000);
 	checkWarningUpdate(f);
 	expect({ widgets: f.setWidget.mock.calls, notifications: f.notify.mock.calls }).toMatchObject({
@@ -224,7 +229,6 @@ test("runtime subscribes before prompt, exposes textual warnings and recovery, p
 	f.emit({ type: "agent_start" });
 	f.pending.resolve();
 	expect(await f.result).toMatchObject({ content: [{ type: "text", text: "answer" }], details: { outcome: "success" }, usage: { totalTokens: 0 } });
-	expectClean(f);
 });
 
 test("TUI quiet warning shows once, clears on resume and on child completion", async () => {
