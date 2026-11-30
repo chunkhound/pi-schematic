@@ -305,7 +305,42 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 				.filter((command) => command.source === "extension" && resolve(command.sourceInfo.path) === SCHEMATIC_ENTRY)
 				.map((command) => command.name)
 				.sort();
-			expect(names).toStrictEqual(["handoff", "model-groups", "notebook", "readonly"]);
+			expect(names).toStrictEqual(["handoff", "model-groups", "notebook", "readonly", "spawn-status"]);
+		}));
+
+	it("spawn-status responds through RPC while a child is blocked and clears after release", async (t) =>
+		withRealHost(t, async (host) => {
+			await host.command("/e2e-child-barrier arm");
+			await host.arm([
+				{ name: "spawn", arguments: { prompt: "E2E_BLOCK_CHILD" } },
+				{ text: "done", inputTokens: 50000 },
+			]);
+			let unsubscribe: () => void = () => undefined;
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const blocked = new Promise<void>((resolve, reject) => {
+				timer = setTimeout(() => {
+					reject(new Error("child never reached the provider barrier"));
+				}, 20000);
+				unsubscribe = host.client.onEvent(() => {
+					if (host.notifications.some((notice) => notice.message === "child provider blocked")) {
+						resolve();
+					}
+				});
+			});
+			const running = host.say("go", 1);
+			try {
+				await blocked;
+				await host.command("/spawn-status");
+				expect(host.notifications.at(-1)?.message).toMatch(/model.*elapsed.*quiet/);
+				expect(host.events.some((event) => event.type === "agent_settled")).toBe(false);
+			} finally {
+				clearTimeout(timer);
+				unsubscribe();
+				await host.command("/e2e-child-barrier release");
+				await running;
+			}
+			await host.command("/spawn-status");
+			expect(host.notifications.at(-1)?.message).toBe("No active child agents.");
 		}));
 
 	it("spawn adds the child's usage to the parent's session stats", async (t) =>

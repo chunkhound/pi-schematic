@@ -39,6 +39,8 @@ import { abortChildSession, type SchematicState } from "../state.js";
 import { __setSingletons, getSingletons } from "../runtime-singletons.js";
 import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type SpawnResultDetails, type SpawnRouteDetails } from "./shared.js";
 
+import { formatSpawnProgress, normalizeSpawnProgress } from "./progress-display.js";
+
 // ── Render-only constants ────────────────────────────────────────────
 
 const COLLAPSED_PREVIEW_MAX_LINES = 5;
@@ -146,6 +148,9 @@ function normalizeSpawnResultDetails(value: unknown): SpawnResultDetails | undef
 		truncated: typeof value.truncated === "boolean" ? value.truncated : false,
 		outcome,
 	};
+	if (outcome === "running") {
+		details.progress = normalizeSpawnProgress(value.progress);
+	}
 	const route = normalizeRoute(value.route);
 	if (route) {
 		details.route = route;
@@ -607,6 +612,7 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 			prior.truncated !== details.truncated ||
 			prior.outcome !== details.outcome ||
 			!equalRoute(prior.route, details.route) ||
+			JSON.stringify(prior.progress) !== JSON.stringify(details.progress) ||
 			!equalStats(prior.stats, details.stats) ||
 			prior.statsUnavailable !== details.statsUnavailable ||
 			this.nestTheme !== theme;
@@ -994,6 +1000,9 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		}
 
 		if (outcome === "running") {
+			if (details?.progress) {
+				lines.push(truncateAndColor(`At last update: ${formatSpawnProgress(details.progress)}`, width, color, details.progress.warning ? "warning" : "dim"));
+			}
 			const liveSummary = this.lastAction || "⏳ initializing…";
 			lines.push(truncateAndColor(liveSummary, width, color, "dim"));
 		} else if (outcome !== "success") {
@@ -1042,6 +1051,16 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		if (this.details) {
 			const header = `${getOutcomeMarker(this.liveOutcome)}${formatSpawnIdentity(this.details)}`;
 			lines.push(leftPad + truncateToWidth(colorExpanded("dim", header), childWidth));
+		}
+
+		if (this.liveOutcome === "running" && this.details?.progress) {
+			lines.push(
+				leftPad +
+					truncateToWidth(
+						colorExpanded(this.details.progress.warning ? "warning" : "dim", `At last update: ${formatSpawnProgress(this.details.progress)}`),
+						childWidth,
+					),
+			);
 		}
 
 		for (const child of this.children) {
@@ -1394,6 +1413,9 @@ function renderSpawnResult(
 	const status = getOutcomeStatusText(outcome);
 	const text = [
 		meta ? theme.fg("dim", meta) : "",
+		outcome === "running" && details?.progress
+			? theme.fg(details.progress.warning ? "warning" : "dim", `At last update: ${formatSpawnProgress(details.progress)}`)
+			: "",
 		status !== undefined ? theme.fg(outcome === "error" ? "warning" : "dim", status) : "",
 		theme.fg("toolOutput", summary),
 	]

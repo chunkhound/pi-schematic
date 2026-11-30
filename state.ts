@@ -9,6 +9,7 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { ModelGroupsBootValidation, ResolvedModelGroup } from "./model-groups/types.js";
 import type { FrontmatterEntry, FrontmatterIssue } from "./frontmatter-cache.js";
 import type { NotebookTopicBoundaryHint } from "./notebook/topic.js";
+import type { SpawnMonitor } from "./spawn/monitor.js";
 
 /** A handoff accepted by the tool, kept until its turn_end boundary is confirmed or failed. */
 export interface StagedHandoff {
@@ -119,6 +120,9 @@ export interface SchematicState {
 	 */
 	liveChildSessions: Map<string, AgentSession>;
 
+	/** Active observation only; disposed independently of child prompt settlement. */
+	childProgress: Map<string, SpawnMonitor>;
+
 	/**
 	 * Generation counter for child-session ownership.
 	 * Increment on /new so stale child updates/results cannot touch fresh state.
@@ -203,6 +207,7 @@ export function createState(): SchematicState {
 		modelGroups: { groups: [], validation: null },
 		childSessions,
 		liveChildSessions,
+		childProgress: new Map(),
 		childSessionEpoch: 0,
 		childAbortPromises: new WeakMap(),
 		readonlyEnabled: false,
@@ -279,8 +284,27 @@ export function invalidateHandoffState(state: SchematicState): void {
 	state.lastWatchdogBand = null;
 }
 
+/** Stop observation without changing child abort policy. */
+export function disposeChildProgress(state: SchematicState): void {
+	const monitors = [...state.childProgress.values()];
+	state.childProgress.clear();
+	for (const monitor of monitors) {
+		monitor.dispose();
+	}
+}
+
+export function disposeSessionProgress(state: SchematicState, session: AgentSession): void {
+	for (const [id, monitor] of state.childProgress) {
+		if (monitor.session === session) {
+			state.childProgress.delete(id);
+			monitor.dispose();
+		}
+	}
+}
+
 /** Return the session's single shared abort operation, starting it if necessary. */
 export function abortChildSession(state: SchematicState, session: AgentSession): Promise<void> {
+	disposeSessionProgress(state, session);
 	const existing = state.childAbortPromises.get(session);
 	if (existing) {
 		return existing;
@@ -303,6 +327,7 @@ export function abortChildSession(state: SchematicState, session: AgentSession):
 
 /** Abort all active child sessions and clear both registries. Called on /new (session reset). */
 export function abortAndClearChildSessions(state: SchematicState): void {
+	disposeChildProgress(state);
 	const sessions = new Set([...state.childSessions.values(), ...state.liveChildSessions.values()]);
 	state.childSessions.clear();
 	state.liveChildSessions.clear();

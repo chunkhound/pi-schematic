@@ -14,6 +14,9 @@
  */
 
 import { appendFileSync } from "node:fs";
+import type { EventEmitter } from "node:events";
+const childBarrier: EventEmitter = process;
+
 import { createAssistantMessageEventStream, type AssistantMessage, type ToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -110,6 +113,20 @@ export default function realHostProbe(pi: ExtensionAPI): void {
 	const log = (record: ProbeRecord) => {
 		appendFileSync(logPath, JSON.stringify(record) + "\n");
 	};
+
+	pi.registerCommand("e2e-child-barrier", {
+		description: "Arm or release the blocked child provider",
+		handler(args, ctx) {
+			if (args === "arm") {
+				childBarrier.once("schematic-e2e-child-blocked", () => {
+					ctx.ui.notify("child provider blocked", "info");
+				});
+			} else {
+				childBarrier.emit("schematic-e2e-release-child");
+			}
+			return Promise.resolve();
+		},
+	});
 
 	let armedScript: ScriptedStep[] | null = null;
 	let runScript: ScriptedStep[] | null = null;

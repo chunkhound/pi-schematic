@@ -870,8 +870,15 @@ test("spawn execute derives result stats from the child entries", async () => {
 
 	expect(updates).toStrictEqual([
 		{
-			content: [],
-			details: { model: "mock-model", thinking: "high", truncated: false, outcome: "running", route: { status: "inherited" } },
+			content: [{ type: "text", text: "Child mock-model: starting." }],
+			details: {
+				model: "mock-model",
+				thinking: "high",
+				truncated: false,
+				outcome: "running",
+				route: { status: "inherited" },
+				progress: expect.objectContaining({ phase: "starting", warning: false }) as unknown,
+			},
 		},
 	]);
 	expect(result.content[0].text).toBe("child result");
@@ -3288,7 +3295,7 @@ test("executeSpawn suppresses a successful stale prompt that ignores reset abort
 	expect(abort).toHaveBeenCalledOnce();
 	expect(dispose).toHaveBeenCalledOnce();
 	expect(updates, "no stale completion update is published").toHaveLength(1);
-	expect(updates[0].content).toStrictEqual([]);
+	expect(updates[0].content).toStrictEqual([{ type: "text", text: "Child mock-model: starting." }]);
 	expect(state.childSessions.size).toBe(0);
 	expect(state.liveChildSessions.size).toBe(0);
 });
