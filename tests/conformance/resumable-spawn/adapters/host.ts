@@ -39,6 +39,8 @@ const SCHEMATIC_ENTRY = resolve(REPO_ROOT, "index.ts");
 const HARNESS_PROBE = resolve(HERE, "..", "probes", "harness-probe.ts");
 const EFFECT_PROBE = resolve(HERE, "..", "probes", "effect-probe.ts");
 
+/** A fake reply containing this text makes the effect probe hold the session after the reply is saved (see effect-probe.ts). */
+const HOLD_AFTER_REPLY_MARKER = "HOLD-AFTER-REPLY";
 const HARNESS_COMMANDS = ["h-reload", "h-refresh-models", "h-tools", "h-rewind", "h-ledger", "readonly"];
 export interface SessionStartObs {
 	reason: string;
@@ -79,8 +81,6 @@ const PI_KILL_WAIT_MS = 10_000;
 const FAKE_KILL_WAIT_MS = 2_000;
 /** Parent turn settlement event deadline. */
 const EVENT_TIMEOUT_MS = 80_000;
-/** Allows asynchronous startup handlers to finish; P6 replaces this sleep. */
-const RESTART_SETTLE_MS = 300;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 interface Ev {
 	type: string;
@@ -253,6 +253,7 @@ export class HostAdapter extends BaseAdapter implements Adapter {
 				no_proxy: "127.0.0.1,localhost",
 				CONFORMANCE_HARNESS_LOG: this.harnessLog,
 				CONFORMANCE_HARNESS_PROBE: JSON.stringify(this.probe ?? {}),
+				CONFORMANCE_HOLD_AFTER_REPLY: HOLD_AFTER_REPLY_MARKER,
 				FORCE_COLOR: "0",
 				NODE_OPTIONS: "",
 				...piPathEnv(),
@@ -373,6 +374,16 @@ export class HostAdapter extends BaseAdapter implements Adapter {
 			throw new Error("host adapter: pi process is not running (crashed or exited)");
 		}
 		return l;
+	}
+
+	/**
+	 * Deterministic "startup handlers finished" barrier. pi's RPC mode awaits `bindExtensions` (which awaits every
+	 * `session_start` handler) before it attaches the stdin line reader, so a `get_state` round-trip is answered only
+	 * after those handlers settled; stdout is ordered, so all their notifications/events precede the response.
+	 * Work a handler fires and forgets is NOT covered: the feature reports synchronously (or awaited) from session_start.
+	 */
+	private async settleStartup(): Promise<void> {
+		await this.live.client.getState();
 	}
 
 	private async refreshSessionFile(): Promise<void> {
@@ -511,7 +522,7 @@ export class HostAdapter extends BaseAdapter implements Adapter {
 			// resume/reload/fork go through a harness startup first (fresh session for resume, the parent file for
 			// reload/fork). Its notifications would let a feature that reports only on startup (or scans every child
 			// regardless of session) pass a resume/reload/fork check: settle, then drop them as harness artefacts.
-			await sleep(RESTART_SETTLE_MS);
+			await this.settleStartup();
 			this.notes.splice(notesBefore);
 		}
 		if (reason === "resume") {
@@ -545,8 +556,8 @@ export class HostAdapter extends BaseAdapter implements Adapter {
 		if (reason === "fork" && (last.sessionFile === null || last.sessionFile === "" || last.sessionFile === file)) {
 			throw new Error(`restart(fork): no new session file (got ${String(last.sessionFile)})`);
 		}
-		// Let startup handlers that notify asynchronously finish before the scenario observes anything.
-		await sleep(RESTART_SETTLE_MS);
+		// Startup handlers must have finished before the scenario observes anything.
+		await this.settleStartup();
 	}
 
 	async newSession(): Promise<void> {

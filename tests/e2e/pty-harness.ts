@@ -16,6 +16,8 @@ const LOADER = pathToFileURL(resolve(ROOT, "register-loader.mjs")).href;
 
 const DEFAULT_SCRIPT = resolve(HERE, "test-host.ts");
 const DEFAULT_TIMEOUT_MS = 5000;
+/** Process startup plus READY: slower than any later wait, and stretches under CPU contention. */
+export const STARTUP_TIMEOUT_MS = 30_000;
 const TIMEOUT_MS = parseInt(process.env.E2E_TIMEOUT_MS ?? "", 10) || DEFAULT_TIMEOUT_MS;
 
 export class ProcessHarness {
@@ -76,8 +78,8 @@ export class ProcessHarness {
 	}
 
 	/** Wait for a fresh substring to appear after the prior match. */
-	async waitForText(text: string): Promise<void> {
-		const deadline = performance.now() + this.timeoutMs;
+	async waitForText(text: string, timeoutMs: number = this.timeoutMs): Promise<void> {
+		const deadline = performance.now() + timeoutMs;
 		while (performance.now() < deadline) {
 			const index = this.output.indexOf(text, this.readOffset);
 			if (index !== -1) {
@@ -86,7 +88,7 @@ export class ProcessHarness {
 			}
 			await this.waitForOutput(deadline - performance.now());
 		}
-		throw new Error(`waitForText timeout after ${this.timeoutMs}ms looking for fresh "${text}".\n` + `Output so far:\n${this.output}`);
+		throw new Error(`waitForText timeout after ${timeoutMs}ms looking for fresh "${text}".\n` + `Output so far:\n${this.output}`);
 	}
 
 	/** Write a line of input to the child process. */

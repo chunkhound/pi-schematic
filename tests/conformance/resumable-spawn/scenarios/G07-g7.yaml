@@ -14,6 +14,8 @@ given:
           status: 401
           code: invalid_api_key
       - reply: fallback done
+  allowUnconsumed:
+    - sg7
 when:
   - spawn:
       prompt: ⟦script:sg7⟧ configuration recovery
@@ -32,14 +34,14 @@ then:
   - store:
       child: $child
       exists: true
-  - requests:
-      script: sg7
-      count: 2
   - anyOf:
       - - lastToolResult:
             tag:
               disposition: remediationRequired
               childId: $child
+        - requests:
+            script: sg7
+            count: 2
       - - ledger:
             child: $child
             includes:

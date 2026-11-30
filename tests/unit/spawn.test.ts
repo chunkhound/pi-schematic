@@ -3,6 +3,7 @@ import {
 	createExtensionRuntime,
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
+	SessionManager,
 	type ModelRegistry,
 	type AgentSession,
 	type AgentToolResult,
@@ -16,8 +17,10 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { assertInstanceOf, assertPresent, assertString, expectPrefix, expectSuffix, isRecord } from "../assertions.js";
+import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { createState, resetState, type SchematicState } from "../../state.js";
 import { READONLY_BASH_SCOPE, READONLY_NO_SHELL_SUMMARY, READONLY_WRITE_EDIT_SUMMARY } from "../../notifications.js";
 import { buildChildToolNames, createChildTools, executeSpawn, normalizeSpawnRequirements, registerSpawnTool, type SpawnParameters } from "../../spawn/index.js";
@@ -40,8 +43,10 @@ import {
 	theme,
 	createDeferred,
 	EMPTY_CHILD_USAGE,
+	terminalText,
+	terminalTextPattern,
 } from "./helpers.js";
-import { createTestHost, getTool, getToolRenderCall, getToolRenderResult, type TestPI } from "./test-host.js";
+import { createTestHost, getHostRecords, getTool, getToolRenderCall, getToolRenderResult, type TestPI } from "./test-host.js";
 import { createTestHarness, type TestHarness } from "../test-utils.js";
 
 let h: TestHarness;
@@ -311,8 +316,8 @@ test("spawn execute passes broad active registered tool formula to child session
 	expect(seenConfig.thinkingLevel).toBe("high");
 	expect(seenConfig.cwd).toBe(requestedCwd);
 	expect(seenConfig.sessionManager.getCwd(), "child session manager resolves ctx.cwd through Pi's native path semantics").toBe(resolve(requestedCwd));
-	expect(seenConfig.sessionManager.isPersisted(), "child transcript remains in-memory and isolated").toBe(false);
-	expect(seenConfig.sessionManager.getSessionFile(), "child transcript has no parent session file").toBeUndefined();
+	expect(seenConfig.sessionManager.isPersisted(), "a parent without a session file gets a non-persisted child (inherited persistence)").toBe(false);
+	expect(seenConfig.sessionManager.getSessionFile(), "a non-persisted child has no session file").toBeUndefined();
 	expect(seenConfig.sessionManager.getEntries(), "child transcript starts independently empty").toStrictEqual([]);
 	expect(new Set(seenConfig.tools)).toStrictEqual(new Set(["read", "bash", "project_search", "notebook_write", "notebook_read", "notebook_index"]));
 	expect(seenConfig.customTools?.map((tool) => tool.name)).toStrictEqual(["notebook_write", "notebook_read", "notebook_index"]);
@@ -1306,7 +1311,7 @@ test("aborted spawn returns the partial child usage", async () => {
 
 	expect(result.details.outcome).toBe("aborted");
 	expect(result.isError).toBe(true);
-	expect(result.content[0].text).toBe("Child agent aborted: This operation was aborted");
+	expect(result.content[0].text).toMatch(terminalTextPattern("This operation was aborted"));
 	expect(result.usage).toStrictEqual({
 		input: 100,
 		output: 7,
@@ -1317,7 +1322,7 @@ test("aborted spawn returns the partial child usage", async () => {
 	});
 });
 
-test("a child model error keeps its failure message and earlier partial text", async () => {
+test("a child model error keeps its failure message and drops earlier partial text", async () => {
 	const result = await executeWithEntries(() => [], {
 		result: [
 			{ role: "assistant", content: [{ type: "text", text: "partial answer" }], stopReason: "stop" },
@@ -1327,7 +1332,7 @@ test("a child model error keeps its failure message and earlier partial text", a
 
 	expect(result.isError).toBe(true);
 	expect(result.details.outcome).toBe("error");
-	expect(result.content[0].text).toBe("Child agent failed: provider failed\n\npartial answer");
+	expect(result.content[0].text).toMatch(terminalTextPattern("provider failed"));
 });
 
 test("a child model error without text still names the failure", async () => {
@@ -1335,7 +1340,7 @@ test("a child model error without text still names the failure", async () => {
 
 	expect(result.isError).toBe(true);
 	expect(result.details.outcome).toBe("error");
-	expect(result.content[0].text).toBe("Child agent failed: no error message");
+	expect(result.content[0].text).toMatch(terminalTextPattern("no error message"));
 });
 
 test("a child abort includes its reported error message", async () => {
@@ -1345,7 +1350,7 @@ test("a child abort includes its reported error message", async () => {
 
 	expect(result.isError).toBe(true);
 	expect(result.details.outcome).toBe("aborted");
-	expect(result.content[0].text).toBe("Child agent aborted: cancelled by provider");
+	expect(result.content[0].text).toMatch(terminalTextPattern("cancelled by provider"));
 });
 
 test("a failed child abort during the prompt is reported through the UI notice", async () => {
@@ -1394,7 +1399,7 @@ test("a failed child abort during the prompt is reported through the UI notice",
 	const result = await execution;
 	expect(result.isError).toBe(true);
 	expect(result.details.outcome).toBe("aborted");
-	expect(result.content[0].text).toBe("Child agent aborted: This operation was aborted\n\nchild result");
+	expect(result.content[0].text).toMatch(terminalTextPattern("This operation was aborted"));
 	expect(notifications).toStrictEqual(["Spawn cleanup failed: abort failed"]);
 });
 
@@ -1428,7 +1433,7 @@ const FAILED_CHILD_USAGE = {
 
 function failedSpawnResult(text: string) {
 	return {
-		content: [{ type: "text", text }],
+		content: [{ type: "text", text: terminalText(text) }],
 		details: {
 			model: "mock-model",
 			thinking: "high",
@@ -1500,7 +1505,7 @@ test("a spawn whose child prompt rejects with a non-Error value returns its stri
 test("a spawn whose child produces no output returns an error result with the child usage", async () => {
 	const host = await hostWithFailedUsage({ prompt: () => Promise.resolve(), result: [] });
 
-	expect(await host.execute("spawn-no-output")).toStrictEqual(failedSpawnResult("Child agent produced no output."));
+	expect(await host.execute("spawn-no-output")).toStrictEqual(failedSpawnResult("produced no output."));
 	assertChildRegistriesCleared(host.state);
 });
 
@@ -1573,7 +1578,7 @@ test("a parent abort between child creation and the prompt returns an aborted re
 		route: { status: "inherited" },
 		stats: { inputTokens: 80, outputTokens: 4, cacheReadTokens: 10, cacheWriteTokens: 1, totalTokens: 95, cost: 13, turns: 2 },
 	});
-	expect(result.content[0].text).toBe("Child agent aborted: aborted before start");
+	expect(result.content[0].text).toMatch(terminalTextPattern("aborted before start"));
 	expect(result.usage).toStrictEqual(FAILED_CHILD_USAGE);
 	expect(prompts).toBe(0);
 	expect(host.entryReads).toBe(1);
@@ -1661,7 +1666,7 @@ for (const { name, input, precondition, expectedText } of [
 	});
 }
 
-test("a long prompt failure is truncated at the result byte limit", async () => {
+test("a long prompt failure is summarized so the disposition tag always survives", async () => {
 	const host = await hostWithFailedUsage({
 		prompt: () =>
 			new Promise<never>(() => {
@@ -1672,8 +1677,9 @@ test("a long prompt failure is truncated at the result byte limit", async () => 
 	const result = await host.execute("spawn-long-error");
 
 	expect(result.isError).toBe(true);
-	expect(result.details.truncated).toBe(true);
-	expect(result.content[0].text).toBe("a".repeat(DEFAULT_MAX_BYTES) + TRUNCATION_MARKER);
+	expect(result.details.truncated).toBe(false);
+	expect(result.content[0].text).toMatch(/\n\[spawn disposition=terminal child=[\w.-]+\]\n/);
+	expect(Buffer.byteLength(result.content[0].text)).toBeLessThan(1000);
 });
 
 test("spawn result trims a trailing newline before applying result limits", async () => {
@@ -2320,7 +2326,7 @@ test("spawn execute aborts child session when signal fires during execution", as
 	expect(abort).toHaveBeenCalled();
 	expect(state.childSessions.size).toBe(0);
 	expect(state.liveChildSessions.size).toBe(0);
-	expect(result.content[0].text).toBe("Child agent aborted: This operation was aborted\n\naborted mid-flight");
+	expect(result.content[0].text).toMatch(terminalTextPattern("This operation was aborted"));
 	expect(result.details.outcome).toBe("aborted");
 	expect(result.isError).toBe(true);
 	expect(dispose, "mid-prompt abort disposes exactly once").toHaveBeenCalledOnce();
@@ -2365,7 +2371,7 @@ test("a completed child error after parent cancellation is reported as aborted",
 	const result = await execution;
 	expect(result.isError).toBe(true);
 	expect(result.details.outcome).toBe("aborted");
-	expect(result.content[0].text).toBe("Child agent aborted: parent cancelled");
+	expect(result.content[0].text).toMatch(terminalTextPattern("parent cancelled"));
 });
 
 test("spawn execute swallows prompt rejection when signal aborts mid-flight", async () => {
@@ -2419,7 +2425,7 @@ test("spawn execute swallows prompt rejection when signal aborts mid-flight", as
 	expect(state.liveChildSessions.size).toBe(0);
 	expect(result.details.outcome).toBe("aborted");
 	expect(result.isError).toBe(true);
-	expect(result.content[0].text).toBe("Child agent aborted: This operation was aborted");
+	expect(result.content[0].text).toMatch(terminalTextPattern("This operation was aborted"));
 	expect(dispose, "mid-prompt abort disposes exactly once").toHaveBeenCalledOnce();
 });
 
@@ -2466,7 +2472,7 @@ test("a real prompt failure that races with a parent abort keeps its text under 
 
 	const result = await execution;
 	expect(result.isError).toBe(true);
-	expect(result.content).toStrictEqual([{ type: "text", text: "prompt failed despite abort" }]);
+	expect(result.content).toStrictEqual([{ type: "text", text: terminalText("prompt failed despite abort") }]);
 	expect(result.details.outcome).toBe("aborted");
 	expect(result.usage).toStrictEqual(EMPTY_CHILD_USAGE);
 	expect(dispose).toHaveBeenCalledOnce();
@@ -3104,7 +3110,7 @@ test("executeSpawn does not prompt when onUpdate synchronously aborts the signal
 	const result = await execution;
 	expect(result.isError).toBe(true);
 	expect(result.details.outcome).toBe("aborted");
-	expect(result.content[0].text).toBe("Child agent aborted: cancelled during update");
+	expect(result.content[0].text).toMatch(terminalTextPattern("cancelled during update"));
 	expect(result.usage).toStrictEqual(EMPTY_CHILD_USAGE);
 	expect(prompt).not.toHaveBeenCalled();
 	expect(abort).toHaveBeenCalledOnce();
@@ -3147,7 +3153,7 @@ test("an abort during a running update notifies a failed child abort once", asyn
 
 	expect(result.isError).toBe(true);
 	expect(result.details.outcome).toBe("aborted");
-	expect(result.content[0].text).toBe("abort failed");
+	expect(result.content[0].text).toMatch(terminalTextPattern("abort failed"));
 	expect(notifications).toStrictEqual(["Spawn cleanup failed: abort failed"]);
 	expect(prompt).not.toHaveBeenCalled();
 });
@@ -3472,7 +3478,7 @@ test("spawn abort before its prompt returns the failed abort and notifies the UI
 	);
 	expect(result.isError).toBe(true);
 	expect(result.details.outcome).toBe("aborted");
-	expect(result.content[0].text).toBe("abort failed");
+	expect(result.content[0].text).toMatch(terminalTextPattern("abort failed"));
 	expect(result.usage).toStrictEqual(EMPTY_CHILD_USAGE);
 	expect(notifications).toStrictEqual([["Spawn cleanup failed: abort failed", "error"]]);
 });
@@ -3500,4 +3506,49 @@ test("a completed UI spawn whose dispose fails returns the dispose error without
 	expect(result).toStrictEqual(failedSpawnResult("dispose failed"));
 	expect(notifications).toStrictEqual([]);
 	assertChildRegistriesCleared(host.state);
+});
+
+test("a persisted parent gets a persisted child under spawn/ and a started-then-failed ledger", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "spawn-parent-"));
+	try {
+		const parent = SessionManager.create(dir, join(dir, "sessions"));
+		let childManager: CreateAgentSessionOptions["sessionManager"];
+		const pi = await createTestHost(vi.fn(), { activeTools: ["read", "spawn"] });
+		const factory = (config?: CreateAgentSessionOptions) => {
+			childManager = config?.sessionManager;
+			return Promise.resolve(
+				sessionResult(
+					mockSessionFactory({
+						// Like pi, the prompt is saved before the provider fails: the child file exists, so it is resumable.
+						prompt: () => {
+							if (childManager instanceof SessionManager) {
+								childManager.appendMessage({ role: "user", content: "task", timestamp: 1 });
+							}
+							return Promise.reject(new Error("503: overloaded"));
+						},
+					}),
+				),
+			);
+		};
+		const result = await executeSpawn(
+			"call-1",
+			pi,
+			createToolContext({ model: spawnModel({ id: "m" }), cwd: dir, sessionManager: parent }),
+			createState(),
+			{ prompt: "task" },
+			undefined,
+			undefined,
+			"medium",
+			factory,
+		);
+		expect(childManager?.isPersisted()).toBe(true);
+		expect(childManager?.getSessionFile()).toContain(join(dir, "sessions", "spawn"));
+		expect(getHostRecords(pi).appendedEntries.map((entry) => entry.data)).toMatchObject([
+			{ event: "started", toolCallId: "call-1" },
+			{ event: "failed", disposition: "resumeEligible" },
+		]);
+		expect(result.content[0].text).toMatch(/^Child agent interrupted: .*\n\[spawn disposition=resumeEligible child=[\w.-]+\]\n/);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

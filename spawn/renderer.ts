@@ -609,6 +609,7 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 			!equalRoute(prior.route, details.route) ||
 			!equalStats(prior.stats, details.stats) ||
 			prior.statsUnavailable !== details.statsUnavailable ||
+			prior.priorMessageCount !== details.priorMessageCount ||
 			this.nestTheme !== theme;
 		this.details = details;
 		this.nestTheme = theme;
@@ -895,6 +896,14 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		}
 	}
 
+	/**
+	 * The session's messages of this run: a resumed child's earlier runs were already shown by their own calls.
+	 * Slices by count, so it is display-only and off if the child compacts during a resumed run (index.ts decides by identity).
+	 */
+	private currentRunMessages(): AgentSession["messages"] {
+		return (this.session?.messages ?? []).slice(this.details?.priorMessageCount ?? 0);
+	}
+
 	private rebuildFromSession(): void {
 		if (!this.session) {
 			return;
@@ -913,7 +922,7 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		const finalOutcome = this.details?.outcome !== undefined && this.details.outcome !== "running";
 		const renderedPendingTools = new Map<string, ToolExecutionComponent>();
 
-		for (const message of this.session.messages as SpawnChildMessage[]) {
+		for (const message of this.currentRunMessages() as SpawnChildMessage[]) {
 			if (message.role === "assistant") {
 				const stopOutcome = getStopReasonOutcome(message.stopReason);
 				if (stopOutcome && !finalOutcome) {
@@ -1004,7 +1013,7 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		}
 
 		// Preview last assistant output — 5 lines for context without noise
-		const summaryText = this.session ? getLastAssistantText(this.session.messages) : "";
+		const summaryText = this.session ? getLastAssistantText(this.currentRunMessages()) : "";
 		if (summaryText) {
 			const textLines = summaryText.split("\n");
 			const maxLines = COLLAPSED_PREVIEW_MAX_LINES;
@@ -1320,7 +1329,19 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
  * Expanded: shows the full prompt text.
  * Returns a static Text component — live updates come through renderResult.
  */
-function renderSpawnCall(args: { prompt?: unknown; group?: unknown; thinking?: unknown }, theme: Theme, context: { expanded: boolean }): Text {
+function renderSpawnCall(
+	args: { prompt?: unknown; resume?: unknown; group?: unknown; thinking?: unknown },
+	theme: Theme,
+	context: { expanded: boolean },
+): Text {
+	if (typeof args.resume === "string" && args.prompt === undefined) {
+		return new Text(
+			theme.fg("toolTitle", theme.bold("spawn ")) + theme.fg("accent", `resume ${escapeDisplayLabel(args.resume)}`),
+			SPAWN_SHELL_PADDING_X,
+			SPAWN_SHELL_PADDING_Y,
+			getShellBackground(theme, "running"),
+		);
+	}
 	const prompt = typeof args.prompt === "string" ? args.prompt : "...";
 	const { shown, remaining } = renderPromptPreview(prompt, context.expanded);
 	let text = theme.fg("toolTitle", theme.bold("spawn ")) + theme.fg("accent", "child");

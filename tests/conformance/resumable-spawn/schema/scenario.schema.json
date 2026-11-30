@@ -149,6 +149,7 @@
             "openStreams": { "type": "integer", "minimum": 0 },
             "requests": { "type": "integer", "minimum": 0 },
             "script": { "type": "string" },
+            "effect": { "type": "string", "minLength": 1 },
             "timeoutMs": { "type": "integer", "minimum": 1 }
           }
         },
@@ -369,6 +370,12 @@
           "required": ["unchangedSince"],
           "additionalProperties": false,
           "properties": { "unchangedSince": { "type": "string", "minLength": 1 } }
+        },
+        "peakConcurrency": {
+          "type": "object",
+          "required": ["atLeast"],
+          "additionalProperties": false,
+          "properties": { "atLeast": { "type": "integer", "minimum": 1 } }
         },
         "noRequests": {
           "type": "object",

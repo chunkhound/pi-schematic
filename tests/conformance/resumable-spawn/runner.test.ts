@@ -601,6 +601,12 @@ describe("abort, marks, capture, scoped outage, ledger modes, nested artifacts",
 		expect(t1).toMatch(/:s1/);
 		expect((await failWith("F16N-norequests-script", /noRequests\[s1\] since m/, /request count[\s\S]*expected: 0/)).status).toBe("fail");
 	});
+	test("peakConcurrency: parallel spawns overlap; sequential ones do not", async () => {
+		expect(await pass(SMOKE, "F20-peak-concurrency")).toBe("pass");
+		expect((await failWith("F20N-peak-concurrency-serial", /peak concurrent fake-LLM requests[\s\S]*expected: "?>= 2"?[\s\S]*actual: {3}1/)).status).toBe(
+			"fail",
+		);
+	});
 	test("capture failure aborts the scenario immediately", async () => {
 		const { text } = await failWith("F17N-capture-fails", /scenario aborted[\s\S]*capture c1 from lastToolResult\.tag\.childId: no non-empty string/);
 		expect(text).not.toMatch(/effects/);
@@ -690,6 +696,7 @@ function stubAdapter(overrides: Partial<Adapter> = {}) {
 				defaultCursor: 0,
 				outage: { mode: "off" },
 				openStreams: 0,
+				peakInflight: 0,
 				exhausted: [],
 				crashRequested,
 				requestCount: 0,
@@ -850,6 +857,7 @@ describe("host-tier steps in the runner (fake adapter)", () => {
 				defaultCursor: 0,
 				outage: { mode: "off" },
 				openStreams: polls >= 3 ? 1 : 0,
+				peakInflight: 0,
 				exhausted: polls >= 3 ? ["s"] : [],
 				crashRequested: false,
 				requestCount: 0,
@@ -1089,6 +1097,7 @@ then:
 						defaultCursor: 0,
 						outage: { mode: "off" as const },
 						openStreams: 0,
+						peakInflight: 0,
 						exhausted: ["s"],
 						crashRequested: false,
 						requestCount: 0,

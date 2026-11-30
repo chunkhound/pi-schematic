@@ -279,6 +279,14 @@ describe("fake-llm robustness", () => {
 		expect(await adminState()).toMatchObject({ crashRequested: false, openStreams: 0, pendingTimers: 0, requestCount: 0 });
 	});
 
+	test("peakInflight tracks the highest concurrent requests and reset clears it", async () => {
+		await arm("s", [{ slow: { ms: 200, then: { reply: "x" } } }, { slow: { ms: 200, then: { reply: "y" } } }]);
+		await Promise.all([ask("s"), ask("s")]);
+		expect((await adminState()).peakInflight).toBe(2);
+		await admin("reset", {});
+		expect((await adminState()).peakInflight).toBe(0);
+	});
+
 	test("reset cancels hung requests too", async () => {
 		await arm("s", ["hang"]);
 		const p = fails("s");

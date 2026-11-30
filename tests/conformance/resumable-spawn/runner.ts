@@ -38,7 +38,7 @@ export async function adapterForMode(mode = process.env.CONFORMANCE_ADAPTER ?? "
 	const hostModule = mode === "in-process" ? undefined : await import("./adapters/host.js");
 	const hostFactory: AdapterFactory | undefined = hostModule === undefined ? undefined : ({ dir }) => new hostModule.HostAdapter({ dir });
 	const runsOnHost = (sc: Scenario): boolean => mode === "host" || (mode === "mixed" && sc.tier === "host");
-	const skipped = (sc: Scenario): boolean => mode === "in-process" && sc.tier === "host";
+	const skipped = (sc: Scenario): boolean => (mode === "in-process" && sc.tier === "host") || (mode === "host" && sc.given?.ui?.present === false);
 	return {
 		mode,
 		runsOnHost,
@@ -289,6 +289,10 @@ function substitute<T>(value: T, vars: Record<string, string>): T {
 
 type Entry<T> = T extends unknown ? { [K in keyof T]: { kind: K; value: T[K] } }[keyof T] : never;
 
+type Handlers<U> = {
+	[K in U extends unknown ? keyof U : never]: (value: U extends Record<K, infer V> ? V : never) => Promise<void> | void;
+};
+
 function entry<T extends object>(value: T): Entry<T> {
 	const kind = Object.keys(value).at(0);
 	if (kind === undefined) {
@@ -419,151 +423,474 @@ class Run {
 		}
 	}
 
+	private readonly stepHandlers: Handlers<Exclude<Step, { expect: Assertion }>> = {
+		spawn: async (v) => {
+			const { background, ...rest } = v;
+			await this.foreground("spawn", background, () => this.a.spawn(rest));
+			return;
+		},
+		llmTool: async (v) => {
+			await this.foreground("llmTool", v.background, () => this.a.callTools([{ name: v.name, args: v.args }]));
+			return;
+		},
+		prompt: async (v) => {
+			const exec = (): Promise<unknown> => (v.script !== undefined ? this.a.fake.setDefault(v.script) : Promise.resolve()).then(() => this.a.prompt(v.text));
+			await this.foreground("prompt", v.background, exec);
+			return;
+		},
+		join: async (v) => {
+			const p = this.background.get(v);
+			if (!p) {
+				throw new Error(`join: no background step named ${v}`);
+			}
+			try {
+				await p;
+			} catch (e) {
+				if (!this.toleratedRejection(v)) {
+					throw e;
+				}
+			}
+			return;
+		},
+		waitFor: async (v) => {
+			const deadline = performance.now() + (v.timeoutMs ?? 10_000);
+			for (;;) {
+				const st = await this.a.fake.state();
+				const wantRequests = v.requests;
+				const reqs = wantRequests === undefined ? undefined : (await this.scriptRequests(v.script)).length;
+				const effectSeen = v.effect === undefined || (await this.a.effects()).includes(v.effect);
+				if (
+					(v.openStreams === undefined || st.openStreams === v.openStreams) &&
+					(wantRequests === undefined || reqs === undefined || reqs >= wantRequests) &&
+					effectSeen
+				) {
+					return;
+				}
+				if (performance.now() > deadline) {
+					throw new Error(`waitFor ${show(v)} timed out (openStreams=${st.openStreams}, requests=${reqs ?? "n/a"})`);
+				}
+				await new Promise((r) => setTimeout(r, 10));
+			}
+		},
+		command: async (v) => {
+			try {
+				await this.a.command(v.name, v.args ?? "");
+			} catch (e) {
+				if (v.allowError !== true) {
+					throw e;
+				}
+			}
+			return;
+		},
+		abort: async () => {
+			await this.a.abortCurrent();
+			return;
+		},
+		outage: async (v) => {
+			await this.a.fake.outage(v.mode, { status: v.status, body: v.body, ...(v.scripts ? { scripts: v.scripts } : {}) });
+			return;
+		},
+		release: async (v) => {
+			await this.a.fake.release(v?.script, v?.text);
+			return;
+		},
+		capture: async (v) => {
+			const got = await this.capture(v.from);
+			// A failed capture poisons every later step: abort the scenario right away.
+			if (typeof got !== "string" || got === "") {
+				throw new Error(`capture ${v.var} from ${v.from}: no non-empty string value (got ${show(got)})`);
+			}
+			this.vars[v.var] = got;
+			return;
+		},
+		mark: async (v) => {
+			const all = await this.a.fake.requests();
+			const requests: Record<string, number> = {};
+			for (const r of all) {
+				requests[r.script] = (requests[r.script] ?? 0) + 1;
+			}
+			this.marks.set(v, {
+				requests,
+				total: all.length,
+				maxSeq: all.reduce((n, r) => Math.max(n, r.seq), 0),
+				digest: await this.a.parentSessionDigest(),
+				notifications: this.a.notifications().length,
+			});
+			return;
+		},
+		crash: async () => {
+			this.crashed = true;
+			for (const name of this.background.keys()) {
+				if (!this.settledBackground.has(name)) {
+					this.killedByCrash.add(name);
+				}
+			}
+			await this.a.crash();
+			return;
+		},
+		restart: async (v) => {
+			await this.a.restart(v.reason);
+			return;
+		},
+		newSession: async () => {
+			await this.a.newSession();
+			return;
+		},
+		switchSession: async (v) => {
+			await this.a.switchSession(v.to);
+			return;
+		},
+		setReadonly: async (v) => {
+			await this.a.setReadonly(v);
+			return;
+		},
+		setModelAvailable: async (v) => {
+			await this.a.setModelAvailable(v.model, v.available);
+			return;
+		},
+		setParentModel: async (v) => {
+			await this.a.setParentModel(v);
+			return;
+		},
+		setParentTools: async (v) => {
+			await this.a.setParentTools(v);
+			return;
+		},
+		navigateBranch: async (v) => {
+			await this.a.navigateBranch(v);
+			return;
+		},
+		deleteArtifact: async (v) => {
+			await this.a.deleteArtifact(v.child);
+			return;
+		},
+		ageArtifacts: async (v) => {
+			await this.a.ageArtifacts(v.days);
+			return;
+		},
+		parallel: async (v) => {
+			if (v.some((call) => ("spawn" in call ? call.spawn.background !== undefined : call.llmTool.background !== undefined))) {
+				throw new Error("parallel items cannot be `background`");
+			}
+			const before = this.a.toolResults().length;
+			await this.a.callTools(v.map((call) => ("spawn" in call ? { name: "spawn", args: call.spawn } : { name: call.llmTool.name, args: call.llmTool.args })));
+			this.staleLastResult = this.a.toolResults().length < before + v.length;
+			return;
+		},
+	};
+
+	private readonly assertionHandlers: Handlers<Assertion> = {
+		effects: async (c) => {
+			const fx = await this.a.effects();
+			if (c.equals && JSON.stringify(c.equals) !== JSON.stringify(fx)) {
+				this.fail(diff("effects", c.equals, fx));
+			}
+			for (const k of c.contains ?? []) {
+				if (!fx.includes(k)) {
+					this.fail(diff(`effects lack ${k}`, `contains ${k}`, fx));
+				}
+			}
+			if (c.count !== undefined && fx.length !== c.count) {
+				this.fail(diff("effects count", c.count, fx.length));
+			}
+			return;
+		},
+		ledger: async (c) => {
+			const all = await this.a.ledger(c.session);
+			const sel = c.child === undefined ? all : all.filter((e) => e.childId === c.child);
+			const evs = sel.map((e) => (e.disposition ? `${e.event}:${e.disposition}` : e.event));
+			// An expected bare event name (`failed`) also matches an observed `failed:resumeEligible`.
+			const hit = (want: string, obs: string) => want === obs || (!want.includes(":") && obs.startsWith(`${want}:`));
+			if (c.empty === undefined && !c.events && !c.includes) {
+				this.fail("ledger: assertion checks nothing (add events/includes/empty)");
+				return;
+			}
+			if (c.empty === true && sel.length > 0) {
+				this.fail(diff("ledger must be empty", [], evs));
+			}
+			if (c.empty === false && sel.length === 0) {
+				this.fail(diff("ledger must not be empty", "≥1 event", evs));
+			}
+			if (c.events !== undefined && !(c.events.length === evs.length && c.events.every((w: string, i: number) => hit(w, evs.at(i) ?? "")))) {
+				this.fail(diff(`ledger events${has(c.child) ? ` for ${c.child}` : ""}`, c.events, evs));
+			}
+			if (c.includes !== undefined && !isSubsequence(c.includes, evs, hit)) {
+				this.fail(diff(`ledger lacks ordered events${has(c.child) ? ` for ${c.child}` : ""}`, c.includes, evs));
+			}
+			return;
+		},
+		store: async (c) => {
+			const all = await this.a.store();
+			if ((c.child === undefined) !== (c.exists === undefined)) {
+				this.fail("store: `child` and `exists` must be given together");
+				return;
+			}
+			if (c.child !== undefined && c.exists !== undefined) {
+				const found = all.some((e) => e.childId === c.child && e.exists);
+				if (found !== c.exists) {
+					this.fail(diff(`store: child ${c.child} exists`, c.exists, found));
+				}
+			}
+			if (c.count !== undefined && all.length !== c.count) {
+				this.fail(
+					diff(
+						"store entry count",
+						c.count,
+						all.map((e) => e.childId),
+					),
+				);
+			}
+			return;
+		},
+		requests: async (c) => {
+			if (c.script === undefined) {
+				this.fail("requests assertion needs `script` (use parentRequests for the parent)");
+				return;
+			}
+			await this.checkRequests("requests", c, c.script);
+			return;
+		},
+		parentRequests: async (c) => {
+			await this.checkRequests("parentRequests", c, "default");
+			return;
+		},
+		lastToolResult: (c) => {
+			const r = this.a.lastToolResult();
+			if (!r) {
+				this.fail("lastToolResult: the parent produced no tool result");
+				return;
+			}
+			if (this.staleLastResult) {
+				this.fail("lastToolResult: the latest spawn/llmTool/parallel step produced no (or too few) tool results; refusing to judge a stale result");
+				return;
+			}
+			if (c.isError !== undefined && r.isError !== c.isError) {
+				this.fail(diff("lastToolResult.isError", c.isError, r.isError));
+			}
+			if (c.tag === "none" && r.tagCount !== 0) {
+				this.fail(diff("lastToolResult: expected NO D7 tag line", 0, r.tagCount) + `\n    text: ${show(r.text)}`);
+			} else if (c.tag === "exactlyOne" && r.tagCount !== 1) {
+				this.fail(diff("lastToolResult: expected exactly one D7 tag line", 1, r.tagCount) + `\n    text: ${show(r.text)}`);
+			} else if (typeof c.tag === "object") {
+				if (r.tagCount !== 1 || !r.tag) {
+					this.fail(diff("lastToolResult: expected exactly one D7 tag line", 1, r.tagCount) + `\n    text: ${show(r.text)}`);
+				} else if (r.tag.disposition !== c.tag.disposition || r.tag.childId !== c.tag.childId) {
+					this.fail(diff("lastToolResult.tag", c.tag, r.tag));
+				} else if (c.tag.ownLine === true && !r.text.split("\n").includes(`[spawn disposition=${r.tag.disposition} child=${r.tag.childId}]`)) {
+					this.fail(diff("lastToolResult: D7 tag must occupy its own line", "tag on its own line", r.text));
+				}
+			}
+			for (const s of list(c.contains)) {
+				if (!r.text.includes(s)) {
+					this.fail(diff("lastToolResult lacks text", s, r.text));
+				}
+			}
+			for (const s of list(c.notContains)) {
+				if (r.text.includes(s)) {
+					this.fail(diff("lastToolResult must not contain", s, r.text));
+				}
+			}
+			if (c.matches !== undefined && !new RegExp(c.matches).test(r.text)) {
+				this.fail(diff("lastToolResult does not match", `/${c.matches}/`, r.text));
+			}
+			if (c.notMatches !== undefined && new RegExp(c.notMatches).exec(r.text) !== null) {
+				this.fail(diff("lastToolResult must not match", `not /${c.notMatches}/`, r.text));
+			}
+			if (c.maxLength !== undefined && r.text.length > c.maxLength) {
+				this.fail(diff("lastToolResult length", `<= ${c.maxLength}`, r.text.length));
+			}
+			return;
+		},
+		toolResults: async (c) => {
+			const settled = async (name: string): Promise<ToolResultObs[]> => {
+				const p = this.background.get(name);
+				if (!p) {
+					throw new Error(`toolResults: no background step named ${name}`);
+				}
+				try {
+					const result: unknown = await p;
+					if (!isArray(result)) {
+						throw new Error(`toolResults: background step ${name} produced no tool results`);
+					}
+					return trusted<ToolResultObs[]>(result);
+				} catch (e) {
+					if (this.toleratedRejection(name)) {
+						return [];
+					}
+					throw e;
+				}
+			};
+			const rs = c.of === "all" ? this.a.toolResults() : await settled(c.of);
+			const matches = (result: ToolResultObs, query: ToolResultMatch) =>
+				(query.isError === undefined || result.isError === query.isError) &&
+				list(query.contains).every((text) => result.text.includes(text)) &&
+				(query.tag === undefined || (query.tag === "none" ? result.tagCount === 0 : result.tagCount === 1));
+			if (c.count !== undefined && rs.length !== c.count) {
+				this.fail(diff("toolResults count", c.count, rs.length));
+			}
+			const each = c.each;
+			if (each !== undefined && rs.length === 0) {
+				this.fail("toolResults each: no tool results to check (vacuous)");
+			}
+			if (each !== undefined && !rs.every((result) => matches(result, each))) {
+				this.fail(diff("toolResults each", each, rs));
+			}
+			const any = c.any;
+			if (any !== undefined && !rs.some((result) => matches(result, any))) {
+				this.fail(diff("toolResults any", any, rs));
+			}
+			return;
+		},
+		sessionList: async (c) => {
+			const ss = await this.a.sessionList();
+			if ((c.child === undefined) !== (c.absent === undefined)) {
+				this.fail("sessionList: `child` and `absent` must be given together");
+				return;
+			}
+			if (c.child === undefined && c.count === undefined) {
+				this.fail("sessionList: assertion checks nothing");
+				return;
+			}
+			if (c.child !== undefined && c.absent !== undefined && ss.some((s) => s.id === c.child) !== !c.absent) {
+				this.fail(diff("sessionList child presence", !c.absent, ss));
+			}
+			if (c.count !== undefined && ss.length !== c.count) {
+				this.fail(diff("sessionList count", c.count, ss.length));
+			}
+			return;
+		},
+		stdio: (c) => {
+			const s = this.a.stdio();
+			if (c.empty && (s.stdout || s.stderr)) {
+				this.fail(diff("stdio must be empty", { stdout: "", stderr: "" }, s));
+			}
+			return;
+		},
+		notifications: (c) => {
+			// ctx.ui.notify without a bound UI is pi's no-op: nothing is observable, so the assertion would be vacuous.
+			if (this.sc.given?.ui?.present === false) {
+				throw new Error(
+					"notifications assertion is unobservable with given.ui.present=false (pi's headless notify is a no-op); use ui.present=true or assert via tool results/ledger",
+				);
+			}
+			// `since: <mark>` → only notifications emitted after the mark (e.g. the report of a restart, not pre-crash noise).
+			const m = c.since === undefined ? undefined : this.marks.get(c.since);
+			if (c.since !== undefined && !m) {
+				this.fail(`notifications: no mark named ${c.since}`);
+				return;
+			}
+			if (c.since !== undefined && Object.keys(c).length === 1) {
+				this.fail("notifications: assertion checks nothing (add none/count/contains)");
+				return;
+			}
+			const ns = this.a.notifications().slice(m?.notifications ?? 0);
+			const label = has(c.since) ? ` since ${c.since}` : "";
+			if (c.none === true && ns.length > 0) {
+				this.fail(diff(`notifications${label} must be empty`, [], ns));
+			}
+			if (c.count !== undefined && ns.length !== c.count) {
+				this.fail(diff(`notification count${label}`, c.count, ns));
+			}
+			for (const want of c.contains ?? []) {
+				if (!ns.some((n) => n.text.includes(want.text) && (want.level === undefined || n.level === want.level))) {
+					this.fail(diff(`notification missing${label}`, want, ns));
+				}
+			}
+			return;
+		},
+		uiPrompts: (c) => {
+			const ps = this.a.uiPrompts();
+			const matches = (prompt: UiPromptObs, query: NonNullable<UiPromptsCheck["each"]>) =>
+				(query.titleContains === undefined || prompt.title.includes(query.titleContains)) &&
+				(query.messageContains === undefined || prompt.message.includes(query.messageContains));
+			if (c.count !== undefined && ps.length !== c.count) {
+				this.fail(diff("UI prompt (confirm) count", c.count, ps));
+			}
+			const each = c.each;
+			const any = c.any;
+			if (each !== undefined && ps.length === 0) {
+				this.fail("UI prompts each: no prompts to check (vacuous)");
+			}
+			if (each !== undefined && !ps.every((prompt) => matches(prompt, each))) {
+				this.fail(diff("UI prompts each", each, ps));
+			}
+			if (any !== undefined && !ps.some((prompt) => matches(prompt, any))) {
+				this.fail(diff("UI prompts any", any, ps));
+			}
+			return;
+		},
+		parentSessionDigest: async (c) => {
+			const m = this.marks.get(c.unchangedSince);
+			if (!m) {
+				this.fail(`parentSessionDigest: no mark named ${c.unchangedSince}`);
+				return;
+			}
+			const now = await this.a.parentSessionDigest();
+			if (now !== m.digest) {
+				this.fail(diff(`parent session changed since mark ${c.unchangedSince}`, m.digest, now));
+			}
+			return;
+		},
+		anyOf: async (c) => {
+			const prior = this.failures.length;
+			const alternatives: string[][] = [];
+			for (const branch of c) {
+				this.truncate(prior);
+				for (const nested of branch) {
+					await this.assertion(nested);
+				}
+				alternatives.push(this.failures.slice(prior));
+				if (this.failures.length === prior) {
+					return;
+				}
+			}
+			this.truncate(prior);
+			this.fail(`anyOf: no alternative passed:\n${alternatives.map((failures, i) => `  alternative ${i + 1}: ${failures.join("; ")}`).join("\n")}`);
+			return;
+		},
+		peakConcurrency: async (c) => {
+			const peak = (await this.a.fake.state()).peakInflight;
+			if (peak < c.atLeast) {
+				this.fail(diff("peak concurrent fake-LLM requests", `>= ${c.atLeast}`, peak));
+			}
+		},
+		noRequests: async (c) => {
+			const all = await this.a.fake.requests();
+			// script omitted → ANY kind of request (parent default script and every child script).
+			const m = c.since === undefined ? undefined : this.marks.get(c.since);
+			if (c.since !== undefined && !m) {
+				this.fail(`noRequests: no mark named ${c.since}`);
+				return;
+			}
+			const sel = all.filter((r) => (c.script === undefined || r.script === c.script) && (!m || r.seq > m.maxSeq));
+			if (sel.length > 0) {
+				this.fail(
+					diff(
+						`noRequests${has(c.script) ? `[${c.script}]` : " (any script, parent included)"}${has(c.since) ? ` since ${c.since}` : ""}`,
+						0,
+						sel.map((r) => `#${r.seq}:${r.script}`),
+					),
+				);
+			}
+			return;
+		},
+	};
+
 	async step(raw: Step): Promise<void> {
 		// `expect` substitutes inside assertion(); substituting here too would double-expand `$$`.
 		if ("expect" in raw) {
 			await this.assertion(raw.expect);
 			return;
 		}
-		const { kind, value: v } = entry(substitute(raw, this.vars));
-		switch (kind) {
-			case "spawn": {
-				const { background, ...rest } = v;
-				await this.foreground("spawn", background, () => this.a.spawn(rest));
-				return;
-			}
-			case "llmTool":
-				await this.foreground("llmTool", v.background, () => this.a.callTools([{ name: v.name, args: v.args }]));
-				return;
-			case "prompt": {
-				const exec = (): Promise<unknown> => (v.script !== undefined ? this.a.fake.setDefault(v.script) : Promise.resolve()).then(() => this.a.prompt(v.text));
-				await this.foreground("prompt", v.background, exec);
-				return;
-			}
-			case "join": {
-				const p = this.background.get(v);
-				if (!p) {
-					throw new Error(`join: no background step named ${v}`);
-				}
-				try {
-					await p;
-				} catch (e) {
-					if (!this.toleratedRejection(v)) {
-						throw e;
-					}
-				}
-				return;
-			}
-			case "waitFor": {
-				const deadline = performance.now() + (v.timeoutMs ?? 10_000);
-				for (;;) {
-					const st = await this.a.fake.state();
-					const wantRequests = v.requests;
-					const reqs = wantRequests === undefined ? undefined : (await this.scriptRequests(v.script)).length;
-					if ((v.openStreams === undefined || st.openStreams === v.openStreams) && (wantRequests === undefined || reqs === undefined || reqs >= wantRequests)) {
-						return;
-					}
-					if (performance.now() > deadline) {
-						throw new Error(`waitFor ${show(v)} timed out (openStreams=${st.openStreams}, requests=${reqs ?? "n/a"})`);
-					}
-					await new Promise((r) => setTimeout(r, 10));
-				}
-			}
-			case "command": {
-				try {
-					await this.a.command(v.name, v.args ?? "");
-				} catch (e) {
-					if (v.allowError !== true) {
-						throw e;
-					}
-				}
-				return;
-			}
-			case "abort":
-				await this.a.abortCurrent();
-				return;
-			case "outage":
-				await this.a.fake.outage(v.mode, { status: v.status, body: v.body, ...(v.scripts ? { scripts: v.scripts } : {}) });
-				return;
-			case "release":
-				await this.a.fake.release(v?.script, v?.text);
-				return;
-			case "capture": {
-				const got = await this.capture(v.from);
-				// A failed capture poisons every later step: abort the scenario right away.
-				if (typeof got !== "string" || got === "") {
-					throw new Error(`capture ${v.var} from ${v.from}: no non-empty string value (got ${show(got)})`);
-				}
-				this.vars[v.var] = got;
-				return;
-			}
-			case "mark": {
-				const all = await this.a.fake.requests();
-				const requests: Record<string, number> = {};
-				for (const r of all) {
-					requests[r.script] = (requests[r.script] ?? 0) + 1;
-				}
-				this.marks.set(v, {
-					requests,
-					total: all.length,
-					maxSeq: all.reduce((n, r) => Math.max(n, r.seq), 0),
-					digest: await this.a.parentSessionDigest(),
-					notifications: this.a.notifications().length,
-				});
-				return;
-			}
-			case "crash": {
-				this.crashed = true;
-				for (const name of this.background.keys()) {
-					if (!this.settledBackground.has(name)) {
-						this.killedByCrash.add(name);
-					}
-				}
-				await this.a.crash();
-				return;
-			}
-			case "restart":
-				await this.a.restart(v.reason);
-				return;
-			case "newSession":
-				await this.a.newSession();
-				return;
-			case "switchSession":
-				await this.a.switchSession(v.to);
-				return;
-			case "setReadonly":
-				await this.a.setReadonly(v);
-				return;
-			case "setModelAvailable":
-				await this.a.setModelAvailable(v.model, v.available);
-				return;
-			case "setParentModel":
-				await this.a.setParentModel(v);
-				return;
-			case "setParentTools":
-				await this.a.setParentTools(v);
-				return;
-			case "navigateBranch":
-				await this.a.navigateBranch(v);
-				return;
-			case "deleteArtifact":
-				await this.a.deleteArtifact(v.child);
-				return;
-			case "ageArtifacts":
-				await this.a.ageArtifacts(v.days);
-				return;
-			case "parallel": {
-				if (v.some((call) => ("spawn" in call ? call.spawn.background !== undefined : call.llmTool.background !== undefined))) {
-					throw new Error("parallel items cannot be `background`");
-				}
-				const before = this.a.toolResults().length;
-				await this.a.callTools(v.map((call) => ("spawn" in call ? { name: "spawn", args: call.spawn } : { name: call.llmTool.name, args: call.llmTool.args })));
-				this.staleLastResult = this.a.toolResults().length < before + v.length;
-				return;
-			}
-			default:
-				throw new Error(`unknown step kind ${String(kind)}`);
+		const { kind, value } = entry(substitute(raw, this.vars));
+		// The handler map is keyed by kind, so the handler for `kind` accepts exactly this `value`.
+		const handler = Object.hasOwn(this.stepHandlers, kind)
+			? trusted<((v: unknown) => Promise<void> | void) | undefined>(Reflect.get(this.stepHandlers, kind))
+			: undefined;
+		if (handler === undefined) {
+			throw new Error(`unknown step kind ${kind}`);
 		}
+		await handler(value);
 	}
 
 	private checkRequestContent(label: string, r: RequestRecord, c: RequestCheck): void {
@@ -664,298 +991,15 @@ class Run {
 	}
 
 	async assertion(raw: Assertion): Promise<void> {
-		const { kind, value: c } = entry(substitute(raw, this.vars));
-		switch (kind) {
-			case "effects": {
-				const fx = await this.a.effects();
-				if (c.equals && JSON.stringify(c.equals) !== JSON.stringify(fx)) {
-					this.fail(diff("effects", c.equals, fx));
-				}
-				for (const k of c.contains ?? []) {
-					if (!fx.includes(k)) {
-						this.fail(diff(`effects lack ${k}`, `contains ${k}`, fx));
-					}
-				}
-				if (c.count !== undefined && fx.length !== c.count) {
-					this.fail(diff("effects count", c.count, fx.length));
-				}
-				return;
-			}
-			case "ledger": {
-				const all = await this.a.ledger(c.session);
-				const sel = c.child === undefined ? all : all.filter((e) => e.childId === c.child);
-				const evs = sel.map((e) => (e.disposition ? `${e.event}:${e.disposition}` : e.event));
-				// An expected bare event name (`failed`) also matches an observed `failed:resumeEligible`.
-				const hit = (want: string, obs: string) => want === obs || (!want.includes(":") && obs.startsWith(`${want}:`));
-				if (c.empty === undefined && !c.events && !c.includes) {
-					this.fail("ledger: assertion checks nothing (add events/includes/empty)");
-					return;
-				}
-				if (c.empty === true && sel.length > 0) {
-					this.fail(diff("ledger must be empty", [], evs));
-				}
-				if (c.empty === false && sel.length === 0) {
-					this.fail(diff("ledger must not be empty", "≥1 event", evs));
-				}
-				if (c.events !== undefined && !(c.events.length === evs.length && c.events.every((w: string, i: number) => hit(w, evs.at(i) ?? "")))) {
-					this.fail(diff(`ledger events${has(c.child) ? ` for ${c.child}` : ""}`, c.events, evs));
-				}
-				if (c.includes !== undefined && !isSubsequence(c.includes, evs, hit)) {
-					this.fail(diff(`ledger lacks ordered events${has(c.child) ? ` for ${c.child}` : ""}`, c.includes, evs));
-				}
-				return;
-			}
-			case "store": {
-				const all = await this.a.store();
-				if ((c.child === undefined) !== (c.exists === undefined)) {
-					this.fail("store: `child` and `exists` must be given together");
-					return;
-				}
-				if (c.child !== undefined && c.exists !== undefined) {
-					const found = all.some((e) => e.childId === c.child && e.exists);
-					if (found !== c.exists) {
-						this.fail(diff(`store: child ${c.child} exists`, c.exists, found));
-					}
-				}
-				if (c.count !== undefined && all.length !== c.count) {
-					this.fail(
-						diff(
-							"store entry count",
-							c.count,
-							all.map((e) => e.childId),
-						),
-					);
-				}
-				return;
-			}
-			case "requests": {
-				if (c.script === undefined) {
-					this.fail("requests assertion needs `script` (use parentRequests for the parent)");
-					return;
-				}
-				await this.checkRequests("requests", c, c.script);
-				return;
-			}
-			case "parentRequests":
-				await this.checkRequests("parentRequests", c, "default");
-				return;
-			case "lastToolResult": {
-				const r = this.a.lastToolResult();
-				if (!r) {
-					this.fail("lastToolResult: the parent produced no tool result");
-					return;
-				}
-				if (this.staleLastResult) {
-					this.fail("lastToolResult: the latest spawn/llmTool/parallel step produced no (or too few) tool results; refusing to judge a stale result");
-					return;
-				}
-				if (c.isError !== undefined && r.isError !== c.isError) {
-					this.fail(diff("lastToolResult.isError", c.isError, r.isError));
-				}
-				if (c.tag === "none" && r.tagCount !== 0) {
-					this.fail(diff("lastToolResult: expected NO D7 tag line", 0, r.tagCount) + `\n    text: ${show(r.text)}`);
-				} else if (c.tag === "exactlyOne" && r.tagCount !== 1) {
-					this.fail(diff("lastToolResult: expected exactly one D7 tag line", 1, r.tagCount) + `\n    text: ${show(r.text)}`);
-				} else if (typeof c.tag === "object") {
-					if (r.tagCount !== 1 || !r.tag) {
-						this.fail(diff("lastToolResult: expected exactly one D7 tag line", 1, r.tagCount) + `\n    text: ${show(r.text)}`);
-					} else if (r.tag.disposition !== c.tag.disposition || r.tag.childId !== c.tag.childId) {
-						this.fail(diff("lastToolResult.tag", c.tag, r.tag));
-					} else if (c.tag.ownLine === true && !r.text.split("\n").includes(`[spawn disposition=${r.tag.disposition} child=${r.tag.childId}]`)) {
-						this.fail(diff("lastToolResult: D7 tag must occupy its own line", "tag on its own line", r.text));
-					}
-				}
-				for (const s of list(c.contains)) {
-					if (!r.text.includes(s)) {
-						this.fail(diff("lastToolResult lacks text", s, r.text));
-					}
-				}
-				for (const s of list(c.notContains)) {
-					if (r.text.includes(s)) {
-						this.fail(diff("lastToolResult must not contain", s, r.text));
-					}
-				}
-				if (c.matches !== undefined && !new RegExp(c.matches).test(r.text)) {
-					this.fail(diff("lastToolResult does not match", `/${c.matches}/`, r.text));
-				}
-				if (c.notMatches !== undefined && new RegExp(c.notMatches).exec(r.text) !== null) {
-					this.fail(diff("lastToolResult must not match", `not /${c.notMatches}/`, r.text));
-				}
-				if (c.maxLength !== undefined && r.text.length > c.maxLength) {
-					this.fail(diff("lastToolResult length", `<= ${c.maxLength}`, r.text.length));
-				}
-				return;
-			}
-			case "toolResults": {
-				const settled = async (name: string): Promise<ToolResultObs[]> => {
-					const p = this.background.get(name);
-					if (!p) {
-						throw new Error(`toolResults: no background step named ${name}`);
-					}
-					try {
-						const result: unknown = await p;
-						if (!isArray(result)) {
-							throw new Error(`toolResults: background step ${name} produced no tool results`);
-						}
-						return trusted<ToolResultObs[]>(result);
-					} catch (e) {
-						if (this.toleratedRejection(name)) {
-							return [];
-						}
-						throw e;
-					}
-				};
-				const rs = c.of === "all" ? this.a.toolResults() : await settled(c.of);
-				const matches = (result: ToolResultObs, query: ToolResultMatch) =>
-					(query.isError === undefined || result.isError === query.isError) &&
-					list(query.contains).every((text) => result.text.includes(text)) &&
-					(query.tag === undefined || (query.tag === "none" ? result.tagCount === 0 : result.tagCount === 1));
-				if (c.count !== undefined && rs.length !== c.count) {
-					this.fail(diff("toolResults count", c.count, rs.length));
-				}
-				const each = c.each;
-				if (each !== undefined && rs.length === 0) {
-					this.fail("toolResults each: no tool results to check (vacuous)");
-				}
-				if (each !== undefined && !rs.every((result) => matches(result, each))) {
-					this.fail(diff("toolResults each", each, rs));
-				}
-				const any = c.any;
-				if (any !== undefined && !rs.some((result) => matches(result, any))) {
-					this.fail(diff("toolResults any", any, rs));
-				}
-				return;
-			}
-			case "sessionList": {
-				const ss = await this.a.sessionList();
-				if ((c.child === undefined) !== (c.absent === undefined)) {
-					this.fail("sessionList: `child` and `absent` must be given together");
-					return;
-				}
-				if (c.child === undefined && c.count === undefined) {
-					this.fail("sessionList: assertion checks nothing");
-					return;
-				}
-				if (c.child !== undefined && c.absent !== undefined && ss.some((s) => s.id === c.child) !== !c.absent) {
-					this.fail(diff("sessionList child presence", !c.absent, ss));
-				}
-				if (c.count !== undefined && ss.length !== c.count) {
-					this.fail(diff("sessionList count", c.count, ss.length));
-				}
-				return;
-			}
-			case "stdio": {
-				const s = this.a.stdio();
-				if (c.empty && (s.stdout || s.stderr)) {
-					this.fail(diff("stdio must be empty", { stdout: "", stderr: "" }, s));
-				}
-				return;
-			}
-			case "notifications": {
-				// ctx.ui.notify without a bound UI is pi's no-op: nothing is observable, so the assertion would be vacuous.
-				if (this.sc.given?.ui?.present === false) {
-					throw new Error(
-						"notifications assertion is unobservable with given.ui.present=false (pi's headless notify is a no-op); use ui.present=true or assert via tool results/ledger",
-					);
-				}
-				// `since: <mark>` → only notifications emitted after the mark (e.g. the report of a restart, not pre-crash noise).
-				const m = c.since === undefined ? undefined : this.marks.get(c.since);
-				if (c.since !== undefined && !m) {
-					this.fail(`notifications: no mark named ${c.since}`);
-					return;
-				}
-				if (c.since !== undefined && Object.keys(c).length === 1) {
-					this.fail("notifications: assertion checks nothing (add none/count/contains)");
-					return;
-				}
-				const ns = this.a.notifications().slice(m?.notifications ?? 0);
-				const label = has(c.since) ? ` since ${c.since}` : "";
-				if (c.none === true && ns.length > 0) {
-					this.fail(diff(`notifications${label} must be empty`, [], ns));
-				}
-				if (c.count !== undefined && ns.length !== c.count) {
-					this.fail(diff(`notification count${label}`, c.count, ns));
-				}
-				for (const want of c.contains ?? []) {
-					if (!ns.some((n) => n.text.includes(want.text) && (want.level === undefined || n.level === want.level))) {
-						this.fail(diff(`notification missing${label}`, want, ns));
-					}
-				}
-				return;
-			}
-			case "uiPrompts": {
-				const ps = this.a.uiPrompts();
-				const matches = (prompt: UiPromptObs, query: NonNullable<UiPromptsCheck["each"]>) =>
-					(query.titleContains === undefined || prompt.title.includes(query.titleContains)) &&
-					(query.messageContains === undefined || prompt.message.includes(query.messageContains));
-				if (c.count !== undefined && ps.length !== c.count) {
-					this.fail(diff("UI prompt (confirm) count", c.count, ps));
-				}
-				const each = c.each;
-				const any = c.any;
-				if (each !== undefined && ps.length === 0) {
-					this.fail("UI prompts each: no prompts to check (vacuous)");
-				}
-				if (each !== undefined && !ps.every((prompt) => matches(prompt, each))) {
-					this.fail(diff("UI prompts each", each, ps));
-				}
-				if (any !== undefined && !ps.some((prompt) => matches(prompt, any))) {
-					this.fail(diff("UI prompts any", any, ps));
-				}
-				return;
-			}
-			case "parentSessionDigest": {
-				const m = this.marks.get(c.unchangedSince);
-				if (!m) {
-					this.fail(`parentSessionDigest: no mark named ${c.unchangedSince}`);
-					return;
-				}
-				const now = await this.a.parentSessionDigest();
-				if (now !== m.digest) {
-					this.fail(diff(`parent session changed since mark ${c.unchangedSince}`, m.digest, now));
-				}
-				return;
-			}
-			case "anyOf": {
-				const prior = this.failures.length;
-				const alternatives: string[][] = [];
-				for (const branch of c) {
-					this.truncate(prior);
-					for (const nested of branch) {
-						await this.assertion(nested);
-					}
-					alternatives.push(this.failures.slice(prior));
-					if (this.failures.length === prior) {
-						return;
-					}
-				}
-				this.truncate(prior);
-				this.fail(`anyOf: no alternative passed:\n${alternatives.map((failures, i) => `  alternative ${i + 1}: ${failures.join("; ")}`).join("\n")}`);
-				return;
-			}
-			case "noRequests": {
-				const all = await this.a.fake.requests();
-				// script omitted → ANY kind of request (parent default script and every child script).
-				const m = c.since === undefined ? undefined : this.marks.get(c.since);
-				if (c.since !== undefined && !m) {
-					this.fail(`noRequests: no mark named ${c.since}`);
-					return;
-				}
-				const sel = all.filter((r) => (c.script === undefined || r.script === c.script) && (!m || r.seq > m.maxSeq));
-				if (sel.length > 0) {
-					this.fail(
-						diff(
-							`noRequests${has(c.script) ? `[${c.script}]` : " (any script, parent included)"}${has(c.since) ? ` since ${c.since}` : ""}`,
-							0,
-							sel.map((r) => `#${r.seq}:${r.script}`),
-						),
-					);
-				}
-				return;
-			}
-			default:
-				throw new Error(`unknown assertion kind ${String(kind)}`);
+		const { kind, value } = entry(substitute(raw, this.vars));
+		// The handler map is keyed by kind, so the handler for `kind` accepts exactly this `value`.
+		const handler = Object.hasOwn(this.assertionHandlers, kind)
+			? trusted<((v: unknown) => Promise<void> | void) | undefined>(Reflect.get(this.assertionHandlers, kind))
+			: undefined;
+		if (handler === undefined) {
+			throw new Error(`unknown assertion kind ${kind}`);
 		}
+		await handler(value);
 	}
 }
 

@@ -2,6 +2,7 @@
 // Imported by other test files via `./helpers.js`
 // Includes the real-API test host (see ./test-host.js), test utilities, theme constants, readonly helpers, etc.
 
+import { trusted } from "../conformance/resumable-spawn/guards.js";
 import {
 	CONFIG_DIR_NAME,
 	ModelRegistry,
@@ -85,13 +86,42 @@ function hasPrototype<T extends object>(value: unknown, prototype: T): value is 
 	return typeof value === "object" && value !== null && Object.getPrototypeOf(value) === prototype;
 }
 
-/** A failure after the child session exists is returned as an error result, not thrown. */
+function escapeRegExp(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * The D7 text of a child failure. `sentence` is the failure text after the "Child agent ..." prefix;
+ * a missing final period is added as the renderer does. A parent without a session file has no ledger
+ * and no resume, so its failures are terminal.
+ */
+function dispositionTextPattern(disposition: "terminal" | "resumeEligible", sentence: string): RegExp {
+	const lead = disposition === "terminal" ? "ended" : "interrupted";
+	const guidance =
+		disposition === "terminal"
+			? "This child cannot be resumed\\. Spawn a fresh child if the work is still needed\\."
+			: 'Work is saved\\. To continue, call spawn with \\{ "resume": "[\\w.-]+" \\}\\.';
+	return new RegExp(
+		`^Child agent ${lead}: ${escapeRegExp(/[.!?]$/.test(sentence) ? sentence : `${sentence}.`)}\\n\\[spawn disposition=${disposition} child=[\\w.-]+\\]\\n${guidance}$`,
+	);
+}
+
+export function terminalTextPattern(sentence: string): RegExp {
+	return dispositionTextPattern("terminal", sentence);
+}
+
+/** An asymmetric matcher typed as the string it stands for, so it can sit inside an expected tool result. */
+export function terminalText(sentence: string): string {
+	return trusted<string>(expect.stringMatching(terminalTextPattern(sentence)));
+}
+
+/** A failure after the child session exists is returned as an error result, not thrown. `text` is the failure sentence. */
 export function assertErrorResult(result: unknown, text: string, usage: unknown): void {
 	if (!isRecord(result)) {
 		throw new Error(`Expected a tool result object, got ${JSON.stringify(result)}.`);
 	}
 	expect(result.isError).toBe(true);
-	expect(result.content).toStrictEqual([{ type: "text", text }]);
+	expect(result.content).toStrictEqual([{ type: "text", text: terminalText(text) }]);
 	if (!isRecord(result.details)) {
 		throw new Error(`Expected a tool result with a details object, got ${JSON.stringify(result)}.`);
 	}

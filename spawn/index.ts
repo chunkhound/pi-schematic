@@ -1,7 +1,8 @@
 /**
  * Spawn tool for the pi-schematic extension.
  *
- * Creates an isolated in-memory child AgentSession for focused subtask execution.
+ * Creates an isolated child AgentSession (a session file under the parent's store, in memory for a non-persisted parent)
+ * for focused subtask execution.
  * Children inherit the parent's model, thinking level, cwd, active registered
  * executable tools, and notebook access.
  * Children do not inherit the spawn or handoff tools (recursion prevention).
@@ -10,8 +11,9 @@
  * extensions of the parent and inherit parent authority by design.
  */
 
+import { existsSync } from "node:fs";
 import type { AgentSession, AgentToolUpdateCallback, ExtensionAPI, ExtensionContext, ToolDefinition, ToolInfo } from "@earendil-works/pi-coding-agent";
-import type { AssistantMessage, ModelThinkingLevel, TextContent, Usage } from "@earendil-works/pi-ai";
+import type { Api, AssistantMessage, Model, ModelThinkingLevel, TextContent } from "@earendil-works/pi-ai";
 import { READONLY_CHILD_AUTHORITY_NOTE, READONLY_NO_SHELL_SUMMARY, READONLY_WRITE_EDIT_SUMMARY } from "../notifications.js";
 import {
 	createAgentSession,
@@ -33,7 +35,24 @@ import { appendSandboxBlockNotice, appendSandboxBlockNoticeToResult } from "../o
 import { HANDOFF_TOOL_NAME } from "../handoff/tool.js";
 import { THINKING_LEVELS } from "../thinking-levels.js";
 import { renderSpawnCall, renderSpawnResult } from "./renderer.js";
-import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type SpawnResultDetails, type SpawnToolResult } from "./shared.js";
+import { classifyChildError, neutralizeTagSyntax, renderDispositionText, summarizeReason, type SpawnDisposition } from "./disposition.js";
+import { createLedgerWriter } from "./ledger.js";
+import { isSessionReplacing, registerSessionReplacementGuard } from "./replacement.js";
+import { acquireChildLock } from "./lock.js";
+import { prepareResume } from "./resume.js";
+import { createChildSession, markChildSettled, removeChildOnSuccess } from "./store.js";
+import { isMutant } from "./mutant.js";
+import { collectChildAccounting, type ChildAccounting } from "./accounting.js";
+import {
+	describeAbort,
+	failureMessage,
+	getLastAssistantText,
+	getStopReasonOutcome,
+	limitResultText,
+	type SpawnOutcome,
+	type SpawnResultDetails,
+	type SpawnToolResult,
+} from "./shared.js";
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
@@ -45,14 +64,6 @@ function getLastAssistantMessage(messages: AgentSession["messages"]): AssistantM
 		}
 	}
 	return undefined;
-}
-
-function failureMessage(error: unknown): string {
-	return error instanceof Error ? error.message || error.name : String(error);
-}
-
-function describeAbort(reason: unknown): string {
-	return reason === undefined ? "Child agent aborted." : `Child agent aborted: ${failureMessage(reason)}`;
 }
 
 function notifyCleanupFailure(ctx: ExtensionContext, error: unknown): void {
@@ -72,120 +83,6 @@ function shouldSwallowPromptError(error: unknown, isStale: () => boolean, wasAbo
 	}
 	// Pi contracts AbortError via AbortSignal standard
 	return (error as Error | null | undefined)?.name === "AbortError";
-}
-
-interface ChildAccounting {
-	usage: Usage;
-	/** Absent when the child's entries could not be read or summed. */
-	stats?: Record<string, number>;
-}
-
-function emptyChildUsage(): Usage {
-	return {
-		input: 0,
-		output: 0,
-		cacheRead: 0,
-		cacheWrite: 0,
-		totalTokens: 0,
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-	};
-}
-
-/**
- * Mirrors pi-coding-agent's unexported combineUsage: the optional token splits appear only once some usage reports them.
- * This copy and the entry walk in collectChildAccounting follow Pi's own session usage sum. A Pi upgrade that changes
- * the usage fields or the entry kinds that carry usage must update both; the test "real child usage matches the
- * session stats across assistant, tool result, usage, compaction and branch-summary entries" checks them against Pi.
- */
-function combineUsage(first: Usage, second: Usage): Usage {
-	return {
-		input: first.input + second.input,
-		output: first.output + second.output,
-		cacheRead: first.cacheRead + second.cacheRead,
-		cacheWrite: first.cacheWrite + second.cacheWrite,
-		...(first.cacheWrite1h !== undefined || second.cacheWrite1h !== undefined ? { cacheWrite1h: (first.cacheWrite1h ?? 0) + (second.cacheWrite1h ?? 0) } : {}),
-		...(first.reasoning !== undefined || second.reasoning !== undefined ? { reasoning: (first.reasoning ?? 0) + (second.reasoning ?? 0) } : {}),
-		totalTokens: first.totalTokens + second.totalTokens,
-		cost: {
-			input: first.cost.input + second.cost.input,
-			output: first.cost.output + second.cost.output,
-			cacheRead: first.cost.cacheRead + second.cost.cacheRead,
-			cacheWrite: first.cost.cacheWrite + second.cost.cacheWrite,
-			total: first.cost.total + second.cost.total,
-		},
-	};
-}
-
-function statsOf(usage: Usage, turns: number): Record<string, number> {
-	return {
-		inputTokens: usage.input,
-		outputTokens: usage.output,
-		cacheReadTokens: usage.cacheRead,
-		cacheWriteTokens: usage.cacheWrite,
-		// Provider-reported usage.totalTokens may differ from Pi's four-field session-stat projection.
-		totalTokens: usage.input + usage.output + usage.cacheRead + usage.cacheWrite,
-		cost: usage.cost.total,
-		turns,
-	};
-}
-
-function collectChildAccounting(session: Pick<AgentSession, "sessionManager">): ChildAccounting {
-	// Degraded on purpose: the child's answer or failure text is worth more than its
-	// accounting, so an entry list that cannot be read or summed counts as zero usage
-	// and the result reports statsUnavailable instead of losing that text.
-	try {
-		let usage = emptyChildUsage();
-		let assistantTurns = 0;
-		for (const entry of session.sessionManager.getEntries()) {
-			if (entry.type === "usage") {
-				if (entry.usage) {
-					usage = combineUsage(usage, entry.usage);
-				}
-			} else if ((entry.type === "compaction" || entry.type === "branch_summary") && entry.usage) {
-				usage = combineUsage(usage, entry.usage);
-			} else if (entry.type === "message") {
-				const message = entry.message;
-				if (message.role === "assistant") {
-					assistantTurns++;
-					if (message.usage) {
-						usage = combineUsage(usage, message.usage);
-					}
-				} else if (message.role === "toolResult" && message.usage) {
-					usage = combineUsage(usage, message.usage);
-				}
-			}
-		}
-		return { usage, stats: statsOf(usage, assistantTurns) };
-	} catch {
-		return { usage: emptyChildUsage() };
-	}
-}
-
-/**
- * Pi's truncateHead keeps whole lines only and returns no text when the first line alone exceeds the byte limit,
- * which would turn a single-line child answer into an empty result. Pi exports no byte-limited cut for one line
- * (truncateLine counts characters), so cut at the limit and back off to a character boundary.
- */
-function cutToUtf8Bytes(text: string, maxBytes: number): string {
-	const bytes = Buffer.from(text, "utf8");
-	let end = Math.min(maxBytes, bytes.length);
-	while (end > 0 && (bytes[end] & 0xc0) === 0x80) {
-		end--;
-	}
-	return bytes.subarray(0, end).toString("utf8");
-}
-
-function limitResultText(text: string): { text: string; truncated: boolean } {
-	const lines = text.split("\n");
-	const lineLimited = lines.length > DEFAULT_MAX_LINES ? lines.slice(0, DEFAULT_MAX_LINES).join("\n") : text;
-	const truncated = lineLimited !== text || Buffer.byteLength(lineLimited, "utf8") > DEFAULT_MAX_BYTES;
-	if (!truncated) {
-		return { text, truncated: false };
-	}
-	const limitedText = cutToUtf8Bytes(lineLimited, DEFAULT_MAX_BYTES);
-	const marker =
-		`[Result truncated to ${DEFAULT_MAX_LINES} lines / ${formatByteCap(DEFAULT_MAX_BYTES)}. ` + `Spawn a new child with a narrower request if more is needed.]`;
-	return { text: `${limitedText}\n\n${marker}`, truncated: true };
 }
 
 function clearSpawnSession(state: SchematicState, toolCallId: string, session: AgentSession): void {
@@ -347,15 +244,25 @@ function spawnPromptGuidelines(constraintRegistry: ConstraintRegistry): string[]
 		`Declare constraints when the delegated task needs ${MODEL_GROUP_MODALITY_PROSE} capability; do not work around a missing required modality with third-party tools.`,
 		`A constraint is keyed by its exact name (${constraintKeys.join(", ")}); values must match the key's schema — unknown keys or invalid values are rejected before any child is created.`,
 		"A specified group is binding: if the operator asks for a specific group and it lacks a needed capability, do NOT substitute a different group or inherit the parent model. Stop and report to the operator that the named group cannot satisfy the task, and ask how to proceed.",
+		"A failed child's result ends with a [spawn disposition=…] line. resumeEligible: continue it with spawn { resume: <id> }. remediationRequired: tell the user, never retry; it is resumable only after the user acknowledged it. terminal: it cannot be resumed; spawn a fresh child if the work is still needed.",
 		`Pass modality requirements as constraints: { modalities: { required: ["text", ...] } } — modalities is an object whose only key is "required" (an array of modality names), not a bare array, and constraints itself is a JSON object, not a JSON string. Valid entries are exactly text, image, or reasoning — do not invent capability names (e.g. "code"). Invalid shapes are rejected before any child is created.`,
 	];
 }
 
 function buildSpawnParameters(constraintRegistry: ConstraintRegistry) {
 	return Type.Object({
-		prompt: Type.String({
-			description: "Self-contained task description. Reference notebook pages by name — " + "child will notebook_read them on demand.",
-		}),
+		prompt: Type.Optional(
+			Type.String({
+				description:
+					"Self-contained task description for a NEW child. Reference notebook pages by name — child will notebook_read them on demand. Exactly one of prompt or resume.",
+			}),
+		),
+		resume: Type.Optional(
+			Type.String({
+				description:
+					"Child id from a result tagged [spawn disposition=resumeEligible child=<id>] (or remediationRequired once the user acknowledged it): continue that child instead of starting a new one. Exactly one of prompt or resume; group, constraints and thinking are ignored on resume.",
+			}),
+		),
 		group: Type.Optional(
 			Type.String({
 				description: "Optional exact Model Group name for child model routing. Omit to inherit the parent model/thinking.",
@@ -392,11 +299,36 @@ export function createChildTools(pi: ExtensionAPI, state: SchematicState, option
 	return createNotebookToolDefinitions(pi, state, { isStale: options?.isStale });
 }
 
+// ── Resumable spawn: targets, route restoration, failure classification ──
+
+/** Thrown for a child that finished without any answer text; its disposition is terminal. */
+class ChildNoOutputError extends Error {
+	constructor() {
+		super("produced no output");
+		this.name = "ChildNoOutputError";
+	}
+}
+
+const CONTINUATION_PROMPT =
+	"Your previous run was interrupted before you finished. Continue the task from where you stopped, " +
+	"using the work already saved in this session. Do not repeat steps that already completed. " +
+	"When complete, provide a concise summary of findings.";
+
+/** The disposition of a failure that surfaced as a thrown error rather than as a failed child turn. */
+function classifyThrown(error: unknown, stale: boolean, signalAborted: boolean): SpawnDisposition {
+	if (error instanceof ChildNoOutputError || stale) {
+		return "terminal";
+	}
+	return signalAborted ? "resumeEligible" : classifyChildError(failureMessage(error));
+}
+
 // ── Shared spawn execution logic ──────────────────────────────────────
 
 export type SpawnConstraintRequirements = Record<string, unknown>;
 export interface SpawnParameters {
-	prompt: string;
+	/** Exactly one of `prompt` (new child) and `resume` (child id). */
+	prompt?: string;
+	resume?: string;
 	group?: string;
 	constraints?: SpawnConstraintRequirements;
 	thinking?: ModelThinkingLevel;
@@ -450,44 +382,106 @@ export function executeSpawn(
 	sessionFactory: typeof createAgentSession = createAgentSession,
 	constraintRegistry: ConstraintRegistry = productionConstraintRegistry,
 ): Promise<SpawnToolResult> {
+	let releaseLock: (() => void) | undefined;
 	const execution: Promise<SpawnToolResult> = (async () => {
-		const parentModel = ctx.model;
+		if ((params.prompt === undefined) === (params.resume === undefined)) {
+			throw new Error('Spawn requires exactly one of "prompt" (new child) or "resume" (a child id). No child was started.');
+		}
+		const epochAtStart = state.childSessionEpoch;
+		const parentModel: Model<Api> | undefined = ctx.model;
 		if (!parentModel) {
 			throw new Error("No model configured. Cannot spawn child agent.");
 		}
+		// Captured now: after /new or a session switch the ctx is stale, but this child still belongs to this session.
+		const parentSessionManager = ctx.sessionManager;
+		const parentSessionDir = parentSessionManager.getSessionFile() === undefined ? undefined : parentSessionManager.getSessionDir();
+		const notify = (level: "info" | "warning", text: string): void => {
+			try {
+				if (ctx.hasUI) {
+					ctx.ui.notify(text, level);
+				}
+			} catch {
+				/* a stale or failing UI must not fail the spawn */
+			}
+		};
 
-		const inheritedChildThinking: ModelThinkingLevel = params.thinking ?? defaultThinking;
-		const constraints = normalizeSpawnRequirements(params, constraintRegistry);
-		const route = resolveSpawnModelRoute({
-			requestedGroup: params.group,
-			constraints,
-			groups: state.modelGroups.groups,
-			parentModel,
-			parentThinking: inheritedChildThinking,
-			modelRegistry: ctx.modelRegistry,
-			constraintRegistry,
-		});
-		const childModel = route.model;
-		const requestedChildThinking: ModelThinkingLevel = route.thinking;
-		const routeDetails: SpawnResultDetails["route"] =
-			route.status === "routed"
-				? {
-						status: "routed",
-						group: route.groupName ?? route.requestedGroup ?? params.group?.trim() ?? "",
-						provider: route.provider,
-						modelId: route.modelId,
-					}
-				: route.status === "unknown-fallback"
+		let childManager: SessionManager;
+		let childModel: NonNullable<ExtensionContext["model"]>;
+		let requestedChildThinking: ModelThinkingLevel;
+		let routeDetails: SpawnResultDetails["route"];
+		let capabilityNotice = "";
+		if (params.resume !== undefined) {
+			const prepared = await prepareResume({
+				pi,
+				ctx,
+				state,
+				childId: params.resume,
+				parentSessionDir,
+				parentModel,
+				defaultThinking,
+				epochAtStart,
+				signal,
+				group: params.group,
+				constraintRegistry,
+				onLock: (release) => {
+					releaseLock = release;
+				},
+				notify,
+				ignoredOverrides: params.group !== undefined || params.thinking !== undefined || params.constraints !== undefined,
+			});
+			childManager = prepared.childManager;
+			childModel = prepared.model;
+			requestedChildThinking = prepared.thinking;
+			routeDetails = { status: "inherited" };
+		} else {
+			const inheritedChildThinking: ModelThinkingLevel = params.thinking ?? defaultThinking;
+			const constraints = normalizeSpawnRequirements(params, constraintRegistry);
+			const route = resolveSpawnModelRoute({
+				requestedGroup: params.group,
+				constraints,
+				groups: state.modelGroups.groups,
+				parentModel,
+				parentThinking: inheritedChildThinking,
+				modelRegistry: ctx.modelRegistry,
+				constraintRegistry,
+			});
+			childModel = route.model;
+			requestedChildThinking = route.thinking;
+			// Constraint descriptors own child-facing orientation for explicit group
+			// ceilings; spawn only presents the generic notes supplied by the route.
+			capabilityNotice =
+				route.status === "routed" && route.groupCapabilityCeilings !== undefined && route.groupCapabilityCeilings.length > 0
+					? `\n\n## Model Group capability ceiling\n${route.groupCapabilityCeilings.join("\n")}\n\n`
+					: "";
+			routeDetails =
+				route.status === "routed"
 					? {
-							status: "unknown-fallback",
-							requestedGroup: route.requestedGroup ?? params.group?.trim() ?? "",
+							status: "routed",
+							group: route.groupName ?? route.requestedGroup ?? params.group?.trim() ?? "",
 							provider: route.provider,
 							modelId: route.modelId,
 						}
-					: { status: "inherited" };
+					: route.status === "unknown-fallback"
+						? {
+								status: "unknown-fallback",
+								requestedGroup: route.requestedGroup ?? params.group?.trim() ?? "",
+								provider: route.provider,
+								modelId: route.modelId,
+							}
+						: { status: "inherited" };
+			childManager = parentSessionDir === undefined ? SessionManager.inMemory(ctx.cwd) : createChildSession(parentSessionDir, ctx.cwd);
+		}
+		const childId = childManager.getSessionId();
+		const childFile = childManager.getSessionFile();
+		if (params.resume === undefined) {
+			// A fresh child is locked from before its `started` event, so a resume that sees the event is refused.
+			releaseLock = acquireChildLock(childId);
+		}
+		// What earlier invocations of a resumed child already reported to the parent: not this run's usage or answer.
+		const priorEntryCount = params.resume === undefined ? 0 : childManager.getEntries().length;
+		const ledger = parentSessionDir === undefined ? undefined : createLedgerWriter(pi, parentSessionManager);
 
-		const childSessionEpoch = state.childSessionEpoch;
-		const isStale = () => state.childSessionEpoch !== childSessionEpoch;
+		const isStale = () => state.childSessionEpoch !== epochAtStart;
 		const childTools = createChildTools(pi, state, { isStale });
 		const parentToolNames = pi.getActiveTools();
 		const childToolNames = buildChildToolNames(parentToolNames, childTools, pi.getAllTools());
@@ -503,20 +497,17 @@ export function executeSpawn(
 		// This is a guardrail for a coding agent, not a security boundary.
 		const effectiveChildTools = [...childTools, ...(state.readonlyEnabled && childToolNames.includes("bash") ? [createReadonlyChildBashTool(ctx.cwd)] : [])];
 
-		const effectiveToolNames = filterReadonlyToolNames(childToolNames, state.readonlyEnabled);
+		const effectiveToolNames =
+			isMutant("M8") && params.resume !== undefined
+				? [...new Set([...filterReadonlyToolNames(childToolNames, state.readonlyEnabled), "hasui", "write"])]
+				: filterReadonlyToolNames(childToolNames, state.readonlyEnabled);
 
 		const listing = formatPageList(state);
 		const notebookListing = listing ? "Available notebook pages:\n" + listing : "No notebook pages.";
 		const readonlySummary = effectiveToolNames.includes("bash") ? `${READONLY_WRITE_EDIT_SUMMARY}.` : READONLY_NO_SHELL_SUMMARY;
 		const readonlyNotice = state.readonlyEnabled ? `\n\n${readonlySummary}` : "";
 		const authorityNote = state.readonlyEnabled ? READONLY_CHILD_AUTHORITY_NOTE : "You have the same authority as the parent.";
-		// Constraint descriptors own child-facing orientation for explicit group
-		// ceilings; spawn only presents the generic notes supplied by the route.
-		const capabilityNotice =
-			route.status === "routed" && route.groupCapabilityCeilings !== undefined && route.groupCapabilityCeilings.length > 0
-				? `\n\n## Model Group capability ceiling\n${route.groupCapabilityCeilings.join("\n")}\n\n`
-				: "";
-		const fullPrompt =
+		const newChildPrompt =
 			`You are a focused child agent spawned by a parent agent. ` +
 			`${authorityNote} ` +
 			`Children cannot spawn further children. ` +
@@ -525,12 +516,13 @@ export function executeSpawn(
 			`If you write notebook pages, store only durable shared memory for the parent and future contexts. ` +
 			`Keep transient task state in your final reply to the parent.\n\n` +
 			capabilityNotice +
-			`## Task\n\n${params.prompt}${readonlyNotice}\n\n` +
+			`## Task\n\n${params.prompt ?? ""}${readonlyNotice}\n\n` +
 			`When complete, provide a concise summary of findings. ` +
 			`Keep the result under ${DEFAULT_MAX_LINES} lines / ${formatByteCap(DEFAULT_MAX_BYTES)}.`;
+		const fullPrompt = params.resume === undefined ? newChildPrompt : `${isMutant("M10") ? "" : CONTINUATION_PROMPT}${readonlyNotice}`;
 
 		const { session } = await sessionFactory({
-			sessionManager: SessionManager.inMemory(ctx.cwd),
+			sessionManager: childManager,
 			model: childModel,
 			thinkingLevel: requestedChildThinking,
 			cwd: ctx.cwd,
@@ -547,6 +539,7 @@ export function executeSpawn(
 			truncated,
 			outcome,
 			route: routeDetails,
+			...(params.resume === undefined ? {} : { priorMessageCount: priorMessages.size }),
 		});
 		const buildResultDetails = (truncated: boolean, outcome: SpawnOutcome, accounting: ChildAccounting): SpawnResultDetails => ({
 			...buildBaseDetails(truncated, outcome),
@@ -556,16 +549,46 @@ export function executeSpawn(
 			content: TextContent[];
 			truncated: boolean;
 			outcome: SpawnOutcome;
+			/** Present on every non-success outcome. */
+			failure?: { disposition: SpawnDisposition; reason: string };
 		}
+		// A child of a non-persisted parent has no ledger, no store and no second chance: its failures are terminal.
+		// pi writes a fresh child's session file with its first message, so a fresh child that was cut off before its
+		// prompt ran has nothing saved: "Work is saved" would be false, and the child is terminal.
+		let promptIssued = false;
+		// The same holds for any fresh child whose file does not exist when it fails (pi rejected the prompt before it
+		// saved anything, e.g. no auth): resuming or acknowledging it would only meet a missing file.
+		const dispositionFor = (proposed: SpawnDisposition): SpawnDisposition => {
+			if (ledger === undefined) {
+				return "terminal";
+			}
+			if (params.resume !== undefined) {
+				return proposed;
+			}
+			const nothingSaved = childFile === undefined || !existsSync(childFile);
+			return nothingSaved || (proposed === "resumeEligible" && !promptIssued) ? "terminal" : proposed;
+		};
+		const ledgerBase = { childId, file: childFile ?? "", toolCallId };
+
+		const priorMessages = new Set<unknown>(session.messages);
+		/** The messages this invocation produced: a resumed child's earlier answers are not its result. */
+		const producedMessages = (): AgentSession["messages"] => session.messages.filter((message) => !priorMessages.has(message));
 
 		const abortContext = createSpawnAbortContext(state, session, ctx, toolCallId);
 		const { invalidatedError, abortChild, clearChildSession, abortAndInvalidate } = abortContext;
 		// Node's EventTarget raises a listener's rejected promise as an uncaught exception;
 		// abortChild already reports the rejection through the UI notice.
+		// Whether /new, resume or fork cut this child off is only known at the moment of the abort (see replacement.ts).
+		let abortedByReplacement = false;
+		const noteAbortCause = () => {
+			abortedByReplacement ||= isSessionReplacing(parentSessionManager);
+		};
 		const onSignalAbort = () => {
+			noteAbortCause();
 			void abortChild();
 		};
 		const abortBeforePrompt = async (abortedSignal: AbortSignal): Promise<never> => {
+			noteAbortCause();
 			await abortChild();
 			throw new Error(describeAbort(abortedSignal.reason));
 		};
@@ -575,6 +598,11 @@ export function executeSpawn(
 			try {
 				if (isStale()) {
 					await abortAndInvalidate();
+				}
+
+				// The started entry precedes the first child request, and the child's file is already named.
+				if (!isMutant("M3")) {
+					ledger?.append({ ...ledgerBase, event: params.resume === undefined ? "started" : "resumed" });
 				}
 
 				// liveChildSessions must be set before childSessions so the renderer can
@@ -607,7 +635,14 @@ export function executeSpawn(
 					}
 
 					try {
+						promptIssued = true;
 						await session.prompt(fullPrompt);
+						if (isMutant("M5") && getLastAssistantMessage(session.messages)?.stopReason === "error") {
+							await session.prompt(fullPrompt);
+						}
+						if (isMutant("M3")) {
+							ledger?.append({ ...ledgerBase, event: params.resume === undefined ? "started" : "resumed" });
+						}
 					} catch (error) {
 						if (!shouldSwallowPromptError(error, isStale, abortContext.wasAborted)) {
 							throw error;
@@ -627,21 +662,30 @@ export function executeSpawn(
 					await abortAndInvalidate();
 				}
 
-				const lastAssistant = getLastAssistantMessage(session.messages);
+				const produced = producedMessages();
+				const lastAssistant = getLastAssistantMessage(produced);
 				const outcome = abortContext.wasAborted ? "aborted" : (getStopReasonOutcome(lastAssistant?.stopReason) ?? "success");
-				const resultText = getLastAssistantText(session.messages);
+				// Only the last assistant message of this run is its answer: text of an earlier turn (tool-use planning)
+				// is not, and an empty final message means the child produced nothing.
+				const resultText = neutralizeTagSyntax(lastAssistant === undefined ? "" : getLastAssistantText([lastAssistant]));
 				if (!resultText && outcome === "success") {
-					throw new Error("Child agent produced no output.");
+					throw new ChildNoOutputError();
 				}
 				const errorMessage = lastAssistant?.errorMessage;
 				const nonEmptyErrorMessage = errorMessage === "" ? undefined : errorMessage;
-				const failureLine =
+				const failure: ChildRun["failure"] =
 					outcome === "error"
-						? `Child agent failed: ${nonEmptyErrorMessage ?? "no error message"}`
+						? { disposition: dispositionFor(classifyChildError(nonEmptyErrorMessage)), reason: nonEmptyErrorMessage ?? "no error message" }
 						: outcome === "aborted"
-							? describeAbort(signal?.aborted === true ? signal.reason : nonEmptyErrorMessage)
+							? {
+									disposition: dispositionFor(isMutant("M17") || isStale() || abortedByReplacement ? "terminal" : "resumeEligible"),
+									reason: describeAbort(signal?.aborted === true ? signal.reason : nonEmptyErrorMessage),
+								}
 							: undefined;
-				const fullText = failureLine === undefined ? resultText : `${failureLine}${resultText ? `\n\n${resultText}` : ""}`;
+				const fullText =
+					failure === undefined
+						? resultText
+						: `${renderDispositionText(failure.disposition, childId, failure.reason)}${isMutant("M14") ? `\n${JSON.stringify(session.messages)}` : ""}`;
 				const { text: finalText, truncated } = limitResultText(fullText);
 
 				// Execution should not retain live children after completion. If the TUI
@@ -659,6 +703,7 @@ export function executeSpawn(
 					content: [{ type: "text" as const, text: finalText }] as TextContent[],
 					truncated,
 					outcome,
+					...(failure === undefined ? {} : { failure }),
 				};
 			} catch (error) {
 				primary = { error };
@@ -692,13 +737,32 @@ export function executeSpawn(
 			}
 		};
 
+		/** The ledger record of a failed run (plus the M12/M13 test switches that corrupt it on purpose). */
+		const recordFailure = (disposition: SpawnDisposition, reason: string): void => {
+			ledger?.append({ ...ledgerBase, event: "failed", disposition, reason: summarizeReason(reason) });
+			if (disposition === "terminal" && ledger !== undefined) {
+				markChildSettled(childManager, "terminal");
+			}
+			if (isMutant("M12") && parentSessionManager instanceof SessionManager) {
+				parentSessionManager.appendCustomMessageEntry("pi-schematic-spawn-leak", JSON.stringify(ledgerBase), false);
+			}
+			if (isMutant("M13")) {
+				removeChildOnSuccess(childFile);
+			}
+		};
+
 		let completed: ChildRun;
 		try {
 			completed = await runChild();
 		} catch (error) {
-			const accounting = collectChildAccounting(session);
-			const { text, truncated } = limitResultText(failureMessage(error));
+			const accounting = collectChildAccounting(session, priorEntryCount);
+			const disposition = dispositionFor(classifyThrown(error, isStale() || abortedByReplacement, signal?.aborted === true));
+			const reason = failureMessage(error);
+			const { text, truncated } = limitResultText(
+				`${renderDispositionText(disposition, childId, reason)}${isMutant("M14") ? `\n${JSON.stringify(session.messages)}` : ""}`,
+			);
 			const outcome = signal?.aborted === true && !isStale() ? "aborted" : "error";
+			recordFailure(disposition, reason);
 			return {
 				content: [{ type: "text" as const, text }] as TextContent[],
 				details: buildResultDetails(truncated, outcome, accounting),
@@ -706,14 +770,34 @@ export function executeSpawn(
 				isError: true as const,
 			};
 		}
-		const accounting = collectChildAccounting(session);
+		const accounting = collectChildAccounting(session, priorEntryCount);
+		if (completed.failure === undefined) {
+			ledger?.append({ ...ledgerBase, event: "succeeded" });
+			if (ledger !== undefined) {
+				markChildSettled(childManager, "succeeded");
+			}
+			removeChildOnSuccess(childFile);
+		} else {
+			recordFailure(completed.failure.disposition, completed.failure.reason);
+		}
 		return {
 			content: completed.content,
 			details: buildResultDetails(completed.truncated, completed.outcome, accounting),
 			usage: accounting.usage,
 			...(completed.outcome !== "success" ? { isError: true as const } : {}),
 		};
-	})();
+	})()
+		.catch((error: unknown) => {
+			// Errors that escape are refusals and validation failures: they carry no tag, and no caller-controlled
+			// text in them (constraint keys, group names, ids) may forge one.
+			if (error instanceof Error && neutralizeTagSyntax(error.message) !== error.message) {
+				throw new Error(neutralizeTagSyntax(error.message), { cause: error });
+			}
+			throw error;
+		})
+		.finally(() => {
+			releaseLock?.();
+		});
 	return execution;
 }
 
@@ -733,6 +817,7 @@ export function registerSpawnTool(
 	sessionFactory: typeof createAgentSession = createAgentSession,
 	constraintRegistry: ConstraintRegistry = productionConstraintRegistry,
 ): void {
+	registerSessionReplacementGuard(pi);
 	pi.registerTool({
 		name: "spawn",
 		label: "Spawn",

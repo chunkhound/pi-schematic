@@ -77,6 +77,8 @@ export interface FakeLlmState {
 	defaultCursor: number;
 	outage: Outage;
 	openStreams: number;
+	/** Highest number of simultaneously in-flight chat requests since start/reset. */
+	peakInflight: number;
 	exhausted: string[];
 	crashRequested: boolean;
 	requestCount: number;
@@ -368,6 +370,7 @@ export async function startFakeLlm(opts: { port?: number; host?: string } = {}):
 	let seq = 0;
 	const open = new Set<OpenStream>();
 	const inflight = new Set<AbortController>();
+	let peakInflight = 0;
 	const timers = new Set<NodeJS.Timeout>();
 	/** Resolves after ms, or early when the signal aborts; the timer is always cleared. */
 	const sleep = (ms: number, signal: AbortSignal) =>
@@ -400,6 +403,7 @@ export async function startFakeLlm(opts: { port?: number; host?: string } = {}):
 		defaultCursor: dflt.cursor,
 		outage: { ...outage },
 		openStreams: open.size,
+		peakInflight,
 		exhausted: [...exhausted],
 		crashRequested,
 		requestCount: seq,
@@ -500,6 +504,7 @@ export async function startFakeLlm(opts: { port?: number; host?: string } = {}):
 				exhausted = new Set();
 				crashRequested = false;
 				seq = 0;
+				peakInflight = 0;
 				json(res, 200, { ok: true });
 				return;
 			}
@@ -513,6 +518,7 @@ export async function startFakeLlm(opts: { port?: number; host?: string } = {}):
 	async function chat(req: IncomingMessage, res: ServerResponse) {
 		const ac = new AbortController();
 		inflight.add(ac);
+		peakInflight = Math.max(peakInflight, inflight.size);
 		res.on("close", () => {
 			inflight.delete(ac);
 			ac.abort();

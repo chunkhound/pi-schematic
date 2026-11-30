@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { AGENT_DIR_ENV_KEY } from "../../../paths.js";
+import { isRecord } from "../guards.js";
 
 interface EffectConfig {
 	log: string;
@@ -31,8 +32,42 @@ function readConfig(): EffectConfig {
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }], details: {} });
 
+/** Host adapter only: a reply containing this text makes the session that received it stop right after it is saved. */
+const HOLD_AFTER_REPLY_ENV = "CONFORMANCE_HOLD_AFTER_REPLY";
+/** Written to the effect log once a session holds, so a scenario can crash the parent at exactly that boundary. */
+export const HELD_EFFECT = "held-after-reply";
+
+function textOf(content: unknown): string {
+	if (!Array.isArray(content)) {
+		return "";
+	}
+	const blocks: unknown[] = content;
+	return blocks.map((block) => (isRecord(block) && typeof block.text === "string" ? block.text : "")).join("");
+}
+
+function lastAssistantText(messages: readonly unknown[]): string {
+	for (let index = messages.length - 1; index >= 0; index--) {
+		const message = messages[index];
+		if (isRecord(message) && message.role === "assistant") {
+			return textOf(message.content);
+		}
+	}
+	return "";
+}
+
 export default function effectProbe(pi: ExtensionAPI): void {
 	const cfg = readConfig();
+	const holdMarker = process.env[HOLD_AFTER_REPLY_ENV];
+	if (holdMarker !== undefined && holdMarker !== "") {
+		// agent_end fires after the final reply was saved to the session file and before prompt() returns to the
+		// caller: the spawn tool has not yet recorded the child's success. The hold never returns; the scenario kills pi.
+		pi.on("agent_end", async (event) => {
+			if (lastAssistantText(event.messages).includes(holdMarker)) {
+				appendFileSync(cfg.log, `${HELD_EFFECT}\n`);
+				await new Promise<never>(() => undefined);
+			}
+		});
+	}
 	pi.registerTool({
 		name: "ask",
 		label: "Ask",

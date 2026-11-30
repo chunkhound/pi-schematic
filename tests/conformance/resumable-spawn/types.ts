@@ -44,7 +44,7 @@ export type Step =
 	| { llmTool: LlmToolStep }
 	| { prompt: { text: string; script?: StepInput[]; background?: string } }
 	| { join: string }
-	| { waitFor: { openStreams?: number; requests?: number; script?: string; timeoutMs?: number } }
+	| { waitFor: { openStreams?: number; requests?: number; script?: string; effect?: string; timeoutMs?: number } }
 	| { command: { name: string; args?: string; allowError?: boolean } }
 	| { abort: Record<string, never> | null }
 	| { outage: { mode: OutageMode; status?: number; body?: unknown; /** Only these fake-LLM scripts are affected (`default` = parent). */ scripts?: string[] } }
@@ -113,6 +113,8 @@ export type Assertion =
 	| { uiPrompts: { count?: number; each?: { titleContains?: string; messageContains?: string }; any?: { titleContains?: string; messageContains?: string } } }
 	| { parentSessionDigest: { unchangedSince: string } }
 	| { noRequests: { script?: string; since?: string } }
+	/** Fake-LLM saw at least this many chat requests in flight simultaneously (peak since scenario start). */
+	| { peakConcurrency: { atLeast: number } }
 	/** Passes if at least one complete alternative assertion group passes. */
 	| { anyOf: Assertion[][] };
 

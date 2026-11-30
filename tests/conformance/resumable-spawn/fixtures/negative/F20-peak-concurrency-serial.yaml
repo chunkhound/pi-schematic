@@ -1,0 +1,12 @@
+id: F20N-peak-concurrency-serial
+title: NEGATIVE — sequential spawns never overlap, so peakConcurrency atLeast 2 fails
+requirements: [R-RES-3]
+given:
+  scripts:
+    p1: [{ reply: "one" }]
+    p2: [{ reply: "two" }]
+when:
+  - spawn: { prompt: "⟦script:p1⟧ a" }
+  - spawn: { prompt: "⟦script:p2⟧ b" }
+then:
+  - peakConcurrency: { atLeast: 2 }

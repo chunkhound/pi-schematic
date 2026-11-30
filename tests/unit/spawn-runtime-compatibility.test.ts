@@ -10,7 +10,15 @@ import { createState } from "../../state.js";
 import { THINKING_LEVELS } from "../../thinking-levels.js";
 import { executeSpawn, registerSpawnTool } from "../../spawn/index.js";
 import { createTestHost, getTool } from "./test-host.js";
-import { assertErrorResult, createExtensionContext, EMPTY_CHILD_USAGE, recordOf, runRealChildInvocation } from "./helpers.js";
+import {
+	assertErrorResult,
+	terminalText,
+	terminalTextPattern,
+	createExtensionContext,
+	EMPTY_CHILD_USAGE,
+	recordOf,
+	runRealChildInvocation,
+} from "./helpers.js";
 import { REPO_ROOT_URL } from "../paths.js";
 
 // The fields isSpawnToolResult checks; everything else stays unknown.
@@ -92,7 +100,7 @@ test("real child abort before prompt returns an aborted result without a running
 	const result = spawnResult(proof.result);
 
 	expect(result.isError).toBe(true);
-	expect(result.content).toStrictEqual([{ type: "text", text: "Child agent aborted: fixture abort" }]);
+	expect(result.content).toStrictEqual([{ type: "text", text: terminalText("fixture abort") }]);
 	expect(result.details.outcome).toBe("aborted");
 	expect(result.usage).toStrictEqual(EMPTY_CHILD_USAGE);
 	expect(proof.updates).toHaveLength(0);
@@ -215,7 +223,7 @@ test("a parent-transient selected model fails explicitly in the real child runti
 // 1. No output: empty assistant text returns an error result, with no lingering child.
 test("real child with no output returns the 'produced no output' error result", async () => {
 	const proof = await runRealChildInvocation({ prompt: "say nothing", noOutput: true });
-	assertErrorResult(proof.result, "Child agent produced no output.", EMPTY_CHILD_USAGE);
+	assertErrorResult(proof.result, "produced no output.", EMPTY_CHILD_USAGE);
 	expect(proof.state.childSessions.size, "no child session lingers after the error").toBe(0);
 });
 
@@ -272,7 +280,7 @@ test("real child records an aborted outcome when the parent aborts mid-prompt", 
 	const result = spawnResult(proof.result);
 	expect(result.details.outcome, "mid-prompt abort yields an aborted outcome").toBe("aborted");
 	expect(result.isError).toBe(true);
-	expect(result.content[0].text).toBe("Child agent aborted: mid-prompt abort");
+	expect(result.content[0].text).toMatch(terminalTextPattern("mid-prompt abort"));
 	expect(proof.state.childSessions.size, "no child session lingers after the abort").toBe(0);
 });
 

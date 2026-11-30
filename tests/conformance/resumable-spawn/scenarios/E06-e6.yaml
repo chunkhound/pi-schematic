@@ -4,22 +4,21 @@ title: two different eligible children resume in parallel and both succeed
 requirements: [R-RES-3]
 given:
   scripts:
-    se6a: [{ http: { status: 503 } }, hang]
-    se6b: [{ http: { status: 503 } }, hang]
+    se6a: [{ http: { status: 503 } }, { slow: { ms: 800, then: { reply: alpha-done } } }]
+    se6b: [{ http: { status: 503 } }, { slow: { ms: 800, then: { reply: beta-done } } }]
+# Different children resume in parallel only inside ONE parent assistant turn (pi serializes parent
+# turns), so the two resumes are emitted as parallel tool calls of a single turn via `parallel`.
+# Each resume is `slow`, so both child requests must overlap (peakConcurrency) for the test to be meaningful.
 when:
   - spawn: { prompt: "⟦script:se6a⟧ E6 a" }
   - capture: { var: ca, from: "ledger[0].childId" }
   - spawn: { prompt: "⟦script:se6b⟧ E6 b" }
   - capture: { var: cb, from: "ledger[2].childId" }
-  - spawn: { resume: $ca, background: ra }
-  - waitFor: { openStreams: 1 }
-  - spawn: { resume: $cb, background: rb }
-  - waitFor: { openStreams: 2 }
-  - release: { script: se6a, text: "alpha-done" }
-  - release: { script: se6b, text: "beta-done" }
-  - join: ra
-  - join: rb
+  - parallel:
+      - spawn: { resume: $ca }
+      - spawn: { resume: $cb }
 then:
+  - peakConcurrency: { atLeast: 2 }
   - toolResults: { of: all, any: { isError: false, contains: "alpha-done" } }
   - toolResults: { of: all, any: { isError: false, contains: "beta-done" } }
   - ledger: { child: $ca, events: [started, "failed:resumeEligible", resumed, succeeded] }

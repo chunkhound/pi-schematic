@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Resumable spawn** — children of a persisted session are saved under `<sessionDir>/spawn/` and can be continued with `spawn { "resume": "<id>" }` after an outage, rate limit, abort or crash. Failed results end with one `[spawn disposition=resumeEligible|remediationRequired|terminal child=<id>]` line; billing and credential failures need your acknowledgement first (a confirmation popup, or the new `/spawn-ack <id>` command; the model cannot acknowledge). After a restart, resume, reload, fork or `/tree` navigation, unfinished children are listed without any model call. Children of a non-persisted session are not resumable.
+
 ### Breaking Changes
 
 - **Pi 1.2.0 minimum**: the `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` peers now require 1.2.0 or later, up from 0.99.2. The `typebox` peer minimum stays 1.3.27.
