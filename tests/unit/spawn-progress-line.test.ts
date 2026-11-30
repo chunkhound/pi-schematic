@@ -112,3 +112,67 @@ test("index-level: hostile model id never reaches live progress payloads raw", a
 		expect(text).not.toContain("\n");
 	}
 });
+
+import { formatProgressLine, type ProgressLineInput } from "../../spawn/progress-line.js";
+import { visibleWidth as visibleWidthForLine } from "@earendil-works/pi-tui";
+
+const lineBase: ProgressLineInput = { phase: "tool", quietMs: 3000, elapsedMs: 72000, staleMs: 300000, tools: ["rg"], fresh: true };
+
+test("line: active", () => {
+	expect(formatProgressLine({ ...lineBase }, 120)).toEqual({ text: "● rg · active 3s ago · 1m12s", tone: "dim" });
+});
+test("line: quiet past threshold is neutral and warning-toned", () => {
+	const r = formatProgressLine({ ...lineBase, quietMs: 300000, elapsedMs: 600000 }, 120);
+	expect(r.tone).toBe("warning");
+	expect(r.text).toBe("◐ quiet 5m · still running · last: rg");
+	expect(r.text).not.toMatch(/stuck|hung|fail/i);
+});
+test("line: retry delay is not quiet", () => {
+	const r = formatProgressLine(
+		{ ...lineBase, phase: "retry", quietMs: 400000, tools: [], retry: { attempt: 2, maxAttempts: 3, remainingDelayMs: 12000 } },
+		120,
+	);
+	expect(r.tone).toBe("dim");
+	expect(r.text).toBe("↻ retry 2/3 in 12s · 1m12s");
+});
+test("line: parallel tools collapse", () => {
+	expect(formatProgressLine({ ...lineBase, tools: ["rg", "read", "bash"] }, 120).text).toContain("rg +2");
+});
+test("line: stale clock shows no age", () => {
+	expect(formatProgressLine({ ...lineBase, fresh: false }, 120).text).toContain("as of last update");
+});
+test("line: never exceeds width, drops elapsed then step", () => {
+	for (const w of [120, 60, 40, 20, 8, 1]) {
+		expect(visibleWidthForLine(formatProgressLine({ ...lineBase }, w).text)).toBeLessThanOrEqual(w);
+	}
+	expect(formatProgressLine({ ...lineBase }, 24).text.startsWith("● ")).toBe(true);
+});
+test("line: staleMs 0 never yields warning tone", () => {
+	const r = formatProgressLine({ ...lineBase, quietMs: 10000000, staleMs: 0 }, 120);
+	expect(r.tone).toBe("dim");
+	expect(r.text).not.toContain("quiet");
+});
+test("line: starting phase", () => {
+	expect(formatProgressLine({ ...lineBase, phase: "starting", tools: [], quietMs: 0, elapsedMs: 2000 }, 120).text).toBe("○ starting · 2s");
+});
+test("line: model phase without tools", () => {
+	expect(formatProgressLine({ ...lineBase, phase: "model", tools: [], quietMs: 8000, elapsedMs: 72000 }, 120).text).toBe("● thinking · active 8s ago · 1m12s");
+});
+test("line: whole-minute elapsed", () => {
+	expect(formatProgressLine({ ...lineBase, elapsedMs: 300000 }, 120).text).toBe("● rg · active 3s ago · 5m");
+});
+test("line: width 1 and 8 never exceed width and keep text", () => {
+	for (const w of [1, 8]) {
+		const r = formatProgressLine({ ...lineBase }, w);
+		expect(visibleWidthForLine(r.text)).toBeLessThanOrEqual(w);
+		expect(r.text.length).toBeGreaterThan(0);
+	}
+});
+test("line: narrow width keeps marker and quiet label, drops elapsed then step", () => {
+	const quiet: ProgressLineInput = { ...lineBase, quietMs: 300000, elapsedMs: 600000 };
+	expect(formatProgressLine(quiet, 40).text).toBe("◐ quiet 5m · still running · last: rg");
+	expect(formatProgressLine(quiet, 30).text).toBe("◐ quiet 5m · still running");
+	expect(formatProgressLine(quiet, 20).text.startsWith("◐ quiet 5m")).toBe(true);
+	const active = formatProgressLine({ ...lineBase }, 24).text;
+	expect(active).toBe("● rg · active 3s ago");
+});
