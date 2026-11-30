@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "Abort and /new race during the prompt (reset then abort): the stale checkpoint selects invalidation",
-  "requirements": ["SP-END-invalidated"],
+  "requirements": ["SP-END-invalidated", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock"],
   "given": {
     "sessionId": "s-sp",

@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "/new after the result was selected (during disposal): the success stands (A6), with the originating session ID",
-  "requirements": ["SP-END-success"],
+  "requirements": ["SP-END-success", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock"],
   "given": {
     "sessionId": "s-sp",

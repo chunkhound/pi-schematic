@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "/new during disposal that also fails: cleanup without a selected invalidation stays error/cleanup",
-  "requirements": ["SP-END-KIND-cleanup"],
+  "requirements": ["SP-END-KIND-cleanup", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock"],
   "given": {
     "sessionId": "s-sp",

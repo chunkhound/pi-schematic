@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "/new during the prompt: invalidated at the stale checkpoint; the tool result stays the existing error; the original session ID is kept",
-  "requirements": ["SP-END-invalidated", "SP-DATA"],
+  "requirements": ["SP-END-invalidated", "SP-DATA", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock"],
   "given": {
     "sessionId": "s-sp",

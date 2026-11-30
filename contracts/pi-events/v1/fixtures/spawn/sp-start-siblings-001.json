@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "Concurrent siblings: live count sampled at each publication, setup snapshot captured before the factory await, independent terminals",
-  "requirements": ["SP-START-SIBLINGS", "SP-START-PUBLISHED", "SP-END-success"],
+  "requirements": ["SP-START-SIBLINGS", "SP-START-PUBLISHED", "SP-END-success", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock"],
   "given": {
     "sessionId": "s-sp",

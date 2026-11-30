@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "/new while the child is being created: the returned child is disposed unpublished: attempts 1, no start, one invalidated end",
-  "requirements": ["SP-END-UNPUBLISHED", "SP-END-invalidated"],
+  "requirements": ["SP-END-UNPUBLISHED", "SP-END-invalidated", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock"],
   "given": {
     "sessionId": "s-sp",

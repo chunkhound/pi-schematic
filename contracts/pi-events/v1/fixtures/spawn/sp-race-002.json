@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "/new overlapping a prompt failure: the stale checkpoint selects invalidation over the prompt error",
-  "requirements": ["SP-END-invalidated"],
+  "requirements": ["SP-END-invalidated", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock"],
   "given": {
     "sessionId": "s-sp",
