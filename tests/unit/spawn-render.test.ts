@@ -13,6 +13,7 @@ import { resetCapabilitiesCache, setCapabilities, visibleWidth } from "@earendil
 import { assertPresent, expectPrefix } from "../assertions.js";
 import { initTheme } from "@earendil-works/pi-coding-agent";
 import { createState, type SchematicState } from "../../state.js";
+import { getSingletons } from "../../runtime-singletons.js";
 import { registerSpawnTool } from "../../spawn/index.js";
 import { NestedAgentSessionComponent, spawnProgressTicker } from "../../spawn/renderer.js";
 import {
@@ -748,7 +749,9 @@ test("running child shows live age and refreshes without events", async () => {
 	});
 	const state = createState();
 	const tool = await makeChildSpawnTool(state);
-	state.childSessions.set("tool-call-1", createSession([]));
+	const session = createSession([]);
+	state.childSessions.set("tool-call-1", session);
+	state.liveChildSessions.set("tool-call-1", session);
 	const component = tool.renderResult(
 		{
 			content: [],
@@ -899,3 +902,29 @@ test.each([null, {}, { phase: "evil" }, { phase: "tool", elapsedMs: -1, quietMs:
 		expect(component.render(120).join("\n")).not.toContain("no activity observed");
 	},
 );
+
+test("a stale rebuild releases the shared ticker subscription", async () => {
+	vi.useFakeTimers();
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const state = createState();
+	const tool = await makeChildSpawnTool(state);
+	const session = createSession([]);
+	state.childSessions.set("tool-call-1", session);
+	state.liveChildSessions.set("tool-call-1", session);
+	const progress = { phase: "tool", quietMs: 0, elapsedMs: 1000, warning: false, activeTools: [] };
+	const before = spawnProgressTicker.size();
+	tool.renderResult(
+		{ content: [], details: { model: "m", thinking: "medium", outcome: "running", progress } },
+		{ expanded: false, isPartial: true },
+		theme,
+		createToolRenderContext(),
+	);
+	expect(spawnProgressTicker.size()).toBe(before + 1);
+	// The child is no longer live (completed or replaced): the next ticker-driven frame goes stale and rebuilds.
+	state.liveChildSessions.delete("tool-call-1");
+	vi.advanceTimersByTime(1000);
+	getSingletons().frameScheduler.flushNow();
+	expect(spawnProgressTicker.size()).toBe(before);
+});

@@ -568,6 +568,8 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		if (this.isStaleSession()) {
 			this.clearPendingState();
 			this.rebuildFromSession();
+			// The rebuilt component no longer tracks a live child: release its shared-ticker subscription.
+			this.releaseProgressTicker();
 			this.clearRenderCache();
 			return undefined;
 		}
@@ -635,6 +637,11 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		if (changed) {
 			this.clearRenderCache();
 		}
+	}
+
+	private releaseProgressTicker(): void {
+		this.unsubscribeProgressTicker?.();
+		this.unsubscribeProgressTicker = undefined;
 	}
 
 	private syncProgressTicker(): void {
