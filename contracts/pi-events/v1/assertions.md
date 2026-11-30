@@ -120,10 +120,14 @@ must list it in `requires`.
 ## 5. Results
 
 A fixture is **passed** when every assertion holds; **failed** with every failure listed otherwise
-(including adapter errors and malformed selectors); **unsupported** when the adapter lacks a
-required capability or action. Unsupported is reported as an exclusion and never counts as passed.
-A conformance report must list unsupported fixtures and pending/partial requirements from
-`coverage.json`; it cannot claim full v1 conformance while any required case is missing.
+(including adapter errors, an action the adapter does not declare, and malformed selectors);
+**unsupported** when the adapter lacks a required capability. Unsupported is reported as an
+exclusion and never counts as passed. A conformance report must list unsupported fixtures and
+pending/partial requirements from `coverage.json`; it cannot claim full v1 conformance while any
+required case is missing. A requirement marked `passing` needs at least one fixture or declared
+evidence suite (`suites`, a test file the report checks ran and passed) on every lane it claims,
+and may claim only lanes `coverage.json` declares and the report can read. `coverage.json`
+`fixtures` and each fixture's `requirements` are exact inverses.
 
 ## 6. Oracle quality
 

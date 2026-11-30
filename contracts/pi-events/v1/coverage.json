@@ -1,10 +1,9 @@
 {
-  "$comment": "Requirement IDs (implementation plan section 4) mapped to fixture IDs and execution lanes. status: passing = applicable listed fixtures pass on each listed lane; unsupported fixtures and named lane exclusions remain exclusions, never passes or full-conformance evidence. partial = some coverage passes, more is required; pending = not implemented and not claimed. A pending or partial requirement is an exclusion, never a pass.",
+  "$comment": "Requirement IDs (implementation plan section 4) mapped to fixture IDs, evidence suites and execution lanes. fixtures and every fixture's requirements are exact inverses. suites (optional) are repository-relative test files of a lane's Vitest project for evidence the fixture grammar cannot express; the conformance report requires each to run and pass on every lane the requirement claims. Every claimed lane is declared in lanes and reportable by scripts/conformance-report.mjs. status: passing = at least one fixture or suite, and every listed fixture and suite passes on each listed lane; unsupported fixtures and named lane exclusions remain exclusions, never passes or full-conformance evidence. partial = some coverage passes, more is required; pending = not implemented and not claimed. A pending or partial requirement is an exclusion, never a pass.",
   "contract": "pi-events/v1",
   "lanes": {
     "deterministic": "In-process pi adapter over the unit test host (tests/conformance/pi-adapter.ts); runs every fixture except those requiring real-host (tests/unit/public-events.test.ts)",
-    "real-host": "Real pi CLI over RPC with an ordinary observer extension on the real pi.events bus (tests/e2e/real-host-adapter.ts, tests/e2e/public-events-conformance.test.ts); runs every fixture requiring real-host or no capability, with the same runner and oracle. Hand-written real-host joins remain in tests/e2e/public-events.test.ts",
-    "oracle-unit": "Oracle negative controls on canned traces"
+    "real-host": "Real pi CLI over RPC with an ordinary observer extension on the real pi.events bus (tests/e2e/real-host-adapter.ts, tests/e2e/public-events-conformance.test.ts); runs every fixture requiring real-host or no capability, with the same runner and oracle. Hand-written real-host joins remain in tests/e2e/public-events.test.ts"
   },
   "requirements": [
     {
@@ -57,6 +56,7 @@
       "family": "common",
       "description": "An ordinary extension on the real pi.events bus receives schematic:* channels",
       "fixtures": [],
+      "suites": ["tests/e2e/public-events.test.ts"],
       "lanes": ["real-host"],
       "status": "partial",
       "note": "Partial: tests/e2e/public-events.test.ts proves an ordinary extension on the real pi.events bus receives frozen payloads another extension emits and that the observer subscribes to exactly the contract's channels; no schematic:* real-host fixture exists yet (later layers of the #119 stack)."
@@ -1110,7 +1110,8 @@
       "family": "common",
       "description": "The oracle rejects malformed traces and every deliberate defect the plan lists (duplicate/missing terminal, early completion, wrong parent/spawn ID, shallow freeze, content leak, awaited observer, wrong UTF-8 count, missing rejection event)",
       "fixtures": [],
-      "lanes": ["oracle-unit"],
+      "suites": ["tests/unit/public-events.test.ts"],
+      "lanes": ["deterministic"],
       "status": "partial",
       "note": "Partial: the oracle negative controls (tests/unit/public-events.test.ts) feed canned traces with one defect each and require a failure; the mutation controls on recorded implementation traces land in a later layer of the #119 stack."
     }

@@ -4,7 +4,18 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "Observers that record, throw, mutate, retain or stay pending, and a throwing transport, leave notebook, topic and readonly behavior unchanged",
-  "requirements": ["OBS-BEHAVIOR", "OBS-THROWER", "OBS-MUTATOR", "OBS-RETAINER", "OBS-ASYNC", "OBS-TRANSPORT", "EV-FREEZE", "EV-FRESH", "EV-NO-CONTEXT-GROWTH"],
+  "requirements": [
+    "EV-COMMON",
+    "OBS-BEHAVIOR",
+    "OBS-THROWER",
+    "OBS-MUTATOR",
+    "OBS-RETAINER",
+    "OBS-ASYNC",
+    "OBS-TRANSPORT",
+    "EV-FREEZE",
+    "EV-FRESH",
+    "EV-NO-CONTEXT-GROWTH"
+  ],
   "requires": ["deterministic-core", "deterministic-clock", "in-process-evidence", "observer-behaviors", "fault-transport-throws"],
   "given": { "sessionId": "session-obs-1", "clock": { "epochMs": 1767225600000, "monotonicMs": 1000 }, "idPrefix": "obs-id-" },
   "observerModes": [

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Public lifecycle events contract (pi-events/v1, draft)** — [docs/contracts/pi-events-v1.md](docs/contracts/pi-events-v1.md) specifies eleven content-free `schematic:*` channels on pi's inter-extension bus (`pi.events`): handoff, handoff requests, watchdog nudges, spawn attempts and outcomes, notebook operations, readonly changes and guard decisions, Model Groups loads and changes, and frontmatter decisions. The extension binds the bus at load through a never-throwing, never-awaiting emission boundary that sends fresh, deeply frozen payloads; which channels a release emits is tracked per requirement in `contracts/pi-events/v1/coverage.json`. One strict JSON Schema per channel lives in `contracts/pi-events/v1/schemas/`, generated from a TypeBox source (`event-schemas.ts`, `npm run generate:event-schemas`). TypeScript consumers get a type-only surface, `import type … from "@chunkhound/pi-schematic/events"`, whose payload types are `Static<>` of those schemas. The package ships the contract document, `manifest.json` and the schemas; the portable conformance corpus (fixture grammar, fixtures, coverage, oracle and adapter documents) stays in the repository. `npm run test:conformance[:real-host]` runs the corpus and reports coverage and exclusions. Amendments A1–A6 to issue #119 are pending upstream acceptance.
+
+### Changed
+
+- **Package `exports` map**: `package.json` now declares `exports` (`.` → `index.ts`, the type-only `./events` subpath, `./package.json`) plus `typesVersions` for `events`. A catch-all `"./*": "./*"` keeps every existing deep import (for example `@chunkhound/pi-schematic/spawn/index.ts`) resolving as before; only paths that are not in the published `files` stay unavailable.
+
 ### Breaking Changes
 
 - **Pi 1.2.0 minimum**: the `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` peers now require 1.2.0 or later, up from 0.99.2. The `typebox` peer minimum stays 1.3.27.

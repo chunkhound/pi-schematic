@@ -65,3 +65,68 @@ export function attemptMutation(target: object): boolean {
 	}
 	return JSON.stringify(target) !== before;
 }
+
+/** The fields of a persisted session entry a content-free branch view reads. */
+export interface BranchEntryLike {
+	type: string;
+	customType?: string;
+	details?: unknown;
+}
+
+/** Whether `entry` is one of the extension and boundary entries a branch view keeps (no messages or host bookkeeping). */
+export function isBranchViewEntry(entry: BranchEntryLike): boolean {
+	return entry.type === "custom" || entry.type === "custom_message" || entry.type === "compaction";
+}
+
+/**
+ * The content-free view of one persisted branch entry both lanes report as `host.branch`
+ * (adapter-protocol.md §5): its type, custom type and details (handoff joins). The real-host
+ * observer's per-delivery `delivery.<seq>.branch` reduces the same view to `handoffId`
+ * (`deliveryBranchView`), since a delivery-time snapshot only needs the join.
+ */
+export function branchEntryView(entry: BranchEntryLike): { type: string; customType?: string; details?: unknown } {
+	const customType = entry.type === "custom" || entry.type === "custom_message" ? entry.customType : undefined;
+	const details: unknown = entry.type === "compaction" || entry.type === "custom_message" ? entry.details : undefined;
+	return { type: entry.type, ...(customType === undefined ? {} : { customType }), ...(details === undefined ? {} : { details }) };
+}
+
+/** `branchEntryView` with its details reduced to their `handoffId` join, as the real-host observer logs it per delivery. */
+export function deliveryBranchView(entry: BranchEntryLike): { type: string; customType?: string; handoffId?: string } {
+	const { details, ...view } = branchEntryView(entry);
+	const handoffId =
+		typeof details === "object" && details !== null && "handoffId" in details && typeof details.handoffId === "string" ? details.handoffId : undefined;
+	return { ...view, ...(handoffId === undefined ? {} : { handoffId }) };
+}
+
+/** Context usage as a fixture declares it and the host reports it to `ctx.getContextUsage()`. */
+export interface FixtureContextUsage {
+	tokens: number | null;
+	percent: number | null;
+	contextWindow: number;
+}
+
+/**
+ * A fixture's context usage (`given.contextUsage`, `setContextUsage`'s `usage`): null, or an object
+ * with all of `tokens` and `percent` (number or null) and `contextWindow` (number). Anything else
+ * throws, naming `where`, instead of being coerced to a default.
+ */
+export function fixtureContextUsage(value: unknown, where: string): FixtureContextUsage | null {
+	if (value === null) {
+		return null;
+	}
+	const isNumberOrNull = (item: unknown): item is number | null => item === null || (typeof item === "number" && Number.isFinite(item));
+	if (typeof value !== "object" || Array.isArray(value)) {
+		throw new Error(`${where} must be null or an object, got ${JSON.stringify(value)}`);
+	}
+	const { tokens, percent, contextWindow, ...extra }: Record<string, unknown> = { ...value };
+	if (
+		!isNumberOrNull(tokens) ||
+		!isNumberOrNull(percent) ||
+		typeof contextWindow !== "number" ||
+		!Number.isFinite(contextWindow) ||
+		Object.keys(extra).length > 0
+	) {
+		throw new Error(`${where} must be { tokens: number | null, percent: number | null, contextWindow: number }, got ${JSON.stringify(value)}`);
+	}
+	return { tokens, percent, contextWindow };
+}

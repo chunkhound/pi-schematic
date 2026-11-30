@@ -17,12 +17,20 @@
  * It records externally only: no session entries, messages, notifications or tools, and it never
  * writes to stdout or stderr (it runs inside the pi process; a thrower's error is pi's bus to
  * report). Listeners never await; the async-gated one starts a continuation that settles on release.
+ *
+ * As the contract asks of listeners (docs/contracts/pi-events-v1.md §1), no listener does I/O: a
+ * listener only buffers its records, and a microtask queued at the first buffered record appends
+ * them once the emitting call stack has unwound. A microtask runs before any later I/O of the
+ * process (an RPC response, a SIGKILL from a later model call), so the log stays complete and in
+ * delivery order for every reader. The commands flush synchronously before they return; pi awaits
+ * a command handler before it reports the command handled, so a reader that awaited the command
+ * sees every record it wrote (including `/e2e-events-release`'s `retained` records).
  */
 
 import { appendFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { asPromise } from "../../as-promise.js";
-import { attemptMutation, containersOf, snapshot, unfrozenPaths } from "../conformance/payload-probes.js";
+import { attemptMutation, containersOf, deliveryBranchView, isBranchViewEntry, snapshot, unfrozenPaths } from "../conformance/payload-probes.js";
 import {
 	EVENTS_COMMAND,
 	EVENTS_LOG_ENV_VAR,
@@ -118,13 +126,10 @@ function branchView(ctx: ExtensionContext | undefined): BranchEntryView[] | null
 		if (ctx === undefined) {
 			return null;
 		}
-		const kept = ctx.sessionManager.getBranch().filter((entry) => entry.type === "custom" || entry.type === "custom_message" || entry.type === "compaction");
-		return kept.map((entry): BranchEntryView => {
-			const customType = entry.type === "custom" || entry.type === "custom_message" ? entry.customType : undefined;
-			const details: unknown = entry.type === "compaction" || entry.type === "custom_message" ? entry.details : undefined;
-			const handoffId = isJsonObject(details) && typeof details.handoffId === "string" ? details.handoffId : undefined;
-			return { type: entry.type, ...(customType === undefined ? {} : { customType }), ...(handoffId === undefined ? {} : { handoffId }) };
-		});
+		return ctx.sessionManager
+			.getBranch()
+			.filter(isBranchViewEntry)
+			.map((entry): BranchEntryView => deliveryBranchView(entry));
 	} catch {
 		return null;
 	}
@@ -137,8 +142,19 @@ export default function realHostEventsObserver(pi: ExtensionAPI): void {
 	}
 	const observers = parseObservers(process.env[EVENTS_OBSERVERS_ENV_VAR]);
 	const shared = store();
+	let buffered: string[] = [];
+	const flush = () => {
+		if (buffered.length > 0) {
+			const text = buffered.join("");
+			buffered = [];
+			appendFileSync(logPath, text);
+		}
+	};
 	const log = (record: ObservedEventRecord) => {
-		appendFileSync(logPath, JSON.stringify(record) + "\n");
+		if (buffered.length === 0) {
+			queueMicrotask(flush);
+		}
+		buffered.push(JSON.stringify(record) + "\n");
 	};
 	const identityOf = (value: unknown): number => {
 		if (typeof value !== "object" || value === null) {
@@ -216,6 +232,7 @@ export default function realHostEventsObserver(pi: ExtensionAPI): void {
 				}
 				shared.reportedThrough = shared.seq;
 				log({ kind: "stepEnd", through: shared.seq, pending });
+				flush();
 			}),
 	});
 	pi.registerCommand(EVENTS_COMMAND.release, {
@@ -230,7 +247,9 @@ export default function realHostEventsObserver(pi: ExtensionAPI): void {
 			for (const { seq, observer, value } of shared.retained.splice(0)) {
 				log({ kind: "retained", seq, observer, view: snapshot(value) });
 			}
+			flush();
 		},
 	});
 	log({ kind: "subscribed", channels });
+	flush();
 }

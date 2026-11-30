@@ -4,15 +4,8 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionCommandContext, ExtensionToolContext, ExtensionUIContext, ModelRegistry, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { TestPI } from "../unit/test-host.js";
 import type { RecordingBus } from "./bus.js";
-import { snapshot } from "./payload-probes.js";
+import { snapshot, type FixtureContextUsage } from "./payload-probes.js";
 import type { Given, Json, Step } from "./protocol.js";
-
-/** Context usage as the host reports it to `ctx.getContextUsage()`. */
-interface HostContextUsage {
-	tokens: number | null;
-	percent: number | null;
-	contextWindow: number;
-}
 
 /** What an action handler works with: the loaded extension and the host around it. */
 export interface PiWorld {
@@ -30,7 +23,8 @@ export interface PiWorld {
 	record(name: string, value: unknown): void;
 	/** Advance the injected clocks. */
 	advanceClock(ms: number): void;
-	contextUsage: HostContextUsage | null;
+	/** What `ctx.getContextUsage()` reports; null means unavailable. */
+	contextUsage: FixtureContextUsage | null;
 	hasUI: boolean;
 	/** The parent model `ctx.model` reports (spawn family setup); undefined means none configured. */
 	hostModel: Model<Api> | undefined;

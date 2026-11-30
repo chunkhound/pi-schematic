@@ -61,7 +61,12 @@ export function bindPublicEvents(owner: object, bus: PublicEventBus): void {
 	buses.set(owner, bus);
 }
 
-/** A copy of `value` with every nested object and array frozen; undefined, functions and cycles are dropped. */
+/**
+ * A copy of `value` with every nested object and array frozen. An object member whose value is
+ * undefined, a function, a symbol, a bigint or a cycle is dropped (an absent optional field is
+ * omitted, contract §2). An array has no absent items: such an array item throws, so `emitPublic`
+ * emits nothing rather than a payload with a fabricated `null` (no payload type allows one).
+ */
 export function freezeCopy(value: unknown, seen = new Set<object>()): unknown {
 	if (typeof value !== "object" || value === null) {
 		return typeof value === "function" || typeof value === "symbol" || typeof value === "bigint" ? undefined : value;
@@ -73,7 +78,13 @@ export function freezeCopy(value: unknown, seen = new Set<object>()): unknown {
 	let copy: unknown;
 	if (Array.isArray(value)) {
 		const items: unknown[] = value;
-		copy = items.map((item) => freezeCopy(item, seen) ?? null);
+		copy = items.map((item, index) => {
+			const copied = freezeCopy(item, seen);
+			if (copied === undefined) {
+				throw new TypeError(`array item ${String(index)} has no JSON representation`);
+			}
+			return copied;
+		});
 	} else {
 		const record: Record<string, unknown> = {};
 		for (const [key, item] of Object.entries(value)) {

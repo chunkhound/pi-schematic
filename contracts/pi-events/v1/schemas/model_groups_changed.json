@@ -3,107 +3,168 @@
   "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/model_groups_changed.json",
   "title": "schematic:model_groups_changed",
   "description": "A committed /model-groups change after its normal refresh.",
-  "type": "object",
-  "required": ["v", "ts", "sessionId", "change"],
-  "properties": {
-    "change": {
-      "enum": ["created", "updated", "renamed", "moved", "deleted"]
-    }
-  },
   "oneOf": [
     {
       "title": "created, updated or renamed",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "change", "scope", "groupCount", "memberCount"],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "change": {
           "enum": ["created", "updated", "renamed"]
         },
         "scope": {
           "enum": ["global", "project"]
         },
-        "memberCount": {
+        "groupCount": {
           "type": "integer",
           "minimum": 0
         },
-        "groupCount": {
+        "memberCount": {
           "type": "integer",
           "minimum": 0
         }
       },
-      "required": ["change", "scope", "groupCount", "memberCount"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     },
     {
       "title": "moved to global",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "change", "scope", "groupCount", "fromScope", "memberCount"],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "change": {
+          "type": "string",
           "const": "moved"
         },
         "scope": {
+          "type": "string",
           "const": "global"
         },
+        "groupCount": {
+          "type": "integer",
+          "minimum": 0
+        },
         "fromScope": {
+          "type": "string",
           "const": "project"
         },
         "memberCount": {
           "type": "integer",
           "minimum": 0
-        },
-        "groupCount": {
-          "type": "integer",
-          "minimum": 0
         }
       },
-      "required": ["change", "scope", "groupCount", "fromScope", "memberCount"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     },
     {
       "title": "moved to project",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "change", "scope", "groupCount", "fromScope", "memberCount"],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "change": {
+          "type": "string",
           "const": "moved"
         },
         "scope": {
+          "type": "string",
           "const": "project"
         },
+        "groupCount": {
+          "type": "integer",
+          "minimum": 0
+        },
         "fromScope": {
+          "type": "string",
           "const": "global"
         },
         "memberCount": {
           "type": "integer",
           "minimum": 0
-        },
-        "groupCount": {
-          "type": "integer",
-          "minimum": 0
         }
       },
-      "required": ["change", "scope", "groupCount", "fromScope", "memberCount"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     },
     {
       "title": "deleted",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "change", "scope", "groupCount"],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "change": {
+          "type": "string",
           "const": "deleted"
         },
         "scope": {
@@ -114,27 +175,7 @@
           "minimum": 0
         }
       },
-      "required": ["change", "scope", "groupCount"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     }
-  ],
-  "$defs": {
-    "base": {
-      "type": "object",
-      "required": ["v", "ts", "sessionId"],
-      "properties": {
-        "v": {
-          "const": 1
-        },
-        "ts": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "sessionId": {
-          "type": ["string", "null"],
-          "minLength": 1
-        }
-      }
-    }
-  }
+  ]
 }

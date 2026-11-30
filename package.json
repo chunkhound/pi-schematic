@@ -66,6 +66,7 @@
     "test:package-host": "node ./scripts/test-package-host.mjs",
     "test:conformance": "node ./scripts/conformance-report.mjs",
     "test:conformance:real-host": "node ./scripts/conformance-report.mjs --real-host",
+    "generate:event-schemas": "node ./scripts/generate-event-schemas.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "knip": "knip",

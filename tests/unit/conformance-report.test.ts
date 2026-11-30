@@ -5,24 +5,30 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import {
 	buildConformanceReport,
+	claimedSuites,
 	CONFORMANCE_LANES,
 	formatConformanceReport,
 	laneResults,
 	laneSuiteProblem,
 	loadFixtureIds,
+	parseReportArgs,
+	pendingAmendments,
 	RESULTS_DIR,
 	resultsPath,
+	suiteResults,
 	vitestResultArgs,
 	type ConformanceCoverage,
 	type LaneResult,
 } from "../../scripts/conformance-report.mjs";
 import { REPO_ROOT } from "../paths.js";
 
+const LANES = { deterministic: "in-process", "real-host": "real pi CLI" };
 const coverage: ConformanceCoverage = {
 	contract: "pi-events/v1",
+	lanes: LANES,
 	requirements: [
 		{ id: "A", family: "common", fixtures: ["F-1"], lanes: ["deterministic", "real-host"], status: "passing" },
 		{ id: "B", family: "common", fixtures: ["F-2"], lanes: ["real-host"], status: "passing" },
@@ -61,15 +67,41 @@ test("all requirements passing on the deterministic lane alone is not full confo
 	const deterministicOnly = buildConformanceReport(passingOnly, ids, { deterministic: new Map([["F-1", result("passed")]]) });
 	expect([deterministicOnly.lanesNotRun, deterministicOnly.fullConformance]).toStrictEqual([["real-host"], false]);
 	expect(formatConformanceReport(deterministicOnly)).toContain("Lanes not run (their requirement claims are unverified here): real-host");
-	const both = buildConformanceReport(passingOnly, ids, {
+	const bothLanes = {
 		deterministic: new Map([["F-1", result("passed")]]),
 		"real-host": new Map([
 			["F-1", result("passed")],
 			["F-2", result("passed")],
 		]),
-	});
+	};
+	const both = buildConformanceReport(passingOnly, ids, bothLanes);
 	expect([both.problems, both.lanesNotRun, both.fullConformance]).toStrictEqual([[], [], true]);
-	expect(formatConformanceReport(both)).toContain("Not an approved-v1 claim while amendments A1-A6 are pending");
+	expect(formatConformanceReport(both)).toContain("Every requirement passes on every lane it claims. No amendment is pending upstream acceptance.");
+});
+
+test("the amendment caveat names exactly the amendments the ledger does not mark accepted", () => {
+	const passingOnly: ConformanceCoverage = { ...coverage, requirements: coverage.requirements.filter((requirement) => requirement.status === "passing") };
+	const amended = buildConformanceReport(
+		passingOnly,
+		ids,
+		{
+			deterministic: new Map([["F-1", result("passed")]]),
+			"real-host": new Map([
+				["F-1", result("passed")],
+				["F-2", result("passed")],
+			]),
+		},
+		[],
+		{
+			amendments: [
+				{ id: "A1", status: "pending-upstream" },
+				{ id: "A2", status: "accepted" },
+				{ id: "A3", status: "pending-upstream" },
+			],
+		},
+	);
+	expect([amended.fullConformance, amended.pendingAmendments]).toStrictEqual([true, ["A1", "A3"]]);
+	expect(formatConformanceReport(amended)).toContain("Not an approved-v1 claim: Amendments A1, A3 are pending upstream acceptance on issue #119.");
 });
 
 test("a failing fixture, a passing requirement that never ran on a claimed lane and an unknown fixture are problems", () => {
@@ -89,7 +121,7 @@ test("a failing fixture, a passing requirement that never ran on a claimed lane 
 	);
 	expect(report.problems).toStrictEqual([
 		"A is marked passing but fails on deterministic: F-1",
-		"B is marked passing on real-host but none of its fixtures ran there",
+		"B is marked passing on real-host but none of its fixtures or suites ran there",
 		"E lists fixture F-9, which does not exist",
 		"fixture F-1 fails on deterministic",
 	]);
@@ -97,7 +129,11 @@ test("a failing fixture, a passing requirement that never ran on a claimed lane 
 
 test("an unrun fixture cannot hide behind another passing fixture of its requirement", () => {
 	const report = buildConformanceReport(
-		{ contract: "pi-events/v1", requirements: [{ id: "A", family: "common", fixtures: ["F-1", "F-2"], lanes: ["deterministic"], status: "passing" }] },
+		{
+			contract: "pi-events/v1",
+			lanes: LANES,
+			requirements: [{ id: "A", family: "common", fixtures: ["F-1", "F-2"], lanes: ["deterministic"], status: "passing" }],
+		},
 		ids,
 		{ deterministic: new Map([["F-1", result("passed")]]) },
 	);
@@ -108,6 +144,7 @@ test("an unrun fixture cannot hide behind another passing fixture of its require
 test("named and unsupported exclusions forbid a full conformance claim", () => {
 	const passing: ConformanceCoverage = {
 		contract: "pi-events/v1",
+		lanes: LANES,
 		requirements: [{ id: "A", family: "common", fixtures: ["F-1"], lanes: ["deterministic"], status: "passing" }],
 	};
 	const lanes = { deterministic: new Map([["F-1", result("passed")]]) };
@@ -118,11 +155,117 @@ test("named and unsupported exclusions forbid a full conformance claim", () => {
 });
 
 test("a failed non-fixture suite check cannot be masked by passing fixture results", () => {
-	const report = buildConformanceReport({ contract: "pi-events/v1", requirements: [] }, ids, { deterministic: new Map([["F-1", result("passed")]]) }, [
-		"deterministic test suite failed (including non-fixture checks)",
-	]);
+	const report = buildConformanceReport(
+		{ contract: "pi-events/v1", lanes: LANES, requirements: [] },
+		ids,
+		{ deterministic: new Map([["F-1", result("passed")]]) },
+		["deterministic test suite failed (including non-fixture checks)"],
+	);
 	expect(report.problems).toStrictEqual(["deterministic test suite failed (including non-fixture checks)"]);
 	expect(report.fullConformance).toBe(false);
+});
+
+// Review #1: each of these once yielded fullConformance true with no evidence at all.
+describe("a passing claim needs evidence that ran on every lane it claims", () => {
+	const lanes = { deterministic: new Map([["F-1", result("passed")]]), "real-host": new Map([["F-1", result("passed")]]) };
+	const only = (requirement: ConformanceCoverage["requirements"][number], declared: Record<string, string> = LANES): ConformanceCoverage => ({
+		contract: "pi-events/v1",
+		lanes: declared,
+		requirements: [requirement],
+	});
+
+	test("a passing requirement that lists no fixture and no suite is a problem", () => {
+		const report = buildConformanceReport(only({ id: "A", family: "common", fixtures: [], lanes: ["deterministic"], status: "passing" }), ids, lanes);
+		expect([report.problems, report.fullConformance]).toStrictEqual([["A is marked passing but lists no fixture and no evidence suite"], false]);
+	});
+
+	test("a lane coverage.json declares but the report cannot obtain, or one it does not declare, is a problem", () => {
+		const unreportable = buildConformanceReport(
+			only({ id: "A", family: "common", fixtures: ["F-1"], lanes: ["oracle-unit"], status: "passing" }, { ...LANES, "oracle-unit": "canned traces" }),
+			ids,
+			lanes,
+		);
+		expect([unreportable.problems, unreportable.fullConformance]).toStrictEqual([
+			["coverage.json declares lane oracle-unit, which this report cannot run or read", "A claims lane oracle-unit, which this report cannot run or read"],
+			false,
+		]);
+		const undeclared = buildConformanceReport(only({ id: "A", family: "common", fixtures: ["F-1"], lanes: ["real-hots"], status: "passing" }), ids, lanes);
+		expect([undeclared.problems, undeclared.fullConformance]).toStrictEqual([["A claims lane real-hots, which coverage.json does not declare"], false]);
+		const noLane = buildConformanceReport(only({ id: "A", family: "common", fixtures: ["F-1"], lanes: [], status: "passing" }), ids, lanes);
+		expect([noLane.problems, noLane.fullConformance]).toStrictEqual([["A is marked passing but claims no lane"], false]);
+	});
+
+	test("an empty requirement list is never full conformance", () => {
+		const report = buildConformanceReport({ contract: "pi-events/v1", lanes: LANES, requirements: [] }, ids, lanes);
+		expect([report.problems, report.fullConformance]).toStrictEqual([[], false]);
+	});
+
+	test("a declared evidence suite must run and pass on every claimed lane", () => {
+		const requirement = () => ({
+			id: "A",
+			family: "common",
+			fixtures: [],
+			suites: ["tests/e2e/bus.test.ts"],
+			lanes: ["real-host"],
+			status: "passing" as const,
+		});
+		const ran = buildConformanceReport(only(requirement()), ids, lanes, [], {
+			suites: { "real-host": new Map([["tests/e2e/bus.test.ts", "passed"]]) },
+		});
+		expect([ran.problems, ran.fullConformance, ran.requirements[0]?.perLane]).toStrictEqual([[], true, { "real-host": { "tests/e2e/bus.test.ts": "passed" } }]);
+		const failed = buildConformanceReport(only(requirement()), ids, lanes, [], {
+			suites: { "real-host": new Map([["tests/e2e/bus.test.ts", "failed"]]) },
+		});
+		expect(failed.problems).toStrictEqual(["A evidence suite tests/e2e/bus.test.ts fails on real-host"]);
+		const notRun = buildConformanceReport(only(requirement()), ids, lanes, [], {
+			suites: {},
+		});
+		expect(notRun.problems).toStrictEqual([
+			"A is marked passing but evidence suites did not run on real-host: tests/e2e/bus.test.ts",
+			"A is marked passing on real-host but none of its fixtures or suites ran there",
+		]);
+	});
+
+	test("suite results come from the Vitest file results, and claimed suites are collected per lane", () => {
+		const report = {
+			testResults: [
+				{ name: "/repo/tests/e2e/bus.test.ts", status: "passed", assertionResults: [] },
+				{ name: "/repo/tests/e2e/exit.test.ts", status: "failed", assertionResults: [] },
+			],
+		};
+		expect([...suiteResults(report, ["tests/e2e/bus.test.ts", "tests/e2e/exit.test.ts", "tests/e2e/missing.test.ts"])]).toStrictEqual([
+			["tests/e2e/bus.test.ts", "passed"],
+			["tests/e2e/exit.test.ts", "failed"],
+		]);
+		const claims: ConformanceCoverage = {
+			contract: "pi-events/v1",
+			lanes: LANES,
+			requirements: [
+				{ id: "A", family: "common", fixtures: [], suites: ["tests/e2e/bus.test.ts"], lanes: ["real-host"], status: "partial" },
+				{ id: "B", family: "common", fixtures: [], suites: ["tests/unit/x.test.ts", "tests/e2e/bus.test.ts"], lanes: ["deterministic"], status: "partial" },
+			],
+		};
+		expect([claimedSuites(claims, "real-host"), claimedSuites(claims, "deterministic")]).toStrictEqual([
+			["tests/e2e/bus.test.ts"],
+			["tests/unit/x.test.ts", "tests/e2e/bus.test.ts"],
+		]);
+	});
+});
+
+test("the amendment caveat comes from the manifest ledger, which must be well formed", () => {
+	const manifest: unknown = JSON.parse(readFileSync(join(REPO_ROOT, "contracts", "pi-events", "v1", "manifest.json"), "utf8"));
+	const ledger = typeof manifest === "object" && manifest !== null && "amendments" in manifest ? manifest.amendments : undefined;
+	expect(pendingAmendments(ledger)).toStrictEqual(["A1", "A2", "A3", "A4", "A5", "A6"]);
+	expect(() => pendingAmendments([{ id: "A1" }])).toThrow("manifest.json amendments must be a list of { id, status }");
+	expect(() => pendingAmendments(undefined)).toThrow("manifest.json amendments must be a list of { id, status }");
+});
+
+test("unknown report flags and flags missing their value are rejected", () => {
+	expect(parseReportArgs(["--real-host", "--results", "out", "--json", "r.json"])).toStrictEqual({ realHost: true, resultsDir: "out", jsonPath: "r.json" });
+	expect(parseReportArgs([])).toStrictEqual({ realHost: false, resultsDir: undefined, jsonPath: undefined });
+	expect(() => parseReportArgs(["--real-hots"])).toThrow(/Unknown option '--real-hots'/);
+	expect(() => parseReportArgs(["--results"])).toThrow(/argument missing/);
+	expect(() => parseReportArgs(["extra"])).toThrow(/Unexpected argument 'extra'/);
 });
 
 test("Vitest results map to fixtures by title; an excluded-on-this-lane test is an exclusion", () => {
@@ -180,10 +323,16 @@ test("every lane test file exists, every coverage fixture exists and the CI work
 	const listed = JSON.stringify(coverageJson).match(/"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[0-9]{3}"/g) ?? [];
 	expect(listed.map((id) => id.slice(1, -1)).filter((id) => !known.has(id))).toStrictEqual([]);
 	const workflow = readFileSync(join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
-	// The unit and e2e runs write the results the report reads, and the report never re-runs them.
-	for (const lane of ["deterministic", "real-host"] as const) {
-		expect(workflow, lane).toContain(`--reporter=json --outputFile.json=${resultsPath(RESULTS_DIR, lane).split("\\").join("/")}`);
-	}
+	// The unit and e2e runs write the results the report reads with exactly the arguments
+	// vitestResultArgs builds under Actions, and the report never re-runs them.
+	const args = (lane: "deterministic" | "real-host") =>
+		vitestResultArgs(resultsPath(RESULTS_DIR, lane).split("\\").join("/"), { GITHUB_ACTIONS: "true" }).join(" ");
+	const runLines = workflow.split("\n").filter((line) => /^\s*run: npm (test|run test:coverage|run test:e2e)\b/.test(line));
+	expect(runLines.map((line) => line.trim())).toStrictEqual([
+		`run: npm test -- ${args("deterministic")}`,
+		`run: npm run test:coverage -- ${args("deterministic")}`,
+		`run: npm run test:e2e -- ${args("real-host")}`,
+	]);
 	expect(workflow).toContain(`node scripts/conformance-report.mjs --real-host --results ${RESULTS_DIR} `);
 	expect(workflow).not.toContain("npm run test:conformance");
 });

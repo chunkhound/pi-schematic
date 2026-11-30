@@ -2,369 +2,120 @@
  * Public payload types of pi-schematic's `schematic:*` lifecycle events, contract `pi-events/v1`.
  *
  * Type-only consumer surface: `import type { SchematicEventMap } from "@chunkhound/pi-schematic/events"`.
- * The normative contract is docs/contracts/pi-events-v1.md with the JSON Schemas under
- * contracts/pi-events/v1/schemas/; these types mirror the strict producer shapes there. Readers
- * should accept optional fields a later v1 adds (see the contract's versioning rules).
+ * The normative contract is docs/contracts/pi-events-v1.md. Each payload type is `Static<>` of its
+ * TypeBox schema in event-schemas.ts, the single source the JSON Schemas under
+ * contracts/pi-events/v1/schemas/ are generated from, so these types and the strict producer
+ * shapes cannot drift apart. Readers should accept optional fields a later v1 adds (see the
+ * contract's versioning rules).
  *
- * This module declares types only: no runtime values and no imports, so a consumer's compiler
- * checks it without pi-schematic's runtime dependencies.
+ * This module declares types only and has no runtime value. Its type imports need the `typebox`
+ * peer dependency's declarations, nothing else of pi-schematic's runtime.
  *
- * Amendments A1–A6 to issue #119 are pending upstream acceptance; the fields they change are
- * marked "A1".."A6" below.
+ * Amendments A1–A6 to issue #119 are pending upstream acceptance; the schema fields they change
+ * carry an "Amendment pending upstream acceptance" description.
  */
+
+import type { Static } from "typebox";
+import type * as Schemas from "./event-schemas.js";
 
 /** Contract version every payload carries as `v`. */
 export type SchematicEventVersion = 1;
 
-/** Fields every payload carries. */
-export interface SchematicEventBase {
-	v: SchematicEventVersion;
-	/** Integer epoch milliseconds at emission. */
-	ts: number;
-	/** The emitting (parent) session; null when unavailable. Late facts keep their originating session. */
-	sessionId: string | null;
-}
+/** Fields every payload carries: `v`, the integer epoch `ts` and the emitting (parent) `sessionId`, null when unavailable. */
+export type SchematicEventBase = Static<typeof Schemas.SchematicEventBaseSchema>;
 
 /** Thinking levels as pi names them. */
-export type SchematicThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type SchematicThinkingLevel = Static<typeof Schemas.ThinkingLevelSchema>;
 
 /** Who caused a notebook or readonly-guard fact: `spawnId` is null for the parent and the spawn tool call ID for a child. */
-export type SchematicOrigin = { origin: "parent"; spawnId: null } | { origin: "child"; spawnId: string };
+export type SchematicOrigin = Static<typeof Schemas.SchematicOriginSchema>;
 
 // ── schematic:handoff ─────────────────────────────────────────────────
 
-export type HandoffRefuseReason = "not_alone" | "extra_call" | "failed_in_run" | "readonly_blocked";
-export type HandoffRejectReason = "already_staged" | "empty_instruction" | "usage_unavailable" | "below_threshold";
-export type HandoffFailReason = "aborted" | "turn_failed" | "result_missing" | "no_boundary" | "not_persisted" | "successor_not_persisted";
+/**
+ * One handoff lifecycle phase. `trigger: "model"` always has `instructionSource: "model"`; a
+ * `requested` trigger may have either, and on `staged`/`rejected` it requires `enforcementAttempts`.
+ */
+export type HandoffEvent = Static<typeof Schemas.HandoffEventSchema>;
 
-interface HandoffEventCommon extends SchematicEventBase {
-	toolCallId: string;
-	trigger: "model" | "requested";
-	instructionSource: "human" | "model";
-	readonly: boolean;
-}
+/** Trigger and instruction source of a handoff call: `instructionSource: "human"` only with `trigger: "requested"`. */
+export type HandoffOrigin = Static<typeof Schemas.HandoffOriginSchema>;
 
-export interface HandoffRefusedEvent extends HandoffEventCommon {
-	phase: "refused";
-	handoffId: null;
-	refuseReason: HandoffRefuseReason;
-}
-
+export type HandoffRefusedEvent = Extract<HandoffEvent, { phase: "refused" }>;
+export type HandoffRefuseReason = HandoffRefusedEvent["refuseReason"];
 /** Rejected before the usage read: no usage fields. */
-export interface HandoffRejectedAlreadyStagedEvent extends HandoffEventCommon {
-	phase: "rejected";
-	handoffId: null;
-	rejectReason: "already_staged";
-	/** Present only when a required handoff request was pending. */
-	enforcementAttempts?: number;
-}
-
+export type HandoffRejectedAlreadyStagedEvent = Extract<HandoffEvent, { phase: "rejected"; rejectReason: "already_staged" }>;
 /** Rejected after the usage read: the usage fields of that sample (`contextTokens` is the exact or estimated value, null when unavailable). */
-export type HandoffRejectedAfterUsageEvent = HandoffEventCommon & {
-	phase: "rejected";
-	handoffId: null;
-	contextPercent: number | null;
-	/** Present only when a required handoff request was pending. */
-	enforcementAttempts?: number;
-} & (
-		| { rejectReason: "empty_instruction"; contextTokens: number | null }
-		| { rejectReason: "usage_unavailable"; contextTokens: null }
-		| { rejectReason: "below_threshold"; contextTokens: number }
-	);
-
-export interface HandoffStagedEvent extends HandoffEventCommon {
-	phase: "staged";
-	handoffId: string;
-	contextTokens: number;
-	contextPercent: number | null;
-	enforcementAttempts?: number;
-	/** UTF-8 bytes of the resolved trimmed instruction. */
-	instructionBytes: number;
-	/** UTF-8 bytes of the resolved context, 0 when absent. */
-	contextBytes: number;
-	discardRequested: number;
-	notebookPages: number;
-	topicSet: boolean;
-}
-
-export interface HandoffCompletedEvent extends HandoffEventCommon {
-	phase: "completed";
-	handoffId: string;
-	successorRan: boolean;
-	pagesKept: number;
-	pagesDiscarded: number;
-	discardNotPersisted: number;
-	durationMs: number;
-}
-
-export type HandoffFailedEvent = HandoffEventCommon & {
-	phase: "failed";
-	handoffId: string;
-	durationMs: number;
-} & (
-		| { failReason: "successor_not_persisted"; contextCut: true; requestStillPending: false }
-		| { failReason: Exclude<HandoffFailReason, "successor_not_persisted">; contextCut: false; requestStillPending: boolean }
-	);
-
-export interface HandoffAbandonedEvent extends HandoffEventCommon {
-	phase: "abandoned";
-	handoffId: string;
-	abandonCause: "tree" | "new";
-	durationMs: number;
-}
-
-export type HandoffEvent =
-	| HandoffRefusedEvent
-	| HandoffRejectedAlreadyStagedEvent
-	| HandoffRejectedAfterUsageEvent
-	| HandoffStagedEvent
-	| HandoffCompletedEvent
-	| HandoffFailedEvent
-	| HandoffAbandonedEvent;
+export type HandoffRejectedAfterUsageEvent = Exclude<Extract<HandoffEvent, { phase: "rejected" }>, { rejectReason: "already_staged" }>;
+export type HandoffRejectReason = Extract<HandoffEvent, { phase: "rejected" }>["rejectReason"];
+export type HandoffStagedEvent = Extract<HandoffEvent, { phase: "staged" }>;
+export type HandoffCompletedEvent = Extract<HandoffEvent, { phase: "completed" }>;
+export type HandoffFailedEvent = Extract<HandoffEvent, { phase: "failed" }>;
+export type HandoffFailReason = HandoffFailedEvent["failReason"];
+export type HandoffAbandonedEvent = Extract<HandoffEvent, { phase: "abandoned" }>;
 
 // ── schematic:handoff_request ─────────────────────────────────────────
 
+export type HandoffRequestEvent = Static<typeof Schemas.HandoffRequestEventSchema>;
 /** A1: why a request was cleared; `replaced` and `successor_not_persisted` are amendments. */
-export type HandoffRequestClearCause = "tree" | "new" | "replaced" | "successor_not_persisted";
-
-type HandoffRequestOrigin = { source: "command"; instructionSource: "human" } | { source: "topic_boundary"; instructionSource: "model" };
-
-type HandoffRequestCommon = SchematicEventBase & {
-	/** A1: opaque process-memory ID of this request, fresh per request. */
-	requestId: string;
-	/** A5: null when no usage sample was already obtained for this decision. */
-	eligible: boolean | null;
-	enforcementAttempts: number;
-	maxAttempts: number;
-	readonly: boolean;
-};
-
-export type HandoffRequestEvent = HandoffRequestCommon &
-	(
-		| ({ action: "requested" } & Extract<HandoffRequestOrigin, { source: "command" }>)
-		| ({ action: "promoted" } & Extract<HandoffRequestOrigin, { source: "topic_boundary" }>)
-		| ({ action: "fulfilled"; handoffId: string; durationMs: number } & HandoffRequestOrigin)
-		| ({ action: "cancelled"; durationMs: number } & HandoffRequestOrigin)
-		| ({ action: "cleared"; clearCause: "tree" | "new" | "replaced"; durationMs: number } & HandoffRequestOrigin)
-		| ({ action: "cleared"; clearCause: "successor_not_persisted"; handoffId: string; durationMs: number } & HandoffRequestOrigin)
-	);
+export type HandoffRequestClearCause = Extract<HandoffRequestEvent, { action: "cleared" }>["clearCause"];
 
 // ── schematic:watchdog ────────────────────────────────────────────────
 
-export type WatchdogNudgeEvent = SchematicEventBase & {
-	contextPercent: number | null;
-	topicSet: boolean;
-	readonly: boolean;
-} & (
-		| { kind: "default" | "topic_boundary"; handoffRequiredNow: false; eligible: boolean }
-		| { kind: "requested_handoff"; handoffRequiredNow: true; eligible: true }
-		| { kind: "requested_handoff"; handoffRequiredNow: false; eligible: false }
-	);
+export type WatchdogNudgeEvent = Static<typeof Schemas.WatchdogEventSchema>;
 
 // ── schematic:spawn_attempt_start / schematic:spawn_end ───────────────
 
 /** The same shape as the spawn result's `details.route`. */
-export type SpawnRoute =
-	| { status: "inherited" }
-	| { status: "routed"; group: string; provider: string; modelId: string }
-	| { status: "unknown-fallback"; requestedGroup: string; provider: string; modelId: string };
-
-export type SpawnRouteErrorReason = "empty" | "no-usable-models" | "missing-modality" | "constraint-unsatisfied";
-
+export type SpawnRoute = Static<typeof Schemas.SpawnRouteSchema>;
+export type SpawnRouteErrorReason = Static<typeof Schemas.SpawnRouteErrorReasonSchema>;
+export type SpawnAttemptStartEvent = Static<typeof Schemas.SpawnAttemptStartEventSchema>;
 /** Constraint names from the production registry only. */
-export type SpawnConstraintKey = "modalities";
+export type SpawnConstraintKey = SpawnAttemptStartEvent["constraintKeys"][number];
 
-export interface SpawnAttemptStartEvent extends SchematicEventBase {
-	spawnId: string;
-	/** v1 has at most one attempt per invocation. */
-	attempt: 1;
-	childSessionId: string | null;
-	route: SpawnRoute;
-	thinkingRequested: SchematicThinkingLevel;
-	thinkingEffective: SchematicThinkingLevel;
-	constraintKeys: SpawnConstraintKey[];
-	/** UTF-8 bytes of the caller's prompt. */
-	promptBytes: number;
-	toolCount: number;
-	notebookPages: number;
-	readonly: boolean;
-	/** Live children at publication, this one included. */
-	liveChildren: number;
-}
-
-interface SpawnEndCommon extends SchematicEventBase {
-	spawnId: string;
-	durationMs: number;
-}
-
-/** No child session was returned: the tool call threw. */
-export type SpawnEndRejectedEvent = SpawnEndCommon & {
-	attempts: 0;
-	childSessionId: null;
-	outcome: "rejected";
-} & (
-		| { errorKind: "no_model" | "constraint_invalid" }
-		| { errorKind: "route"; routeErrorReason?: SpawnRouteErrorReason }
-		| { errorKind: "session_create"; route: SpawnRoute }
-		/** A3: `unknown` is allowed for rejections. */
-		| { errorKind: "unknown"; route?: SpawnRoute }
-	);
-
+export type SpawnEndEvent = Static<typeof Schemas.SpawnEndEventSchema>;
+/** No child session was returned: the tool call threw. A3: `unknown` is allowed for rejections. */
+export type SpawnEndRejectedEvent = Extract<SpawnEndEvent, { attempts: 0 }>;
 /** A child session was returned (it may never have been published). */
-export type SpawnEndChildEvent = SpawnEndCommon & {
-	attempts: 1;
-	childSessionId: string | null;
-	route: SpawnRoute;
-	thinkingEffective: SchematicThinkingLevel;
-	/** Present (true) only when accounting could not report the child's usage. */
-	statsUnavailable?: true;
-	/** UTF-8 bytes of the selected trimmed assistant answer before limiting; 0 when none. */
-	resultBytes: number;
-	truncated: boolean;
-} & ({ outcome: "success" | "aborted" | "invalidated" } | { outcome: "error"; errorKind: "child_error" | "no_output" | "prompt" | "cleanup" | "unknown" });
-
-export type SpawnEndEvent = SpawnEndRejectedEvent | SpawnEndChildEvent;
+export type SpawnEndChildEvent = Extract<SpawnEndEvent, { attempts: 1 }>;
 
 // ── schematic:notebook ────────────────────────────────────────────────
 
-interface NotebookCounts {
-	pageCount: number;
-	epoch: number;
-}
-
-export type NotebookWriteEvent = SchematicEventBase &
-	NotebookCounts &
-	SchematicOrigin & { op: "write"; inputBytes: number } & (
-		| { outcome: "stored"; overwrite: boolean; storedBytes: number; storedLines: number; clipped: boolean }
-		| { outcome: "rejected"; rejectReason: "first_line_too_long" | "empty_after_truncation"; overwrite: boolean }
-	);
-
-/** A stale child write: no authoritative write point was reached, so no `overwrite`. */
-export type NotebookWriteInvalidatedEvent = SchematicEventBase &
-	NotebookCounts & { op: "write"; origin: "child"; spawnId: string; inputBytes: number; outcome: "rejected"; rejectReason: "invalidated" };
-
-export type NotebookReadEvent = SchematicEventBase &
-	NotebookCounts &
-	SchematicOrigin & { op: "read" } & ({ found: true; bytes: number; readClipped: boolean } | { found: false; bytes: 0; readClipped: false });
-
-export type NotebookIndexEvent = SchematicEventBase & NotebookCounts & SchematicOrigin & { op: "index" };
-
-export type NotebookTopicSetEvent = SchematicEventBase &
-	NotebookCounts & { op: "topic_set"; origin: "parent"; spawnId: null; topicSource: "human" | "agent" } & (
-		{ topicOutcome: "set" | "unchanged" | "refused"; boundary: false } | { topicOutcome: "changed"; boundary: boolean }
-	);
-
-/** A2: `session_start` and `new` are amendments. */
-export type NotebookRebuildCause = "tree" | "handoff" | "session_start" | "new";
-
-export type NotebookRebuiltEvent = SchematicEventBase & NotebookCounts & { op: "rebuilt"; origin: "parent"; spawnId: null; rebuildCause: NotebookRebuildCause };
-
 /** v1 producers never emit `pageHash`. */
-export type NotebookEvent =
-	NotebookWriteEvent | NotebookWriteInvalidatedEvent | NotebookReadEvent | NotebookIndexEvent | NotebookTopicSetEvent | NotebookRebuiltEvent;
+export type NotebookEvent = Static<typeof Schemas.NotebookEventSchema>;
+export type NotebookWriteEvent = Exclude<Extract<NotebookEvent, { op: "write" }>, { rejectReason: "invalidated" }>;
+/** A stale child write: no authoritative write point was reached, so no `overwrite`. */
+export type NotebookWriteInvalidatedEvent = Extract<NotebookEvent, { op: "write"; rejectReason: "invalidated" }>;
+export type NotebookReadEvent = Extract<NotebookEvent, { op: "read" }>;
+export type NotebookIndexEvent = Extract<NotebookEvent, { op: "index" }>;
+export type NotebookTopicSetEvent = Extract<NotebookEvent, { op: "topic_set" }>;
+export type NotebookRebuiltEvent = Extract<NotebookEvent, { op: "rebuilt" }>;
+/** A2: `session_start` and `new` are amendments. */
+export type NotebookRebuildCause = NotebookRebuiltEvent["rebuildCause"];
 
 // ── schematic:readonly / schematic:readonly_guard ─────────────────────
 
-export type ReadonlyChangeEvent = SchematicEventBase & {
-	pendingHandoffRequest: boolean;
-} & (
-		| { source: "command" | "shortcut" | "frontmatter"; enabled: true; previous: false }
-		| { source: "command" | "shortcut" | "frontmatter"; enabled: false; previous: true }
-		| { source: "flag"; enabled: true; previous: boolean }
-		| { source: "branch"; enabled: true; previous: boolean }
-		| { source: "branch"; enabled: false; previous: true }
-	);
-
-export type ReadonlyGuardEvent = SchematicEventBase &
-	SchematicOrigin &
-	(
-		| { tool: "write" | "edit" | "powershell"; decision: "block"; blockKind: "tool"; enforcement: "classifier_only" }
-		| { tool: "write" | "edit" | "powershell"; decision: "block"; blockKind: "tool"; enforcement: "os_sandbox"; sandbox: "sandbox-exec" | "bwrap" }
-		| { tool: "bash"; decision: "block"; blockKind: "classifier" | "shell_launch" | "invalid_input"; enforcement: "classifier_only" }
-		| {
-				tool: "bash";
-				decision: "block";
-				blockKind: "classifier" | "shell_launch" | "invalid_input";
-				enforcement: "os_sandbox";
-				sandbox: "sandbox-exec" | "bwrap";
-		  }
-		| { tool: "bash"; decision: "sandbox"; enforcement: "os_sandbox"; sandbox: "sandbox-exec" | "bwrap" }
-		| { tool: "bash"; decision: "allow"; enforcement: "classifier_only" }
-	);
+export type ReadonlyChangeEvent = Static<typeof Schemas.ReadonlyEventSchema>;
+export type ReadonlyGuardEvent = Static<typeof Schemas.ReadonlyGuardEventSchema>;
 
 // ── schematic:model_groups_loaded / schematic:model_groups_changed ────
 
-export interface ModelGroupsLoadedEvent extends SchematicEventBase {
-	groupCount: number;
-	projectScopeEnabled: boolean;
-	unavailableCount: number;
-	overrideCount: number;
-	emptyModalityCount: number;
-	staleModalityOverrideCount: number;
-	loadIssueCount: number;
-}
-
-export type ModelGroupScope = "global" | "project";
-
-export type ModelGroupsChangedEvent = SchematicEventBase & {
-	groupCount: number;
-} & (
-		| { change: "created" | "updated" | "renamed"; scope: ModelGroupScope; memberCount: number }
-		| { change: "moved"; scope: "global"; fromScope: "project"; memberCount: number }
-		| { change: "moved"; scope: "project"; fromScope: "global"; memberCount: number }
-		| { change: "deleted"; scope: ModelGroupScope }
-	);
+export type ModelGroupsLoadedEvent = Static<typeof Schemas.ModelGroupsLoadedEventSchema>;
+export type ModelGroupScope = Static<typeof Schemas.ModelGroupScopeSchema>;
+export type ModelGroupsChangedEvent = Static<typeof Schemas.ModelGroupsChangedEventSchema>;
 
 // ── schematic:frontmatter ─────────────────────────────────────────────
 
-export type FrontmatterField = "model" | "model-group" | "thinking" | "readonly";
-
+export type FrontmatterField = Static<typeof Schemas.FrontmatterFieldSchema>;
 /** Selection directives in canonical order. */
-export type FrontmatterSelectionFields = ["model"] | ["model", "thinking"] | ["model-group"] | ["model-group", "thinking"];
-
+export type FrontmatterSelectionFields = Static<typeof Schemas.FrontmatterSelectionFieldsSchema>;
 /** Every nonempty subset of the four fields, in canonical order. */
-export type FrontmatterNonEmptyFields =
-	| ["model"]
-	| ["model-group"]
-	| ["thinking"]
-	| ["readonly"]
-	| ["model", "model-group"]
-	| ["model", "thinking"]
-	| ["model", "readonly"]
-	| ["model-group", "thinking"]
-	| ["model-group", "readonly"]
-	| ["thinking", "readonly"]
-	| ["model", "model-group", "thinking"]
-	| ["model", "model-group", "readonly"]
-	| ["model", "thinking", "readonly"]
-	| ["model-group", "thinking", "readonly"]
-	| ["model", "model-group", "thinking", "readonly"];
-
-export type FrontmatterRouteErrorReason = SpawnRouteErrorReason | "set_model_failed";
-
-export type FrontmatterSuccessRoute =
-	| { status: "routed"; group: string; provider: string; modelId: string; thinking: SchematicThinkingLevel }
-	| { status: "explicit-model"; provider: string; modelId: string; thinking?: SchematicThinkingLevel };
-
-export interface FrontmatterErrorRoute {
-	status: "error";
-	group?: string;
-	provider?: string;
-	modelId?: string;
-	thinking?: SchematicThinkingLevel;
-}
-
-/** A4: `ignored_headless` is not a v1 outcome; headless input emits nothing. */
-export type FrontmatterEvent = SchematicEventBase & {
-	kind: "skill" | "prompt";
-} & (
-		| { outcome: "applied"; fields: FrontmatterSelectionFields; route: FrontmatterSuccessRoute }
-		| { outcome: "applied"; fields: ["thinking"]; route?: FrontmatterSuccessRoute }
-		| { outcome: "applied"; fields: ["readonly"] }
-		| { outcome: "selection_failed"; fields: FrontmatterSelectionFields; route: FrontmatterErrorRoute; routeErrorReason?: FrontmatterRouteErrorReason }
-		| { outcome: "blocked_streaming"; fields: FrontmatterNonEmptyFields }
-		| { outcome: "invalid"; fields: [] | [FrontmatterField] }
-	);
+export type FrontmatterNonEmptyFields = Static<typeof Schemas.FrontmatterNonEmptyFieldsSchema>;
+export type FrontmatterRouteErrorReason = Static<typeof Schemas.FrontmatterRouteErrorReasonSchema>;
+export type FrontmatterSuccessRoute = Static<typeof Schemas.FrontmatterSuccessRouteSchema>;
+export type FrontmatterErrorRoute = Static<typeof Schemas.FrontmatterErrorRouteSchema>;
+/** A4: `ignored_headless` is not a v1 outcome; headless input emits nothing. Only selection facts carry `route`. */
+export type FrontmatterEvent = Static<typeof Schemas.FrontmatterEventSchema>;
 
 // ── Channels ──────────────────────────────────────────────────────────
 

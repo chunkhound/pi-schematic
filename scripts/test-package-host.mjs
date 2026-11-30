@@ -23,8 +23,20 @@ function describe(event: SchematicEventMap["schematic:spawn_end"]): string {
 }
 // @ts-expect-error a channel outside the contract is not a SchematicEventChannel
 const wrong: SchematicEventChannel = "schematic:not-a-channel";
-export { channel, describe, wrong };
+type Refused = Extract<SchematicEventMap["schematic:handoff"], { phase: "refused" }>;
+const base = { v: 1, ts: 0, sessionId: null, phase: "refused", toolCallId: "c", handoffId: null, readonly: false, refuseReason: "not_alone" } as const;
+const requested: Refused = { ...base, trigger: "requested", instructionSource: "human" };
+// @ts-expect-error a human instruction implies a requested trigger
+const humanModel: Refused = { ...base, trigger: "model", instructionSource: "human" };
+export { channel, describe, humanModel, requested, wrong };
 `;
+
+/** Module settings a consumer may compile the type-only subpath with; each must resolve it. */
+export const CONSUMER_MODULE_SETTINGS = [
+	{ module: "nodenext", moduleResolution: "nodenext" },
+	{ module: "node16", moduleResolution: "node16" },
+	{ module: "esnext", moduleResolution: "bundler" },
+];
 
 /** The repository's own TypeScript compiler (a devDependency), as its package.json declares the bin. */
 function repoTypeScriptCompiler(root) {
@@ -108,11 +120,13 @@ if (loaded.extensions.length !== 1) throw new Error("packed extension did not lo
 
 		// Public events: the type-only subpath from the packed tarball.
 		writeFileSync(join(host, "consumer.ts"), CONSUMER_TYPES_SOURCE);
-		writeFileSync(
-			join(host, "tsconfig.json"),
-			`${JSON.stringify({ compilerOptions: { module: "nodenext", moduleResolution: "nodenext", strict: true, noEmit: true, skipLibCheck: false, types: [] }, files: ["consumer.ts"] }, null, 2)}\n`,
-		);
-		runChecked(process.execPath, [repoTypeScriptCompiler(root), "-p", "."], { cwd: host });
+		for (const settings of CONSUMER_MODULE_SETTINGS) {
+			writeFileSync(
+				join(host, "tsconfig.json"),
+				`${JSON.stringify({ compilerOptions: { ...settings, strict: true, noEmit: true, skipLibCheck: false, types: [] }, files: ["consumer.ts"] }, null, 2)}\n`,
+			);
+			runChecked(process.execPath, [repoTypeScriptCompiler(root), "-p", "."], { cwd: host });
+		}
 		writeCompatArtifacts(artifactDir, host, {
 			piVersion: latestPi.piVersion,
 			typeboxVersion: latestPi.typeboxVersion,

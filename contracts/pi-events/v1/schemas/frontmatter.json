@@ -3,175 +3,14 @@
   "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/frontmatter.json",
   "title": "schematic:frontmatter",
   "description": "Decision-level skill/prompt frontmatter facts. A4 removes ignored_headless (pending upstream acceptance).",
-  "type": "object",
-  "required": ["v", "ts", "sessionId", "outcome"],
-  "properties": {
-    "outcome": {
-      "enum": ["applied", "blocked_streaming", "selection_failed", "invalid"]
-    }
-  },
   "oneOf": [
     {
       "title": "applied selection",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "kind": {
-          "enum": ["skill", "prompt"]
-        },
-        "outcome": {
-          "const": "applied"
-        },
-        "fields": {
-          "enum": [["model"], ["model", "thinking"], ["model-group"], ["model-group", "thinking"]]
-        },
-        "route": {
-          "$ref": "#/$defs/successRoute"
-        }
-      },
-      "required": ["kind", "fields", "outcome", "route"],
-      "unevaluatedProperties": false
-    },
-    {
-      "title": "applied thinking only",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "kind": {
-          "enum": ["skill", "prompt"]
-        },
-        "outcome": {
-          "const": "applied"
-        },
-        "fields": {
-          "const": ["thinking"]
-        },
-        "route": {
-          "$ref": "#/$defs/successRoute"
-        }
-      },
-      "required": ["kind", "fields", "outcome"],
-      "unevaluatedProperties": false
-    },
-    {
-      "title": "applied readonly",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "kind": {
-          "enum": ["skill", "prompt"]
-        },
-        "outcome": {
-          "const": "applied"
-        },
-        "fields": {
-          "const": ["readonly"]
-        }
-      },
-      "required": ["kind", "fields", "outcome"],
-      "unevaluatedProperties": false
-    },
-    {
-      "title": "selection failed",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "kind": {
-          "enum": ["skill", "prompt"]
-        },
-        "outcome": {
-          "const": "selection_failed"
-        },
-        "fields": {
-          "enum": [["model"], ["model", "thinking"], ["model-group"], ["model-group", "thinking"]]
-        },
-        "route": {
-          "$ref": "#/$defs/errorRoute"
-        },
-        "routeErrorReason": {
-          "enum": ["empty", "no-usable-models", "missing-modality", "constraint-unsatisfied", "set_model_failed"]
-        }
-      },
-      "required": ["kind", "fields", "outcome", "route"],
-      "unevaluatedProperties": false
-    },
-    {
-      "title": "blocked while streaming",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "kind": {
-          "enum": ["skill", "prompt"]
-        },
-        "outcome": {
-          "const": "blocked_streaming"
-        },
-        "fields": {
-          "enum": [
-            ["model"],
-            ["model-group"],
-            ["thinking"],
-            ["readonly"],
-            ["model", "model-group"],
-            ["model", "readonly"],
-            ["model", "thinking"],
-            ["model-group", "readonly"],
-            ["model-group", "thinking"],
-            ["thinking", "readonly"],
-            ["model", "model-group", "readonly"],
-            ["model", "model-group", "thinking"],
-            ["model", "thinking", "readonly"],
-            ["model-group", "thinking", "readonly"],
-            ["model", "model-group", "thinking", "readonly"]
-          ]
-        }
-      },
-      "required": ["kind", "fields", "outcome"],
-      "unevaluatedProperties": false
-    },
-    {
-      "title": "invalid",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "kind": {
-          "enum": ["skill", "prompt"]
-        },
-        "outcome": {
-          "const": "invalid"
-        },
-        "fields": {
-          "enum": [[], ["model"], ["model-group"], ["thinking"], ["readonly"]]
-        }
-      },
-      "required": ["kind", "fields", "outcome"],
-      "unevaluatedProperties": false
-    }
-  ],
-  "$defs": {
-    "base": {
       "type": "object",
-      "required": ["v", "ts", "sessionId"],
+      "required": ["v", "ts", "sessionId", "kind", "outcome", "fields", "route"],
       "properties": {
         "v": {
+          "type": "number",
           "const": 1
         },
         "ts": {
@@ -179,18 +18,196 @@
           "minimum": 0
         },
         "sessionId": {
-          "type": ["string", "null"],
-          "minLength": 1
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "type": "string",
+          "const": "applied"
+        },
+        "fields": {
+          "enum": [["model"], ["model", "thinking"], ["model-group"], ["model-group", "thinking"]]
+        },
+        "route": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["status", "group", "provider", "modelId", "thinking"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "routed"
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "thinking": {
+                  "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "explicit-model"
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "thinking": {
+                  "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
         }
-      }
+      },
+      "additionalProperties": false
     },
-    "successRoute": {
-      "oneOf": [
-        {
+    {
+      "title": "applied thinking only",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "kind", "outcome", "fields"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "type": "string",
+          "const": "applied"
+        },
+        "fields": {
+          "enum": [["thinking"]]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "applied readonly",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "kind", "outcome", "fields"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "type": "string",
+          "const": "applied"
+        },
+        "fields": {
+          "enum": [["readonly"]]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "selection failed",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "kind", "outcome", "fields", "route"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "type": "string",
+          "const": "selection_failed"
+        },
+        "fields": {
+          "enum": [["model"], ["model", "thinking"], ["model-group"], ["model-group", "thinking"]]
+        },
+        "route": {
           "type": "object",
+          "required": ["status"],
           "properties": {
             "status": {
-              "const": "routed"
+              "type": "string",
+              "const": "error"
             },
             "group": {
               "type": "string",
@@ -208,56 +225,103 @@
               "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
             }
           },
-          "required": ["status", "group", "provider", "modelId", "thinking"],
           "additionalProperties": false
         },
-        {
-          "type": "object",
-          "properties": {
-            "status": {
-              "const": "explicit-model"
-            },
-            "provider": {
-              "type": "string",
-              "minLength": 1
-            },
-            "modelId": {
-              "type": "string",
-              "minLength": 1
-            },
-            "thinking": {
-              "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
-            }
-          },
-          "required": ["status", "provider", "modelId"],
-          "additionalProperties": false
-        }
-      ]
-    },
-    "errorRoute": {
-      "type": "object",
-      "properties": {
-        "status": {
-          "const": "error"
-        },
-        "group": {
-          "type": "string",
-          "minLength": 1
-        },
-        "provider": {
-          "type": "string",
-          "minLength": 1
-        },
-        "modelId": {
-          "type": "string",
-          "minLength": 1
-        },
-        "thinking": {
-          "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        "routeErrorReason": {
+          "enum": ["empty", "no-usable-models", "missing-modality", "constraint-unsatisfied", "set_model_failed"]
         }
       },
-      "required": ["status"],
+      "additionalProperties": false
+    },
+    {
+      "title": "blocked while streaming",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "kind", "outcome", "fields"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "type": "string",
+          "const": "blocked_streaming"
+        },
+        "fields": {
+          "enum": [
+            ["model"],
+            ["model-group"],
+            ["thinking"],
+            ["readonly"],
+            ["model", "model-group"],
+            ["model", "thinking"],
+            ["model", "readonly"],
+            ["model-group", "thinking"],
+            ["model-group", "readonly"],
+            ["thinking", "readonly"],
+            ["model", "model-group", "thinking"],
+            ["model", "model-group", "readonly"],
+            ["model", "thinking", "readonly"],
+            ["model-group", "thinking", "readonly"],
+            ["model", "model-group", "thinking", "readonly"]
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "invalid",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "kind", "outcome", "fields"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": ["skill", "prompt"]
+        },
+        "outcome": {
+          "type": "string",
+          "const": "invalid"
+        },
+        "fields": {
+          "enum": [[], ["model"], ["model-group"], ["thinking"], ["readonly"]]
+        }
+      },
       "additionalProperties": false
     }
-  }
+  ]
 }

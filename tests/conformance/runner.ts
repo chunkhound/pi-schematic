@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { CONTRACT_DIR, compileSchema, evaluateFixture, loadContract, type ModeTrace } from "./oracle.js";
-import type { AdapterFactory, Fixture, ObserverMode } from "./protocol.js";
+import type { Adapter, AdapterFactory, Fixture, ObserverMode } from "./protocol.js";
 
 export interface LoadedFixture {
 	/** Path relative to the contract directory, e.g. fixtures/common/obs-isolation-001.json. */
@@ -61,16 +61,31 @@ function observerModes(fixture: Fixture): ObserverMode[] {
 	return first?.observers.length === 0 && (first.faults ?? []).length === 0 ? modes : [BASELINE, ...modes];
 }
 
+/** How many observer modes (each a fresh adapter, and on the real host a fresh pi process) `fixture` runs. */
+export function modeCount(fixture: Fixture): number {
+	return observerModes(fixture).length;
+}
+
+/** The capabilities `fixture` requires that `adapter` lacks: a nonempty list makes it unsupported there (an exclusion). */
+export function missingCapabilities(fixture: Fixture, adapter: Pick<Adapter, "capabilities">): string[] {
+	return fixture.requires.filter((capability) => !adapter.capabilities.includes(capability));
+}
+
 export type FixtureResult =
 	{ status: "passed"; traces: ModeTrace[] } | { status: "failed"; failures: string[]; traces: ModeTrace[] } | { status: "unsupported"; missing: string[] };
 
 /** Run `fixture` on fresh adapters from `factory`, one per observer mode, and evaluate it. */
 export async function runFixture(fixture: Fixture, factory: AdapterFactory): Promise<FixtureResult> {
 	const probe = factory();
-	const missing = fixture.requires.filter((capability) => !probe.capabilities.includes(capability));
+	const missing = missingCapabilities(fixture, probe);
+	if (missing.length > 0) {
+		return { status: "unsupported", missing };
+	}
+	// An adapter that has every required capability must implement every action (adapter-protocol.md
+	// §1): an unknown action is an adapter or fixture defect, a failure, never an exclusion.
 	const unknownActions = [...new Set(fixture.steps.map((step) => step.act))].filter((act) => !probe.actions.includes(act));
-	if (missing.length > 0 || unknownActions.length > 0) {
-		return { status: "unsupported", missing: [...missing, ...unknownActions.map((act) => `action:${act}`)] };
+	if (unknownActions.length > 0) {
+		return { status: "failed", failures: unknownActions.map((act) => `the adapter has every required capability but no action ${act}`), traces: [] };
 	}
 	const traces: ModeTrace[] = [];
 	const failures: string[] = [];

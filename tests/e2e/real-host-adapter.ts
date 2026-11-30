@@ -10,8 +10,9 @@
 // the process start). Actions are listed in contracts/pi-events/v1/adapter-protocol.md "Real-host lane".
 
 import { canUseOsSandbox } from "../../os-sandbox.js";
-import { snapshot } from "../conformance/payload-probes.js";
+import { branchEntryView, snapshot } from "../conformance/payload-probes.js";
 import type { Adapter, EmissionEvidence, EventRecord, Given, Json, ObserverMode, Step, Trace } from "../conformance/protocol.js";
+import { REAL_HOST_ACTIONS } from "../conformance/real-host-actions.js";
 import { messageText, RealHost, type RealHostOptions } from "./real-host.js";
 import { HANDOFF_SUCCESSOR_CUSTOM_TYPE } from "../../handoff/format.js";
 import {
@@ -32,8 +33,6 @@ function machineSandboxCapability(): string {
 }
 
 const REAL_HOST_CAPABILITIES = ["real-host", "branch-persistence", "in-process-evidence", "observer-behaviors"] as const;
-
-const REAL_HOST_ACTIONS = ["sessionStart", "command", "prompt"] as const;
 
 function fail(step: Step, reason: string): never {
 	throw new Error(`${step.act}: ${reason}`);
@@ -63,13 +62,6 @@ function scriptArg(step: Step): ScriptedStep[] | null {
 /** Steps that may claim a barrier phase (a step that starts runs), plus the close. */
 export function realHostBarrierPhases(steps: readonly Step[]): number {
 	return steps.filter((step) => step.act === "command" || step.act === "prompt").length + 1;
-}
-
-/** A content-free view of one persisted branch entry, as the deterministic adapter reports it. */
-function branchEntryView(entry: { type: string; customType?: string; details?: unknown }): Record<string, unknown> {
-	const customType = entry.type === "custom" || entry.type === "custom_message" ? entry.customType : undefined;
-	const details: unknown = entry.type === "compaction" || entry.type === "custom_message" ? entry.details : undefined;
-	return { type: entry.type, ...(customType === undefined ? {} : { customType }), ...(details === undefined ? {} : { details }) };
 }
 
 class PiRealHostAdapter implements Adapter {

@@ -36,6 +36,7 @@ export const COMPAT_UNIT_FILES = [
 	"tests/unit/public-events.test.ts",
 	"tests/unit/public-events-internal.test.ts",
 	"tests/unit/conformance-report.test.ts",
+	"tests/unit/event-schemas.test.ts",
 ];
 
 // Vitest ignores a file filter that matches no file when another filter matches, so a listed file
@@ -101,7 +102,8 @@ async function main() {
 		vitest("deterministic", COMPAT_UNIT_FILES);
 		vitest("real-host", []);
 		runChecked(process.execPath, ["./scripts/conformance-report.mjs", "--real-host", "--results", results], { cwd: copy });
-		writeCompatArtifacts(artifactDir, copy, { piVersion, typeboxVersion: latestPi.typeboxVersion });
+		// The graph-resolved versions printed above, the one source for both facts.
+		writeCompatArtifacts(artifactDir, copy, { piVersion, typeboxVersion });
 		process.stdout.write(`Current synchronized Pi compatibility passed at ${piVersion}.\n`);
 	} catch (error) {
 		writeCompatDiagnostics(artifactDir, copy, error);

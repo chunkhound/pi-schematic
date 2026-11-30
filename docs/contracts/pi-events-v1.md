@@ -4,22 +4,33 @@ Status: **draft**. This document is normative for the `pi-events/v1` contract th
 implements for [issue #119](https://github.com/chunkhound/pi-schematic/issues/119). It follows the
 issue's payload definitions except for amendments **A1–A6**, which are marked _(amendment, pending
 upstream acceptance)_ wherever they apply. Until upstream accepts them, this contract and unamended
-#119 are **not** the same contract. Every family is emitted; per-requirement status and lanes are tracked in
-[`contracts/pi-events/v1/coverage.json`](../../contracts/pi-events/v1/coverage.json), where a
-partial or pending requirement is an explicit exclusion.
+#119 are **not** the same contract. This document specifies every channel; which families a
+given release already emits, and with what evidence, is tracked per requirement in
+[`coverage.json`](https://github.com/chunkhound/pi-schematic/blob/main/contracts/pi-events/v1/coverage.json) (repository only), where a partial or pending requirement is an
+explicit exclusion.
 
-Machine-readable artifacts (normative together with this text):
+Machine-readable artifacts, normative together with this text. Shipped in the package (with this
+document):
 
-| Artifact                                                                                                                                                                                                            | Role                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| [`manifest.json`](../../contracts/pi-events/v1/manifest.json)                                                                                                                                                       | Channels, discriminators, lifecycles, amendment ledger                        |
-| [`schemas/*.json`](../../contracts/pi-events/v1/schemas/)                                                                                                                                                           | One strict JSON Schema (draft 2020-12) per channel                            |
-| [`coverage.json`](../../contracts/pi-events/v1/coverage.json)                                                                                                                                                       | Requirement IDs → fixture IDs → lanes, with honest status                     |
-| [`fixture.schema.json`](../../contracts/pi-events/v1/fixture.schema.json), [`assertions.md`](../../contracts/pi-events/v1/assertions.md), [`adapter-protocol.md`](../../contracts/pi-events/v1/adapter-protocol.md) | Portable conformance fixture grammar, oracle semantics and adapter operations |
-| `event-types.ts` (`import type … from "@chunkhound/pi-schematic/events"`)                                                                                                                                           | Type-only TypeScript mirror of the schemas                                    |
+- [`manifest.json`](../../contracts/pi-events/v1/manifest.json): channels, discriminators,
+  lifecycles, amendment ledger.
+- [`schemas/*.json`](../../contracts/pi-events/v1/schemas/): one strict JSON Schema (draft 2020-12)
+  per channel, generated from `event-schemas.ts`.
+- `event-types.ts` (`import type … from "@chunkhound/pi-schematic/events"`): type-only TypeScript
+  payload types, `Static<>` of the same TypeBox schemas.
+
+Repository only (linked on GitHub; not part of the installed package):
+
+- [`coverage.json`](https://github.com/chunkhound/pi-schematic/blob/main/contracts/pi-events/v1/coverage.json): requirement IDs → fixture IDs and evidence suites → lanes,
+  with honest status.
+- [`fixture.schema.json`](https://github.com/chunkhound/pi-schematic/blob/main/contracts/pi-events/v1/fixture.schema.json), [`fixtures/`](https://github.com/chunkhound/pi-schematic/blob/main/contracts/pi-events/v1/fixtures),
+  [`assertions.md`](https://github.com/chunkhound/pi-schematic/blob/main/contracts/pi-events/v1/assertions.md), [`adapter-protocol.md`](https://github.com/chunkhound/pi-schematic/blob/main/contracts/pi-events/v1/adapter-protocol.md): the
+  portable conformance fixture grammar and corpus, oracle semantics and adapter operations.
 
 If this text and a schema disagree, the disagreement is a contract defect to fix; producers must
-satisfy both until it is fixed.
+satisfy both until it is fixed. The schemas and the payload types have one source, the TypeBox
+module `event-schemas.ts`: `npm run generate:event-schemas` writes the JSON files and a unit test
+fails when the checked-in files differ from it.
 
 ## 1. Delivery
 
@@ -63,7 +74,8 @@ Context token estimates and percentages may be fractional; a percentage may exce
 
 **Closed producer shapes.** A field documented for a phase/op appears only there. Absent optional
 values are omitted, never encoded as `undefined` or an arbitrary `null`; unknown values are never
-filled with fabricated zeroes. `pageHash` is never emitted by this producer.
+filled with fabricated zeroes. Arrays (`fields`, `constraintKeys`) have no absent items: a payload
+whose array would hold one is not emitted at all. `pageHash` is never emitted by this producer.
 
 **Versioning.** Adding an optional field keeps `v: 1`; removing or renaming a field, or changing an
 enum value's meaning, requires `v: 2`. Consumers should ignore unknown optional fields; the schemas
@@ -283,13 +295,13 @@ extension instead of printing it; that is host behavior, outside this contract.
 
 ## 8. Conformance
 
-`npm run test:conformance` (deterministic lane) and `npm run test:conformance:real-host` (both
-lanes) run the fixture corpus and print a report against `coverage.json`: requirement status,
-failing and excluded fixtures per lane, and the named `laneExclusions`. A partial or pending
-requirement, or an unsupported fixture, is an exclusion, never a pass; the report makes no full-v1
-claim while any exist or while a lane some requirement claims was not run, and none while
-amendments A1–A6 are pending upstream acceptance. Beyond the portable corpus, three supplementary
-suites use the same oracle: mutation controls on recorded traces
-(`tests/unit/public-events-mutations.test.ts`), seeded generated schedules
-(`tests/unit/public-events-properties.test.ts`) and a process-exit subprocess test on the real host
-(`tests/e2e/public-events-exit.test.ts`).
+In the repository, `npm run test:conformance` (deterministic lane) and
+`npm run test:conformance:real-host` (both lanes) run the fixture corpus and print a report against
+`coverage.json`: requirement status, failing and excluded fixtures per lane, and the named
+`laneExclusions`. A partial or pending requirement, or an unsupported fixture, is an exclusion,
+never a pass. A requirement marked passing needs at least one fixture or declared evidence suite
+that ran and passed on every lane it claims, and may claim only declared, reportable lanes. The
+report makes no full-v1 claim while any exclusion exists, while a lane some requirement claims was
+not run, or for an empty requirement list, and none while an amendment of the `manifest.json`
+ledger is pending upstream acceptance. Supplementary suites that use the same oracle beyond the
+portable corpus are named as evidence suites in `coverage.json` as they are added.

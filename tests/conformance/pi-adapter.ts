@@ -7,13 +7,13 @@
 // Actions live in tests/conformance/actions/; a family adds a module there and lists it in
 // actions/index.ts.
 
-import { SessionManager, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { __setPublicEventHooksForTests } from "../../events.js";
 import { createCommandContext, createUIContext, theme } from "../unit/helpers.js";
 import { createTestHost, getHostRecords } from "../unit/test-host.js";
 import { ACTIONS } from "./actions/index.js";
 import { createRecordingBus } from "./bus.js";
-import { snapshot } from "./payload-probes.js";
+import { branchEntryView, fixtureContextUsage, snapshot } from "./payload-probes.js";
 import { loadContract } from "./oracle.js";
 import type { Adapter, Given, Json, ObserverMode, Step, Trace } from "./protocol.js";
 import type { PiWorld } from "./world.js";
@@ -110,14 +110,7 @@ class PiDeterministicAdapter implements Adapter {
 			onClose: (cleanup) => {
 				this.cleanups.push(cleanup);
 			},
-			contextUsage:
-				usage === undefined || usage === null || typeof usage !== "object" || Array.isArray(usage)
-					? null
-					: {
-							tokens: typeof usage.tokens === "number" ? usage.tokens : null,
-							percent: typeof usage.percent === "number" ? usage.percent : null,
-							contextWindow: typeof usage.contextWindow === "number" ? usage.contextWindow : 0,
-						},
+			contextUsage: usage === undefined ? null : fixtureContextUsage(usage, "given.contextUsage"),
 			ctx: () =>
 				Object.assign(
 					createCommandContext({
@@ -203,13 +196,6 @@ class PiDeterministicAdapter implements Adapter {
 		}
 		return this.world;
 	}
-}
-
-/** A content-free view of one persisted branch entry: its type, custom type and details (handoff joins). */
-function branchEntryView(entry: SessionEntry): Record<string, unknown> {
-	const customType = entry.type === "custom" || entry.type === "custom_message" ? entry.customType : undefined;
-	const details: unknown = entry.type === "compaction" || entry.type === "custom_message" ? entry.details : undefined;
-	return { type: entry.type, ...(customType === undefined ? {} : { customType }), ...(details === undefined ? {} : { details }) };
 }
 
 export function createPiDeterministicAdapter(): Adapter {

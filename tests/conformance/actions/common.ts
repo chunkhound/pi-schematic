@@ -3,6 +3,7 @@
 
 import { callHandlers } from "../../unit/helpers.js";
 import { getCommand, getHandlers, getTool, invalidateTestHost, type HostEvent, type HostEventName } from "../../unit/test-host.js";
+import { fixtureContextUsage } from "../payload-probes.js";
 import { numberArg, objectArg, optionalStringArg, recordOutcome, stringArg, type ActionHandler } from "../world.js";
 
 const SESSION_START_REASONS = ["startup", "reload", "new", "resume", "fork"] as const;
@@ -81,17 +82,7 @@ const advanceClock: ActionHandler = (world, step) => {
 };
 
 const setContextUsage: ActionHandler = (world, step) => {
-	const usage = step.usage;
-	if (usage === null) {
-		world.contextUsage = null;
-		return Promise.resolve();
-	}
-	const value = objectArg(step, "usage");
-	world.contextUsage = {
-		tokens: typeof value.tokens === "number" ? value.tokens : null,
-		percent: typeof value.percent === "number" ? value.percent : null,
-		contextWindow: typeof value.contextWindow === "number" ? value.contextWindow : 0,
-	};
+	world.contextUsage = fixtureContextUsage(step.usage, "setContextUsage: argument usage");
 	return Promise.resolve();
 };
 

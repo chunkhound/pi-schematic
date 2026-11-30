@@ -11,29 +11,21 @@
 
 import { describe, expect, test } from "vitest";
 import type { Fixture } from "../conformance/protocol.js";
-import { loadFixtures, runFixture } from "../conformance/runner.js";
+import { loadFixtures, missingCapabilities, modeCount, runFixture } from "../conformance/runner.js";
 import { createPiRealHostAdapter, realHostBarrierPhases } from "./real-host-adapter.js";
 import { realHostTestTimeoutFor } from "./real-host.js";
 
 const fixtures = loadFixtures();
 const realHostFixtures = fixtures.filter(({ fixture }) => fixture.requires.includes("real-host") || fixture.requires.length === 0);
 
-// Partitioned before the tests by the adapter's declared capabilities and actions (no pi process
-// starts for this), so an excluded fixture is named, never a conditional or skipped test.
+// Partitioned before the tests by the adapter's declared capabilities (no pi process starts for
+// this), so an excluded fixture is named, never a conditional or skipped test. A supported fixture
+// using an action the adapter lacks fails (runner.ts), never an exclusion.
 const lane = createPiRealHostAdapter(0);
-const unsupportedBy = (fixture: Fixture): string[] => [
-	...fixture.requires.filter((capability) => !lane.capabilities.includes(capability)),
-	...[...new Set(fixture.steps.map((step) => step.act))].filter((act) => !lane.actions.includes(act)).map((act) => `action:${act}`),
-];
+const unsupportedBy = (fixture: Fixture): string[] => missingCapabilities(fixture, lane);
 const supported = realHostFixtures.filter(({ fixture }) => unsupportedBy(fixture).length === 0);
 const excluded = realHostFixtures.filter(({ fixture }) => unsupportedBy(fixture).length > 0);
 const deterministicOnly = fixtures.filter((loaded) => !realHostFixtures.includes(loaded));
-
-function modeCount(fixture: Fixture): number {
-	const modes = fixture.observerModes ?? [];
-	const first = modes.at(0);
-	return first?.observers.length === 0 && (first.faults ?? []).length === 0 ? modes.length : modes.length + 1;
-}
 
 describe("conformance corpus on the real host", () => {
 	for (const { file, fixture } of supported) {

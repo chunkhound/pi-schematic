@@ -3,141 +3,14 @@
   "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/readonly.json",
   "title": "schematic:readonly",
   "description": "Readonly posture change or restoration (final posture only).",
-  "type": "object",
-  "required": ["v", "ts", "sessionId", "source"],
-  "properties": {
-    "source": {
-      "enum": ["command", "shortcut", "flag", "frontmatter", "branch"]
-    }
-  },
   "oneOf": [
     {
       "title": "toggle on",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "pendingHandoffRequest": {
-          "type": "boolean"
-        },
-        "source": {
-          "enum": ["command", "shortcut", "frontmatter"]
-        },
-        "enabled": {
-          "const": true
-        },
-        "previous": {
-          "const": false
-        }
-      },
-      "required": ["enabled", "previous", "source", "pendingHandoffRequest"],
-      "unevaluatedProperties": false
-    },
-    {
-      "title": "toggle off",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "pendingHandoffRequest": {
-          "type": "boolean"
-        },
-        "source": {
-          "enum": ["command", "shortcut", "frontmatter"]
-        },
-        "enabled": {
-          "const": false
-        },
-        "previous": {
-          "const": true
-        }
-      },
-      "required": ["enabled", "previous", "source", "pendingHandoffRequest"],
-      "unevaluatedProperties": false
-    },
-    {
-      "title": "flag restoration",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "pendingHandoffRequest": {
-          "type": "boolean"
-        },
-        "source": {
-          "const": "flag"
-        },
-        "enabled": {
-          "const": true
-        },
-        "previous": {
-          "type": "boolean"
-        }
-      },
-      "required": ["enabled", "previous", "source", "pendingHandoffRequest"],
-      "unevaluatedProperties": false
-    },
-    {
-      "title": "branch restoration on",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "pendingHandoffRequest": {
-          "type": "boolean"
-        },
-        "source": {
-          "const": "branch"
-        },
-        "enabled": {
-          "const": true
-        },
-        "previous": {
-          "type": "boolean"
-        }
-      },
-      "required": ["enabled", "previous", "source", "pendingHandoffRequest"],
-      "unevaluatedProperties": false
-    },
-    {
-      "title": "branch restoration off",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
-      "properties": {
-        "pendingHandoffRequest": {
-          "type": "boolean"
-        },
-        "source": {
-          "const": "branch"
-        },
-        "enabled": {
-          "const": false
-        },
-        "previous": {
-          "const": true
-        }
-      },
-      "required": ["enabled", "previous", "source", "pendingHandoffRequest"],
-      "unevaluatedProperties": false
-    }
-  ],
-  "$defs": {
-    "base": {
       "type": "object",
-      "required": ["v", "ts", "sessionId"],
+      "required": ["v", "ts", "sessionId", "pendingHandoffRequest", "source", "enabled", "previous"],
       "properties": {
         "v": {
+          "type": "number",
           "const": 1
         },
         "ts": {
@@ -145,10 +18,197 @@
           "minimum": 0
         },
         "sessionId": {
-          "type": ["string", "null"],
-          "minLength": 1
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pendingHandoffRequest": {
+          "type": "boolean"
+        },
+        "source": {
+          "enum": ["command", "shortcut", "frontmatter"]
+        },
+        "enabled": {
+          "type": "boolean",
+          "const": true
+        },
+        "previous": {
+          "type": "boolean",
+          "const": false
         }
-      }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "toggle off",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pendingHandoffRequest", "source", "enabled", "previous"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pendingHandoffRequest": {
+          "type": "boolean"
+        },
+        "source": {
+          "enum": ["command", "shortcut", "frontmatter"]
+        },
+        "enabled": {
+          "type": "boolean",
+          "const": false
+        },
+        "previous": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "flag restoration",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pendingHandoffRequest", "source", "enabled", "previous"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pendingHandoffRequest": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "const": "flag"
+        },
+        "enabled": {
+          "type": "boolean",
+          "const": true
+        },
+        "previous": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "branch restoration on",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pendingHandoffRequest", "source", "enabled", "previous"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pendingHandoffRequest": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "const": "branch"
+        },
+        "enabled": {
+          "type": "boolean",
+          "const": true
+        },
+        "previous": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "branch restoration off",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "pendingHandoffRequest", "source", "enabled", "previous"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pendingHandoffRequest": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string",
+          "const": "branch"
+        },
+        "enabled": {
+          "type": "boolean",
+          "const": false
+        },
+        "previous": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "additionalProperties": false
     }
-  }
+  ]
 }

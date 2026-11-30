@@ -22,7 +22,9 @@ An adapter instance runs **one** observer mode of **one** fixture and is then di
    the mode's faults.
 2. `act(step)`: perform one action (§4) and return once the action has settled. An action whose
    operation fails records the failure as an observation; only an adapter defect (unknown action,
-   malformed argument) throws.
+   malformed argument) throws. The runner checks capabilities first: a missing capability makes the
+   fixture unsupported (an exclusion), while an action the adapter does not declare fails the
+   fixture.
 3. `observe()`: return the trace: `events` (transport recorder records), `observations` (§5) and,
    with `in-process-evidence`, `evidence`. After collecting evidence the adapter releases async
    gates.
@@ -97,11 +99,11 @@ The real-host adapter (`tests/e2e/real-host-adapter.ts`) reports capabilities `r
 `faults`. `sessionStart` launches pi (its session start is the process start; reason `startup`
 only) and must come first. It supports these actions:
 
-| Action         | Arguments                                             | Effect                                                                                                                                                                                                                      | Default observation |
-| -------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| `sessionStart` | —                                                     | Launch pi with the setup; `given.sessionId` becomes `--session-id`                                                                                                                                                          | —                   |
-| `command`      | `name`, `args`, `script`, `runs` (default 0)          | Arm `script` (scripted model steps: `{ name, id?, arguments }`, `{ calls }`, `{ text, inputTokens }`), then run the slash command; it must start exactly `runs` runs. A handled command's failure is recorded as an outcome | `command.<name>`    |
-| `prompt`       | `text` (default `"go"`), `script`, `runs` (default 1) | Arm `script`, then submit `text` (a user prompt) on the idle session; it must start exactly `runs` runs                                                                                                                     | —                   |
+| Action         | Arguments                                             | Effect                                                                                                                                                                                                                                                                                                                                | Default observation |
+| -------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `sessionStart` | —                                                     | Launch pi with the setup; `given.sessionId` becomes `--session-id`                                                                                                                                                                                                                                                                    | —                   |
+| `command`      | `name`, `args`, `script`, `runs` (default 0)          | Arm `script` (scripted model steps: `{ name, id?, arguments }`, `{ calls }`, `{ text, inputTokens }`), then run the slash command; it must start exactly `runs` runs. With `runs: 0` a handled command's failure is recorded as an outcome; with `runs > 0` a failed step (wrong run count, an extension error) is an adapter failure | `command.<name>`    |
+| `prompt`       | `text` (default `"go"`), `script`, `runs` (default 1) | Arm `script`, then submit `text` (a user prompt) on the idle session; it must start exactly `runs` runs                                                                                                                                                                                                                               | —                   |
 
 Real-host observations: `tool.<toolCallId>` (`{ isError, text }` of each persisted tool result),
 `command.<name>`, `host.branch` (`{ type, customType?, details? }` per persisted entry, messages

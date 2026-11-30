@@ -3,22 +3,31 @@
   "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/spawn_end.json",
   "title": "schematic:spawn_end",
   "description": "Exactly one per spawn invocation. A3 (unknown rejection) is an amendment pending upstream acceptance.",
-  "type": "object",
-  "required": ["v", "ts", "sessionId", "outcome"],
-  "properties": {
-    "outcome": {
-      "enum": ["success", "aborted", "error", "invalidated", "rejected"]
-    }
-  },
   "oneOf": [
     {
       "title": "rejected before route",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind"],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnId": {
           "type": "string",
           "minLength": 1
@@ -28,29 +37,46 @@
           "minimum": 0
         },
         "attempts": {
+          "type": "number",
           "const": 0
         },
         "childSessionId": {
-          "const": null
+          "type": "null"
         },
         "outcome": {
+          "type": "string",
           "const": "rejected"
         },
         "errorKind": {
           "enum": ["no_model", "constraint_invalid"]
         }
       },
-      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     },
     {
       "title": "rejected: route",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind"],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnId": {
           "type": "string",
           "minLength": 1
@@ -60,32 +86,50 @@
           "minimum": 0
         },
         "attempts": {
+          "type": "number",
           "const": 0
         },
         "childSessionId": {
-          "const": null
+          "type": "null"
         },
         "outcome": {
+          "type": "string",
           "const": "rejected"
         },
         "errorKind": {
+          "type": "string",
           "const": "route"
         },
         "routeErrorReason": {
           "enum": ["empty", "no-usable-models", "missing-modality", "constraint-unsatisfied"]
         }
       },
-      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     },
     {
       "title": "rejected: session create",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind", "route"],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnId": {
           "type": "string",
           "minLength": 1
@@ -95,32 +139,108 @@
           "minimum": 0
         },
         "attempts": {
+          "type": "number",
           "const": 0
         },
         "childSessionId": {
-          "const": null
+          "type": "null"
         },
         "outcome": {
+          "type": "string",
           "const": "rejected"
         },
         "errorKind": {
+          "type": "string",
           "const": "session_create"
         },
         "route": {
-          "$ref": "#/$defs/route"
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["status"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "inherited"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "group", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "routed"
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "requestedGroup", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "unknown-fallback"
+                },
+                "requestedGroup": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
         }
       },
-      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind", "route"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     },
     {
       "title": "rejected: unknown",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
-      ],
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind"],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnId": {
           "type": "string",
           "minLength": 1
@@ -130,33 +250,122 @@
           "minimum": 0
         },
         "attempts": {
+          "type": "number",
           "const": 0
         },
         "childSessionId": {
-          "const": null
+          "type": "null"
         },
         "outcome": {
+          "type": "string",
           "const": "rejected"
         },
         "errorKind": {
-          "const": "unknown",
-          "description": "Amendment pending upstream acceptance: A3."
+          "description": "Amendment pending upstream acceptance: A3.",
+          "type": "string",
+          "const": "unknown"
         },
         "route": {
-          "$ref": "#/$defs/route"
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["status"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "inherited"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "group", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "routed"
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "requestedGroup", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "unknown-fallback"
+                },
+                "requestedGroup": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
         }
       },
-      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "errorKind"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     },
     {
       "title": "child: success, aborted or invalidated",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "spawnId",
+        "durationMs",
+        "attempts",
+        "childSessionId",
+        "route",
+        "thinkingEffective",
+        "resultBytes",
+        "truncated",
+        "outcome"
       ],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnId": {
           "type": "string",
           "minLength": 1
@@ -166,19 +375,86 @@
           "minimum": 0
         },
         "attempts": {
+          "type": "number",
           "const": 1
         },
         "childSessionId": {
-          "type": ["string", "null"],
-          "minLength": 1
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "route": {
-          "$ref": "#/$defs/route"
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["status"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "inherited"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "group", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "routed"
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "requestedGroup", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "unknown-fallback"
+                },
+                "requestedGroup": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
         },
         "thinkingEffective": {
           "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
         },
         "statsUnavailable": {
+          "type": "boolean",
           "const": true
         },
         "resultBytes": {
@@ -192,17 +468,46 @@
           "enum": ["success", "aborted", "invalidated"]
         }
       },
-      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "route", "thinkingEffective", "resultBytes", "truncated"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     },
     {
       "title": "child: error",
-      "allOf": [
-        {
-          "$ref": "#/$defs/base"
-        }
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "spawnId",
+        "durationMs",
+        "attempts",
+        "childSessionId",
+        "route",
+        "thinkingEffective",
+        "resultBytes",
+        "truncated",
+        "outcome",
+        "errorKind"
       ],
       "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "spawnId": {
           "type": "string",
           "minLength": 1
@@ -212,19 +517,86 @@
           "minimum": 0
         },
         "attempts": {
+          "type": "number",
           "const": 1
         },
         "childSessionId": {
-          "type": ["string", "null"],
-          "minLength": 1
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "route": {
-          "$ref": "#/$defs/route"
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["status"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "inherited"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "group", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "routed"
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "requestedGroup", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "unknown-fallback"
+                },
+                "requestedGroup": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
         },
         "thinkingEffective": {
           "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
         },
         "statsUnavailable": {
+          "type": "boolean",
           "const": true
         },
         "resultBytes": {
@@ -235,91 +607,14 @@
           "type": "boolean"
         },
         "outcome": {
+          "type": "string",
           "const": "error"
         },
         "errorKind": {
           "enum": ["child_error", "no_output", "prompt", "cleanup", "unknown"]
         }
       },
-      "required": ["spawnId", "durationMs", "attempts", "childSessionId", "outcome", "route", "thinkingEffective", "resultBytes", "truncated", "errorKind"],
-      "unevaluatedProperties": false
+      "additionalProperties": false
     }
-  ],
-  "$defs": {
-    "base": {
-      "type": "object",
-      "required": ["v", "ts", "sessionId"],
-      "properties": {
-        "v": {
-          "const": 1
-        },
-        "ts": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "sessionId": {
-          "type": ["string", "null"],
-          "minLength": 1
-        }
-      }
-    },
-    "route": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "status": {
-              "const": "inherited"
-            }
-          },
-          "required": ["status"],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "status": {
-              "const": "routed"
-            },
-            "group": {
-              "type": "string",
-              "minLength": 1
-            },
-            "provider": {
-              "type": "string",
-              "minLength": 1
-            },
-            "modelId": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": ["status", "group", "provider", "modelId"],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "status": {
-              "const": "unknown-fallback"
-            },
-            "requestedGroup": {
-              "type": "string",
-              "minLength": 1
-            },
-            "provider": {
-              "type": "string",
-              "minLength": 1
-            },
-            "modelId": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": ["status", "requestedGroup", "provider", "modelId"],
-          "additionalProperties": false
-        }
-      ]
-    }
-  }
+  ]
 }

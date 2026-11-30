@@ -24,34 +24,97 @@ import { createRecordingBus } from "../conformance/bus.js";
 import { createPiDeterministicAdapter } from "../conformance/pi-adapter.js";
 import { CONTRACT_DIR, evaluateFixture, evaluateTrace, loadContract, type ModeTrace } from "../conformance/oracle.js";
 import type { Assertions, EmissionEvidence, EventRecord, Fixture, Json, ObserverMode, Trace } from "../conformance/protocol.js";
-import { loadFixtures, runFixture } from "../conformance/runner.js";
+import { REAL_HOST_ACTIONS } from "../conformance/real-host-actions.js";
+import { loadFixtures, missingCapabilities, runFixture } from "../conformance/runner.js";
 
 const fixtures = loadFixtures();
 
-/** A capability (or real-host-only action) the deterministic lane does not provide but another lane or machine does. */
+/** A capability the deterministic lane does not provide but another lane or machine does. */
 function isOtherLaneCapability(missing: string): boolean {
-	return missing === "real-host" || missing.startsWith("os-sandbox-") || missing === "action:prompt" || missing === "action:boundaryFault";
+	return missing === "real-host" || missing.startsWith("os-sandbox-");
 }
 
 // Fixtures this lane cannot run (they need the real host or another machine's OS sandbox) are
-// partitioned before the tests, by the adapter's declared capabilities and actions, so each is an
-// explicit, named exclusion rather than a skipped or conditional test.
+// partitioned before the tests, by the adapter's declared capabilities, so each is an explicit,
+// named exclusion rather than a skipped or conditional test. Actions never exclude: a supported
+// fixture using an action this adapter lacks fails (runner.ts).
 const deterministicLane = createPiDeterministicAdapter();
-const unsupportedBy = (fixture: Fixture): string[] => [
-	...fixture.requires.filter((capability) => !deterministicLane.capabilities.includes(capability)),
-	...[...new Set(fixture.steps.map((step) => step.act))].filter((act) => !deterministicLane.actions.includes(act)).map((act) => `action:${act}`),
-];
+const unsupportedBy = (fixture: Fixture): string[] => missingCapabilities(fixture, deterministicLane);
 const supported = fixtures.filter(({ fixture }) => unsupportedBy(fixture).length === 0);
 const excluded = fixtures.filter(({ fixture }) => unsupportedBy(fixture).length > 0);
+
+/** coverage.json's requirement → fixture map. */
+function coverageFixtures(): Map<string, string[]> {
+	const coverage: unknown = JSON.parse(readFileSync(join(CONTRACT_DIR, loadContract().manifest.coverage), "utf8"));
+	const requirements = isRecord(coverage) && Array.isArray(coverage.requirements) ? (coverage.requirements as unknown[]) : [];
+	return new Map(
+		requirements.map((requirement) => {
+			if (!isRecord(requirement) || typeof requirement.id !== "string" || !Array.isArray(requirement.fixtures)) {
+				throw new Error(`malformed coverage.json requirement ${JSON.stringify(requirement)}`);
+			}
+			return [requirement.id, requirement.fixtures.filter((id): id is string => typeof id === "string")];
+		}),
+	);
+}
 
 describe("conformance corpus", () => {
 	test("every fixture ID is unique and every fixture is listed in coverage.json", () => {
 		const ids = fixtures.map(({ fixture }) => fixture.id);
 		expect(new Set(ids).size, "fixture IDs must be unique").toBe(ids.length);
-		const coverage: unknown = JSON.parse(readFileSync(join(CONTRACT_DIR, loadContract().manifest.coverage), "utf8"));
-		const listed = JSON.stringify(coverage);
-		const unlisted = ids.filter((id) => !listed.includes(`"${id}"`));
-		expect(unlisted, "fixtures missing from coverage.json").toStrictEqual([]);
+		const listed = new Set([...coverageFixtures().values()].flat());
+		expect(
+			ids.filter((id) => !listed.has(id)),
+			"fixtures missing from coverage.json",
+		).toStrictEqual([]);
+	});
+
+	test("coverage.json requirement → fixtures and each fixture's requirements are exact inverses", () => {
+		const fromCoverage = [...coverageFixtures()].flatMap(([requirement, ids]) => ids.map((id) => `${requirement} ← ${id}`));
+		const fromFixtures = fixtures.flatMap(({ fixture }) => fixture.requirements.map((requirement) => `${requirement} ← ${fixture.id}`));
+		expect(
+			fromCoverage.filter((pair) => !fromFixtures.includes(pair)),
+			"coverage.json lists a fixture whose requirements omit the requirement",
+		).toStrictEqual([]);
+		expect(
+			fromFixtures.filter((pair) => !fromCoverage.includes(pair)),
+			"a fixture claims a requirement whose coverage.json row omits it",
+		).toStrictEqual([]);
+	});
+
+	test("every fixture action is declared by an adapter of a lane that can run the fixture", () => {
+		const undeclared = fixtures.flatMap(({ fixture }) =>
+			fixture.steps
+				.map((step) => step.act)
+				.filter((act) => {
+					const deterministic = unsupportedBy(fixture).length === 0 && deterministicLane.actions.includes(act);
+					const realHost = (fixture.requires.length === 0 || fixture.requires.includes("real-host")) && (REAL_HOST_ACTIONS as readonly string[]).includes(act);
+					return !deterministic && !realHost;
+				})
+				.map((act) => `${fixture.id}: ${act}`),
+		);
+		expect(undeclared).toStrictEqual([]);
+	});
+
+	test("an action the adapter lacks fails a fixture whose capabilities it has, instead of excluding it", async () => {
+		const unknownAction: Fixture = {
+			id: "NEG-ACTION-001",
+			contract: "pi-events/v1",
+			protocol: 1,
+			title: "an action no adapter declares",
+			requirements: [],
+			requires: ["deterministic-core"],
+			steps: [{ act: "noSuchAction" }],
+			assert: {},
+		};
+		expect(await runFixture(unknownAction, createPiDeterministicAdapter)).toStrictEqual({
+			status: "failed",
+			failures: ["the adapter has every required capability but no action noSuchAction"],
+			traces: [],
+		});
+		expect(await runFixture({ ...unknownAction, requires: ["real-host"] }, createPiDeterministicAdapter)).toStrictEqual({
+			status: "unsupported",
+			missing: ["real-host"],
+		});
 	});
 
 	test.for(supported.map((loaded) => [loaded.file, loaded] as const))("%s", async ([, { fixture }]) => {
@@ -348,10 +411,29 @@ describe("emitPublic", () => {
 		expect(settled, "the listener's continuation has not run when emitPublic returns").toBe(false);
 	});
 
-	test("freezeCopy drops functions and undefined and breaks cycles", () => {
-		const cyclic: Record<string, unknown> = { a: 1, f: () => 1, u: undefined, list: [1, undefined] };
+	test("freezeCopy omits object members without a JSON value and breaks cycles", () => {
+		const cyclic: Record<string, unknown> = { a: 1, f: () => 1, u: undefined, list: [1, { u: undefined }] };
 		cyclic.self = cyclic;
-		expect(freezeCopy(cyclic)).toStrictEqual({ a: 1, list: [1, null] });
+		expect(freezeCopy(cyclic)).toStrictEqual({ a: 1, list: [1, {}] });
+	});
+
+	test("an array item without a JSON value is never encoded as null: the payload is not emitted", () => {
+		for (const item of [undefined, () => 1, Symbol("s"), 1n]) {
+			expect(() => freezeCopy({ list: [1, item] }), String(item)).toThrow(/array item 1 has no JSON representation/);
+		}
+		const cyclic: unknown[] = [1];
+		cyclic.push(cyclic);
+		expect(() => freezeCopy({ cyclic })).toThrow(/array item 1/);
+		const owner = {};
+		const emitted: unknown[] = [];
+		bindPublicEvents(owner, { emit: (_channel, data) => emitted.push(data) });
+		// A malformed payload a cast smuggled past the types: emission swallows it and sends nothing.
+		const malformed: Record<string, unknown> = { ...READ };
+		Reflect.set(malformed, "fields", ["model", undefined]);
+		expect(() => {
+			Reflect.apply(emitPublic, undefined, [owner, "schematic:notebook", malformed]);
+		}).not.toThrow();
+		expect(emitted).toStrictEqual([]);
 	});
 
 	test("lifecycle context captures the session at once and measures monotonic elapsed time", () => {
