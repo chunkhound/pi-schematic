@@ -10,7 +10,7 @@
  * idempotent: each lifecycle yields at most one terminal fact however often settlement runs.
  */
 
-import type { HandoffFailReason, HandoffRefuseReason } from "../event-types.js";
+import type { HandoffFailReason, HandoffOrigin, HandoffRefuseReason } from "../event-types.js";
 import {
 	NO_FACT,
 	captureLifecycleContext,
@@ -34,23 +34,22 @@ import {
 } from "../state.js";
 
 /** Trigger and instruction source of a handoff call, from the request pending at that moment. */
-interface HandoffCallOrigin {
-	trigger: "model" | "requested";
-	instructionSource: "human" | "model";
-}
+type HandoffCallOrigin = HandoffOrigin;
 
 function handoffCallOrigin(state: SchematicState): HandoffCallOrigin {
 	const request = state.pendingRequestedHandoff;
-	return {
-		trigger: request === null ? "model" : "requested",
-		// A human `/handoff <direction>` supplies the instruction (handoff/tool.ts resolveHandoffRequest).
-		instructionSource: request !== null && request.nextInstruction !== null ? "human" : "model",
-	};
+	// A human `/handoff <direction>` supplies the instruction (handoff/tool.ts resolveHandoffRequest).
+	return request === null
+		? { trigger: "model", instructionSource: "model" }
+		: { trigger: "requested", instructionSource: request.nextInstruction !== null ? "human" : "model" };
 }
 
-/** `enforcementAttempts` when a required request is pending; omitted (undefined) otherwise. */
-function pendingAttempts(state: SchematicState): number | undefined {
-	return state.pendingRequestedHandoff?.enforcementAttempts;
+/** The origin plus `enforcementAttempts`, present exactly when a required request is pending (staged and rejected). */
+function originWithAttempts(state: SchematicState, origin: HandoffCallOrigin = handoffCallOrigin(state)) {
+	const request = state.pendingRequestedHandoff;
+	return origin.trigger === "requested" && request !== null
+		? { ...origin, enforcementAttempts: request.enforcementAttempts }
+		: { trigger: "model" as const, instructionSource: "model" as const };
 }
 
 /** A handoff call blocked before the tool ran. */
@@ -86,9 +85,8 @@ export function emitHandoffRejected(state: SchematicState, ctx: SessionSource, t
 		phase: "rejected" as const,
 		toolCallId,
 		handoffId: null,
-		...handoffCallOrigin(state),
+		...originWithAttempts(state),
 		readonly: state.readonlyEnabled,
-		enforcementAttempts: pendingAttempts(state),
 	};
 	switch (rejection.rejectReason) {
 		case "already_staged":
@@ -118,17 +116,16 @@ export function emitHandoffStaged(
 	usage: HandoffUsageSample & { contextTokens: number },
 ): void {
 	const lifecycle = captureLifecycleContext(ctx);
-	recordStagedHandoff(staged, { lifecycle, ...origin, declineKind: null, settled: false });
+	recordStagedHandoff(staged, { lifecycle, origin, declineKind: null, settled: false });
 	emitPublic(state, "schematic:handoff", {
 		sessionId: lifecycle.sessionId,
 		phase: "staged",
 		toolCallId: staged.toolCallId,
 		handoffId: staged.handoffId,
-		...origin,
+		...originWithAttempts(state, origin),
 		readonly: state.readonlyEnabled,
 		contextTokens: usage.contextTokens,
 		contextPercent: usage.contextPercent,
-		enforcementAttempts: pendingAttempts(state),
 		instructionBytes: utf8Bytes(staged.nextInstruction),
 		contextBytes: utf8Bytes(staged.context),
 		discardRequested: staged.discardPages.length,
@@ -175,8 +172,7 @@ export function handoffTerminalFact(state: SchematicState, staged: StagedHandoff
 		sessionId: record.lifecycle.sessionId,
 		toolCallId: staged.toolCallId,
 		handoffId: staged.handoffId,
-		trigger: record.trigger,
-		instructionSource: record.instructionSource,
+		...record.origin,
 		readonly: state.readonlyEnabled,
 		durationMs: elapsedMs(record.lifecycle),
 	};

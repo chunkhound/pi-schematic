@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "Completed at agent_settled (run ended before the successor turn): successorRan false; a kept notebook rewrite reports discardNotPersisted",
-  "requirements": ["HO-END-COMPLETED", "HO-END-ONE-TERMINAL"],
+  "requirements": ["HO-END-COMPLETED", "HO-END-ONE-TERMINAL", "NB-REBUILD-handoff"],
   "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
   "given": {
     "sessionId": "s-ho",

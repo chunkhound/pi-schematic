@@ -9,7 +9,7 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { ModelGroupsBootValidation, ResolvedModelGroup } from "./model-groups/types.js";
 import type { FrontmatterEntry, FrontmatterIssue } from "./frontmatter-cache.js";
 import type { NotebookTopicBoundaryHint } from "./notebook/topic.js";
-import type { HandoffFailReason, HandoffRefuseReason } from "./event-types.js";
+import type { HandoffFailReason, HandoffOrigin, HandoffRefuseReason } from "./event-types.js";
 import type { LifecycleContext } from "./events.js";
 
 /** A handoff accepted by the tool, kept until its turn_end boundary is confirmed or failed. */
@@ -39,8 +39,7 @@ export interface StagedHandoff {
 export interface StagedHandoffRecord {
 	/** Originating session and the handoff's start clock (acceptance). */
 	readonly lifecycle: LifecycleContext;
-	readonly trigger: "model" | "requested";
-	readonly instructionSource: "human" | "model";
+	readonly origin: HandoffOrigin;
 	/** The typed reason `turn_end` declined the cut for; set with `declineReason`. */
 	declineKind: Exclude<HandoffFailReason, "successor_not_persisted"> | null;
 	/** Set once the handoff's single terminal fact has been captured. */
