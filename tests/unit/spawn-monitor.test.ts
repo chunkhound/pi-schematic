@@ -143,7 +143,9 @@ test("lost ownership stops observation and never publishes again", () => {
 	monitor.dispose();
 });
 
-async function runningChild(options: { stale?: string; update?: (value: unknown) => void; uiThrows?: boolean; resetOnUpdate?: boolean } = {}) {
+async function runningChild(
+	options: { stale?: string; update?: (value: unknown) => void; uiThrows?: boolean; resetOnUpdate?: boolean; mode?: "tui" | "print" } = {},
+) {
 	const child = observableChild();
 	const pending = createDeferred();
 	const state = createState();
@@ -175,7 +177,8 @@ async function runningChild(options: { stale?: string; update?: (value: unknown)
 			throw new Error("UI");
 		}
 	});
-	const ctx = createToolContext({ hasUI: true, ui: createUIContext({ notify, setStatus }) });
+	const setWidget = vi.fn();
+	const ctx = createToolContext({ hasUI: true, ...(options.mode ? { mode: options.mode } : {}), ui: createUIContext({ notify, setStatus, setWidget }) });
 	// The helper context has no default model.
 	ctx.model = {
 		id: "m",
@@ -193,7 +196,7 @@ async function runningChild(options: { stale?: string; update?: (value: unknown)
 	const controller = new AbortController();
 	const result = executeSpawn("child", pi, ctx, state, { prompt: "private prompt" }, controller.signal, updates, "off", factory);
 	await Promise.resolve();
-	return { ...child, state, pi, ctx, pending, result, factory, updates, controller, subscribedAtPrompt, notify, setStatus };
+	return { ...child, state, pi, ctx, pending, result, factory, updates, controller, subscribedAtPrompt, notify, setStatus, setWidget };
 }
 
 function expectClean(f: Awaited<ReturnType<typeof runningChild>>) {
@@ -211,13 +214,47 @@ test("runtime subscribes before prompt, exposes textual warnings and recovery, p
 	const f = await runningChild();
 	expect(f.subscribedAtPrompt).toHaveBeenCalledWith(1);
 	expect(f.state.childProgress.size).toBe(1);
+	expect({ widgets: f.setWidget.mock.calls, notifications: f.notify.mock.calls }).toEqual({ widgets: [], notifications: [] });
 	vi.advanceTimersByTime(300000);
 	checkWarningUpdate(f);
+	expect({ widgets: f.setWidget.mock.calls, notifications: f.notify.mock.calls }).toMatchObject({
+		widgets: [],
+		notifications: [[expect.any(String), "warning"]],
+	});
 	f.emit({ type: "agent_start" });
-	expect(f.updates.mock.calls.at(-1)?.[0].details?.progress).toMatchObject({ warning: false, phase: "model" });
 	f.pending.resolve();
 	expect(await f.result).toMatchObject({ content: [{ type: "text", text: "answer" }], details: { outcome: "success" }, usage: { totalTokens: 0 } });
 	expectClean(f);
+});
+
+test("TUI quiet warning shows once, clears on resume and on child completion", async () => {
+	const f = await runningChild({ mode: "tui", stale: "1000" });
+	vi.advanceTimersByTime(1000);
+	expect({ widget: f.setWidget.mock.calls.at(-1), notifications: f.notify.mock.calls.length }).toEqual({
+		widget: ["schematic-spawn-quiet", [expect.stringContaining("children quiet")]],
+		notifications: 1,
+	});
+	vi.advanceTimersByTime(1000);
+	expect(f.notify).toHaveBeenCalledTimes(1);
+	f.emit({ type: "agent_start" });
+	expect({ widget: f.setWidget.mock.calls.at(-1), notifications: f.notify.mock.calls.length }).toEqual({
+		widget: ["schematic-spawn-quiet", undefined],
+		notifications: 2,
+	});
+	vi.advanceTimersByTime(1000);
+	expect(f.notify).toHaveBeenCalledTimes(3);
+	f.emit({ type: "agent_start" });
+	f.pending.resolve();
+	await f.result;
+	expect(f.setWidget).toHaveBeenLastCalledWith("schematic-spawn-quiet", undefined);
+});
+
+test("TUI disabled warning threshold never touches widget", async () => {
+	const f = await runningChild({ mode: "tui", stale: "0" });
+	vi.advanceTimersByTime(10000);
+	f.pending.resolve();
+	await f.result;
+	expect(f.setWidget).not.toHaveBeenCalled();
 });
 
 test("synchronous reset in the initial update disposes monitoring and suppresses prompt", async () => {

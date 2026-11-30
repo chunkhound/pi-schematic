@@ -36,6 +36,7 @@ import { renderSpawnCall, renderSpawnResult } from "./renderer.js";
 import { startSpawnMonitor, type SpawnMonitor } from "./monitor.js";
 import { parseSpawnStaleMs } from "./progress.js";
 import { progressLabel } from "./progress-display.js";
+import { QUIET_WIDGET_KEY, summarizeQuiet } from "./quiet-widget.js";
 import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type SpawnResultDetails, type SpawnToolResult } from "./shared.js";
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -609,6 +610,21 @@ export function executeSpawn(
 						}
 					};
 					let monitor: SpawnMonitor | undefined;
+					let warningShown = false;
+					const canShowQuietWidget = ctx.mode === "tui" && staleMs > 0;
+					const syncQuietWidget = () => {
+						if (!canShowQuietWidget) {
+							return;
+						}
+						const children = [...state.childProgress.values()].map((child) => {
+							const snapshot = child.snapshot();
+							return { label: progressLabel(child.model), quietMs: snapshot.quietMs, quiet: snapshot.warning };
+						});
+						const text = summarizeQuiet(children, children.length);
+						safely(() => {
+							ctx.ui.setWidget(QUIET_WIDGET_KEY, text === undefined ? undefined : [text]);
+						});
+					};
 					const ownsProgress = () =>
 						!isStale() && state.liveChildSessions.get(toolCallId) === session && (monitor === undefined || state.childProgress.get(toolCallId) === monitor);
 					monitor = startSpawnMonitor({
@@ -627,9 +643,21 @@ export function executeSpawn(
 								safely(() => {
 									ctx.ui.setStatus(statusKey, progress.warning ? text : undefined);
 								});
-								if (ownsProgress() && transition !== "progress") {
+								if (transition === "warning") {
+									warningShown = true;
+								}
+								if (ownsProgress() && transition === "warning") {
 									safely(() => {
-										ctx.ui.notify(text, transition === "warning" ? "warning" : "info");
+										ctx.ui.notify(text, "warning");
+									});
+								}
+								if (transition === "warning" || transition === "resumed") {
+									syncQuietWidget();
+								}
+								if (transition === "resumed" && warningShown) {
+									warningShown = false;
+									safely(() => {
+										ctx.ui.notify(text, "info");
 									});
 								}
 							}
@@ -648,6 +676,9 @@ export function executeSpawn(
 								safely(() => {
 									ctx.ui.setStatus(statusKey, undefined);
 								});
+								if (canShowQuietWidget) {
+									syncQuietWidget();
+								}
 							}
 						},
 					});
