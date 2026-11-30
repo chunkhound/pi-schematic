@@ -8,6 +8,8 @@
     "tests/e2e/real-host-probe.ts",
     "tests/e2e/real-host-child-probe.ts",
     "scripts/coverage-comment.mjs",
+    // Started by the CI producer job: builds the derived Pi compatibility tree.
+    "scripts/build-compat-tree.mjs",
     "test-loader.mjs",
     "tests/typecheck/*.ts",
     // TypeScript reads these for the types of pi-packages.mjs and of the scripts the tests import.

@@ -11,8 +11,14 @@ interface DependencyNode {
 const PI_PACKAGES = ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
 
 test("latest compatibility lane guards every installed Pi package", () => {
-	const source = readFileSync(new URL("scripts/test-compat-current.mjs", REPO_ROOT_URL), "utf8");
-	expect(source).toMatch(/["']@earendil-works\/pi-agent-core["']/i);
+	// PI_SYNC_PACKAGES in compat-fixture.mjs is the single source of truth for the
+	// synchronized Pi set; agent-core must stay in it, and both lanes must consume it.
+	const fixtureSource = readFileSync(new URL("scripts/compat-fixture.mjs", REPO_ROOT_URL), "utf8");
+	expect(fixtureSource).toMatch(/["']@earendil-works\/pi-agent-core["']/i);
+	for (const file of ["scripts/build-compat-tree.mjs", "scripts/test-compat-current.mjs"]) {
+		const source = readFileSync(new URL(file, REPO_ROOT_URL), "utf8");
+		expect(source).toMatch(/PI_SYNC_PACKAGES/);
+	}
 });
 
 function dependency(version: string, dependencies: Record<string, DependencyNode> = {}): DependencyNode {
