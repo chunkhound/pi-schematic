@@ -4,6 +4,11 @@ import { Type } from "typebox";
 import { DEFAULT_SPAWN_STALE_MS, type SpawnProgressSnapshot } from "./progress.js";
 import { formatSpawnProgress, progressLabel } from "./progress-display.js";
 
+/** Raw names are kept bounded in details; escaping happens only at display time. */
+function boundLabel(value: string): string {
+	return value.length > 160 ? `${value.slice(0, 148)}…[truncated]` : value;
+}
+
 function spawnStatus(state: SchematicState) {
 	const children: { toolCallId: string; model: string; progress: SpawnProgressSnapshot; omittedTools: number }[] = [];
 	for (const [toolCallId, monitor] of state.childProgress) {
@@ -12,11 +17,11 @@ function spawnStatus(state: SchematicState) {
 		}
 		const snapshot = monitor.snapshot();
 		children.push({
-			toolCallId: progressLabel(toolCallId),
-			model: progressLabel(monitor.model),
+			toolCallId: boundLabel(toolCallId),
+			model: boundLabel(monitor.model),
 			progress: {
 				...snapshot,
-				activeTools: snapshot.activeTools.slice(0, 20).map((tool) => ({ toolCallId: progressLabel(tool.toolCallId), toolName: progressLabel(tool.toolName) })),
+				activeTools: snapshot.activeTools.slice(0, 20).map((tool) => ({ toolCallId: boundLabel(tool.toolCallId), toolName: boundLabel(tool.toolName) })),
 			},
 			omittedTools: Math.max(0, snapshot.activeTools.length - 20),
 		});
@@ -28,7 +33,7 @@ function spawnStatus(state: SchematicState) {
 			: children
 					.map(
 						(child) =>
-							`${child.toolCallId} (${child.model}): ${formatSpawnProgress(child.progress)}${child.omittedTools > 0 ? `; ${child.omittedTools} tools omitted` : ""}`,
+							`${progressLabel(child.toolCallId)} (${progressLabel(child.model)}): ${formatSpawnProgress(child.progress)}${child.omittedTools > 0 ? `; ${child.omittedTools} tools omitted` : ""}`,
 					)
 					.join("\n");
 	if (omittedChildren > 0) {

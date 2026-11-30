@@ -35,6 +35,7 @@ import { THINKING_LEVELS } from "../thinking-levels.js";
 import { renderSpawnCall, renderSpawnResult } from "./renderer.js";
 import { startSpawnMonitor, type SpawnMonitor } from "./monitor.js";
 import { parseSpawnStaleMs } from "./progress.js";
+import { progressLabel } from "./progress-display.js";
 import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type SpawnResultDetails, type SpawnToolResult } from "./shared.js";
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -618,10 +619,10 @@ export function executeSpawn(
 						publish(progress, transition) {
 							const text =
 								transition === "warning"
-									? `Child ${childModel.id}: no activity observed for ${Math.floor(progress.quietMs / 1000)}s (${progress.phase}); still running, not automatically cancelled.`
+									? `Child ${progressLabel(childModel.id)}: no activity observed for ${Math.floor(progress.quietMs / 1000)}s (${progress.phase}); still running, not automatically cancelled.`
 									: transition === "resumed"
-										? `Child ${childModel.id}: activity resumed (${progress.phase}).`
-										: `Child ${childModel.id}: ${progress.phase}.`;
+										? `Child ${progressLabel(childModel.id)}: activity resumed (${progress.phase}).`
+										: `Child ${progressLabel(childModel.id)}: ${progress.phase}.`;
 							if (ctx.hasUI) {
 								safely(() => {
 									ctx.ui.setStatus(statusKey, progress.warning ? text : undefined);
@@ -651,7 +652,7 @@ export function executeSpawn(
 					state.childProgress.set(toolCallId, monitor);
 					// Preserve the existing initial observer error semantics.
 					onUpdate?.({
-						content: [{ type: "text", text: `Child ${childModel.id}: starting.` }],
+						content: [{ type: "text", text: `Child ${progressLabel(childModel.id)}: starting.` }],
 						details: { ...buildBaseDetails(false, "running"), progress: monitor.snapshot() },
 					});
 
