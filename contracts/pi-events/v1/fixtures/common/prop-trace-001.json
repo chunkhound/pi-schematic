@@ -4,7 +4,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "Persisted minimized generated schedule (PROP seed 119): a lost-successor failure in one run, then a later handoff in the same run is refused failed_in_run (blocked, not staged); exactly one staged lifecycle with one failed terminal, the refusal closes its call, and a final /new closes nothing else",
-  "requirements": ["HO-REF-failed_in_run", "HO-END-FAIL-successor_not_persisted"],
+  "requirements": ["HO-REF-failed_in_run", "HO-END-FAIL-successor_not_persisted", "PROP"],
   "requires": ["deterministic-core", "deterministic-clock", "deterministic-ids", "branch-persistence"],
   "given": {
     "sessionId": "s-prop-0",

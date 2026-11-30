@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "Both lanes: /notebook sets then repeats a human topic (set, unchanged) and /readonly toggles on and off; the same fixture and oracle run on the deterministic and the real-host adapter",
-  "requirements": ["RO-CHANGE-command", "NB-TOPIC-set", "NB-TOPIC-unchanged", "EV-COMMON"],
+  "requirements": ["RO-CHANGE-command", "NB-TOPIC-set", "NB-TOPIC-unchanged", "EV-COMMON", "EV-REALHOST-BUS"],
   "requires": [],
   "given": {
     "sessionId": "dual-1"

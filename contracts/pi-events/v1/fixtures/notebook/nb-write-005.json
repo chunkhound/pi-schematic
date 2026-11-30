@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "Competing writes started together: facts follow lock order with the counts and overwrite status each write saw inside the lock (the second same-name write overwrites the first)",
-  "requirements": ["NB-WRITE-SERIALIZED"],
+  "requirements": ["NB-WRITE-SERIALIZED", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock"],
   "given": {
     "sessionId": "s-e",

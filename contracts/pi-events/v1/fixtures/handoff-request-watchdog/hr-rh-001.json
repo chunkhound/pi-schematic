@@ -12,7 +12,8 @@
     "MG-LOAD",
     "EV-REALHOST-BUS",
     "EV-COMMON",
-    "PRIV-SENTINEL"
+    "PRIV-SENTINEL",
+    "BEST-STALE"
   ],
   "requires": ["real-host", "branch-persistence"],
   "given": {

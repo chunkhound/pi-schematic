@@ -4,7 +4,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "A child's two notebook writes queued on the lock when /tree arrives: /tree does not invalidate children, so both are stored with the in-lock counts of the reconstructed notebook, child-attributed to the spawn ID, between rebuilt/tree and the success spawn_end",
-  "requirements": ["NB-WRITE-SERIALIZED", "NB-REBUILD-tree"],
+  "requirements": ["NB-WRITE-SERIALIZED", "NB-REBUILD-tree", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
   "given": {
     "sessionId": "s-race",

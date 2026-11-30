@@ -354,10 +354,10 @@
       "id": "WD-SUPPRESSED",
       "family": "handoff-request-watchdog",
       "description": "No event for throttled, readonly-suppressed, ineligible, already-staged or budget-exhausted nudges",
-      "fixtures": ["WD-DEFAULT-001", "WD-SUPPRESS-001", "WD-SUPPRESS-002", "WD-SUPPRESS-003", "WD-SUPPRESS-004", "WD-SUPPRESS-005"],
+      "fixtures": ["WD-DEFAULT-001", "WD-SUPPRESS-001", "WD-SUPPRESS-002", "WD-SUPPRESS-003", "WD-SUPPRESS-004", "WD-SUPPRESS-005", "WD-RH-001"],
       "lanes": ["deterministic"],
       "status": "passing",
-      "note": "Throttle, below-30%, readonly suppression, advised human boundary and per-callback counting (WD-DEFAULT-001, WD-SUPPRESS-001/002). Direct fixtures: already-staged handoff with a pending request (WD-SUPPRESS-003: a rejected /handoff and an already_staged call inject and emit nothing; the staged run is not counted), budget exhaustion (WD-SUPPRESS-004: no requested_handoff nudge or fact after cancellation; repeated and later settles emit nothing) and a model-staged handoff without a request (WD-SUPPRESS-005). Every watchdog event is matched to a context hook whose observation shows the injected nudge, and every suppressed hook to an empty one."
+      "note": "Throttle, below-30%, readonly suppression, advised human boundary and per-callback counting (WD-DEFAULT-001, WD-SUPPRESS-001/002). Direct fixtures: already-staged handoff with a pending request (WD-SUPPRESS-003: a rejected /handoff and an already_staged call inject and emit nothing; the staged run is not counted), budget exhaustion (WD-SUPPRESS-004: no requested_handoff nudge or fact after cancellation; repeated and later settles emit nothing) and a model-staged handoff without a request (WD-SUPPRESS-005). WD-RH-001 also runs the in-band throttle on the real host (its noUnexpectedEvents rejects a second nudge); the real-host lane is not claimed for the other suppression reasons. Every watchdog event is matched to a context hook whose observation shows the injected nudge, and every suppressed hook to an empty one."
     },
     {
       "id": "WD-COUNTER",
@@ -1085,6 +1085,7 @@
       "family": "common",
       "description": "Process exit mid-lifecycle permits a missing terminal (subprocess test)",
       "fixtures": [],
+      "suites": ["tests/e2e/public-events-exit.test.ts"],
       "lanes": ["real-host"],
       "status": "passing",
       "note": "tests/e2e/public-events-exit.test.ts (separate pi subprocess, real CLI over RPC): the child provider SIGKILLs the pi process while a /handoff request is pending and a spawned child is live. The observer's synchronously appended log is what a consumer saw: the same oracle checks strict schemas, terminals atMostOne, privacy, and absence of every terminal and success (no spawn_end, no request terminal, no staged/completed handoff); the contract's consumer reconciliation leaves exactly the request and the spawn start open. A hand-written real-host test, not a portable fixture: the fixture grammar has no process-exit action (laneExclusions)."
@@ -1118,6 +1119,7 @@
       "family": "common",
       "description": "Seeded generated action schedules (supplementary)",
       "fixtures": ["PROP-TRACE-001"],
+      "suites": ["tests/unit/public-events-properties.test.ts"],
       "lanes": ["deterministic"],
       "status": "passing",
       "note": "tests/unit/public-events-properties.test.ts: fast-check (existing devDep), fixed seed 119, 100 generated schedules of notebook writes/reads/index/topic, /handoff requests, model handoff staging and whole handoff rounds (successor/boundary drops, turn_start or agent_settled settlement), context hooks, usage changes, spawns (success/prompt error/create failure), /readonly, /tree and /new. Each schedule is an ordinary portable fixture run by the same runner and oracle (strict schemas, exactly-one terminals with a closing /new, privacy sentinels, deep freeze and fresh payloads), plus state/event agreement (fact counts vs successful operations, final index count, final readonly posture) and nonnegative finite metrics. A shrunk failing schedule is written as a portable fixture; PROP-TRACE-001 is the first one (it exposed a test-side counting defect). Negative control: the agreement check rejects an extra write fact and a negative byte count. Supplementary: fixed fixtures remain the acceptance corpus."

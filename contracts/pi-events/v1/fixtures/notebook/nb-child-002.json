@@ -3,7 +3,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "Stale child after /new: its write reports rejected/invalidated with input size, no overwrite, the originating notebook's last valid counts and the original parent session; its read and index throw and emit nothing",
-  "requirements": ["NB-WRITE-REJ-invalidated", "NB-READ", "NB-INDEX"],
+  "requirements": ["NB-WRITE-REJ-invalidated", "NB-READ", "NB-INDEX", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock"],
   "given": {
     "sessionId": "s-e",

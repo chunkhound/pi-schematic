@@ -4,8 +4,8 @@ Status: **draft**. This document is normative for the `pi-events/v1` contract th
 implements for [issue #119](https://github.com/chunkhound/pi-schematic/issues/119). It follows the
 issue's payload definitions except for amendments **A1–A6**, which are marked _(amendment, pending
 upstream acceptance)_ wherever they apply. Until upstream accepts them, this contract and unamended
-#119 are **not** the same contract. This document specifies every channel; which families a
-given release already emits, and with what evidence, is tracked per requirement in
+#119 are **not** the same contract. Every family is emitted; per-requirement status, evidence
+and lanes are tracked in
 [`coverage.json`](https://github.com/chunkhound/pi-schematic/blob/main/contracts/pi-events/v1/coverage.json) (repository only), where a partial or pending requirement is an
 explicit exclusion.
 
@@ -303,5 +303,8 @@ never a pass. A requirement marked passing needs at least one fixture or declare
 that ran and passed on every lane it claims, and may claim only declared, reportable lanes. The
 report makes no full-v1 claim while any exclusion exists, while a lane some requirement claims was
 not run, or for an empty requirement list, and none while an amendment of the `manifest.json`
-ledger is pending upstream acceptance. Supplementary suites that use the same oracle beyond the
-portable corpus are named as evidence suites in `coverage.json` as they are added.
+ledger is pending upstream acceptance. Beyond the portable corpus, three supplementary suites use
+the same oracle and are named as evidence suites in `coverage.json`: mutation controls on recorded
+traces (`tests/unit/public-events-mutations.test.ts`, MUT-ORACLE), seeded generated schedules
+(`tests/unit/public-events-properties.test.ts`, PROP) and a process-exit subprocess test on the
+real host (`tests/e2e/public-events-exit.test.ts`, BEST-EXIT).

@@ -4,7 +4,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "A child's two notebook writes queued on the lock when /new arrives: both are rejected/invalidated with input size, no overwrite, and the originating notebook's last valid counts and parent session (never the replacement's), in lock order, before the invocation's spawn_end invalidated",
-  "requirements": ["NB-WRITE-REJ-invalidated", "NB-WRITE-SERIALIZED"],
+  "requirements": ["NB-WRITE-REJ-invalidated", "NB-WRITE-SERIALIZED", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
   "given": {
     "sessionId": "s-race",

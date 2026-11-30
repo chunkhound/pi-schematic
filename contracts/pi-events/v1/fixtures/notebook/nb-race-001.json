@@ -4,7 +4,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "/new delivered while two parent writes wait on the write lock: the reset terminals and rebuilt/new come first; the queued writes then run on the reset notebook (they belong to no child, so nothing invalidates them) and each fact reports the counts its own write saw inside the lock, never a pre-reset snapshot; facts keep lock order",
-  "requirements": ["NB-WRITE-SERIALIZED", "NB-REBUILD-new"],
+  "requirements": ["NB-WRITE-SERIALIZED", "NB-REBUILD-new", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
   "given": {
     "sessionId": "s-race",

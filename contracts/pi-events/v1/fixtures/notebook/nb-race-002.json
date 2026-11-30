@@ -4,7 +4,7 @@
   "contract": "pi-events/v1",
   "protocol": 1,
   "title": "/tree delivered while two parent writes wait on the write lock: rebuilt/tree (final reconstructed counts) precedes the queued writes, whose facts report the in-lock counts of the rebuilt notebook in lock order",
-  "requirements": ["NB-WRITE-SERIALIZED", "NB-REBUILD-tree"],
+  "requirements": ["NB-WRITE-SERIALIZED", "NB-REBUILD-tree", "RACE"],
   "requires": ["deterministic-core", "deterministic-clock", "branch-persistence"],
   "given": {
     "sessionId": "s-race",
