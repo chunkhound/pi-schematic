@@ -1,6 +1,8 @@
 import { contentText, type ModelThinkingLevel, type StopReason, type TextContent, type Usage } from "@earendil-works/pi-ai";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 
+import type { SpawnProgressSnapshot } from "./progress.js";
+
 export type SpawnOutcome = "running" | "success" | "aborted" | "error";
 
 export type SpawnRouteDetails =
@@ -17,6 +19,7 @@ export interface SpawnResultDetails {
 	route?: SpawnRouteDetails;
 	stats?: Record<string, number>;
 	statsUnavailable?: boolean;
+	progress?: SpawnProgressSnapshot;
 }
 
 export interface SpawnToolResult {

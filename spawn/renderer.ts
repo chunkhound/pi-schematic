@@ -31,13 +31,18 @@ import {
 
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
-import { Container, Spacer, stripTerminalSequences, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { type Component, Container, Spacer, stripTerminalSequences, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { TUI } from "@earendil-works/pi-tui";
 import { escapeDisplayLabel } from "../model-groups/display.js";
 import { isThinkingLevel } from "../thinking-levels.js";
 import { abortChildSession, type SchematicState } from "../state.js";
 import { __setSingletons, getSingletons } from "../runtime-singletons.js";
 import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type SpawnResultDetails, type SpawnRouteDetails } from "./shared.js";
+
+import { DEFAULT_SPAWN_STALE_MS, type SpawnProgressSnapshot } from "./progress.js";
+import { normalizeSpawnProgress, progressLabel } from "./progress-display.js";
+import { formatProgressLine, type ProgressLineInput } from "./progress-line.js";
+import { createProgressTicker, PROGRESS_TICK_MS } from "./progress-ticker.js";
 
 // ── Render-only constants ────────────────────────────────────────────
 
@@ -146,6 +151,9 @@ function normalizeSpawnResultDetails(value: unknown): SpawnResultDetails | undef
 		truncated: typeof value.truncated === "boolean" ? value.truncated : false,
 		outcome,
 	};
+	if (outcome === "running") {
+		details.progress = normalizeSpawnProgress(value.progress);
+	}
 	const route = normalizeRoute(value.route);
 	if (route) {
 		details.route = route;
@@ -441,6 +449,7 @@ export class SpawnFrameScheduler {
  * createTestHarness().
  */
 const spawnFrameScheduler = new SpawnFrameScheduler();
+export const spawnProgressTicker = createProgressTicker();
 __setSingletons({ ...getSingletons(), frameScheduler: spawnFrameScheduler });
 
 // ── NestedAgentSessionComponent ───────────────────────────────────────
@@ -484,6 +493,10 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		},
 	};
 	private details?: SpawnResultDetails;
+	private progressReceivedAt = 0;
+	/** Last ticker refresh (or receipt); drives the "active Ns ago" freshness flag. */
+	private progressTickAt = 0;
+	private unsubscribeProgressTicker?: () => void;
 	private nestTheme?: Theme;
 	private ownedToolCallId?: string;
 	private state?: SchematicState;
@@ -555,6 +568,8 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		if (this.isStaleSession()) {
 			this.clearPendingState();
 			this.rebuildFromSession();
+			// The rebuilt component no longer tracks a live child: release its shared-ticker subscription.
+			this.releaseProgressTicker();
 			this.clearRenderCache();
 			return undefined;
 		}
@@ -607,14 +622,38 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 			prior.truncated !== details.truncated ||
 			prior.outcome !== details.outcome ||
 			!equalRoute(prior.route, details.route) ||
+			JSON.stringify(prior.progress) !== JSON.stringify(details.progress) ||
 			!equalStats(prior.stats, details.stats) ||
 			prior.statsUnavailable !== details.statsUnavailable ||
 			this.nestTheme !== theme;
 		this.details = details;
 		this.nestTheme = theme;
 		this.liveOutcome = details.outcome;
+		if (details.progress && JSON.stringify(prior?.progress) !== JSON.stringify(details.progress)) {
+			this.progressReceivedAt = performance.now();
+			this.progressTickAt = this.progressReceivedAt;
+		}
+		this.syncProgressTicker();
 		if (changed) {
 			this.clearRenderCache();
+		}
+	}
+
+	private releaseProgressTicker(): void {
+		this.unsubscribeProgressTicker?.();
+		this.unsubscribeProgressTicker = undefined;
+	}
+
+	private syncProgressTicker(): void {
+		if (this.liveOutcome === "running" && this.details?.progress && !this.unsubscribeProgressTicker) {
+			this.unsubscribeProgressTicker = spawnProgressTicker.subscribe(() => {
+				this.progressTickAt = performance.now();
+				this.clearRenderCache();
+				this.scheduleRender();
+			});
+		} else if ((this.liveOutcome !== "running" || !this.details?.progress) && this.unsubscribeProgressTicker) {
+			this.unsubscribeProgressTicker();
+			this.unsubscribeProgressTicker = undefined;
 		}
 	}
 
@@ -623,6 +662,7 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		this.liveOutcome = outcome;
 		this.lastAction = getOutcomeStatusText(outcome) ?? this.lastAction;
 		this.nestTheme = theme;
+		this.syncProgressTicker();
 		if (this.details) {
 			this.details = { ...this.details, outcome };
 		}
@@ -702,6 +742,8 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 	}
 
 	dispose(): void {
+		this.unsubscribeProgressTicker?.();
+		this.unsubscribeProgressTicker = undefined;
 		this.unsubscribe?.();
 		this.unsubscribe = undefined;
 		getSingletons().frameScheduler.cancelDirty(this);
@@ -980,6 +1022,53 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		return text.trim().split("\n")[0].slice(0, TOOL_RESULT_PREVIEW_CHARS);
 	}
 
+	/** The owned child's authoritative monitor snapshot; undefined once the child is not running or not owned. */
+	private liveSnapshot(): SpawnProgressSnapshot | undefined {
+		if (this.liveOutcome !== "running" || this.session === undefined || this.ownedToolCallId === undefined || this.state === undefined) {
+			return undefined;
+		}
+		const monitor = this.state.childProgress.get(this.ownedToolCallId);
+		return monitor?.session === this.session ? monitor.snapshot() : undefined;
+	}
+
+	private progressLine(width = 1000) {
+		const progress = this.details?.progress;
+		const now = performance.now();
+		const fresh = now - this.progressTickAt <= 3 * PROGRESS_TICK_MS;
+		const staleMs = progress?.staleMs ?? DEFAULT_SPAWN_STALE_MS;
+		const live = this.liveSnapshot();
+		if (live) {
+			// The monitor observes every event; the renderer reads it on each tick, never from a stale publication.
+			return formatProgressLine(
+				{
+					phase: live.phase,
+					quietMs: live.quietMs,
+					elapsedMs: live.elapsedMs,
+					staleMs,
+					warning: live.warning,
+					tools: live.activeTools.map((tool) => progressLabel(tool.toolName)),
+					retry: live.retry,
+					fresh,
+				},
+				width,
+			);
+		}
+		// Without an owned monitor (fallback / retained result), advance the last published snapshot by the time since receipt.
+		const runningDelta = this.liveOutcome === "running" ? Math.max(0, now - this.progressReceivedAt) : 0;
+		return formatProgressLine(
+			{
+				phase: progress?.phase ?? "starting",
+				quietMs: (progress?.quietMs ?? 0) + runningDelta,
+				elapsedMs: (progress?.elapsedMs ?? 0) + runningDelta,
+				staleMs,
+				tools: progress?.activeTools.map((tool) => progressLabel(tool.toolName)) ?? [],
+				retry: progress?.retry && { ...progress.retry, remainingDelayMs: Math.max(0, progress.retry.remainingDelayMs - runningDelta) },
+				fresh,
+			},
+			width,
+		);
+	}
+
 	private renderCollapsed(width: number): string[] {
 		const lines: string[] = [];
 		const details = this.details;
@@ -994,6 +1083,10 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		}
 
 		if (outcome === "running") {
+			if (details?.progress) {
+				const progressLine = this.progressLine(width);
+				lines.push(truncateAndColor(progressLine.text, width, color, progressLine.tone));
+			}
 			const liveSummary = this.lastAction || "⏳ initializing…";
 			lines.push(truncateAndColor(liveSummary, width, color, "dim"));
 		} else if (outcome !== "success") {
@@ -1042,6 +1135,11 @@ class NestedAgentSessionComponent extends Container implements SpawnFrameTarget 
 		if (this.details) {
 			const header = `${getOutcomeMarker(this.liveOutcome)}${formatSpawnIdentity(this.details)}`;
 			lines.push(leftPad + truncateToWidth(colorExpanded("dim", header), childWidth));
+		}
+
+		if (this.liveOutcome === "running" && this.details?.progress) {
+			const progressLine = this.progressLine(childWidth);
+			lines.push(leftPad + truncateToWidth(colorExpanded(progressLine.tone, progressLine.text), childWidth));
 		}
 
 		for (const child of this.children) {
@@ -1355,7 +1453,7 @@ function renderSpawnResult(
 	theme: Theme,
 	context: { toolCallId: string; lastComponent?: unknown; invalidate: () => void; showImages: boolean; isError?: boolean },
 	state: SchematicState,
-): NestedAgentSessionComponent | Text {
+): NestedAgentSessionComponent | Component {
 	const details = normalizeSpawnResultDetails(result.details);
 	const forcedError = context.isError === true && details?.outcome !== "aborted";
 	const component = context.lastComponent instanceof NestedAgentSessionComponent ? context.lastComponent : new NestedAgentSessionComponent();
@@ -1392,14 +1490,50 @@ function renderSpawnResult(
 	const outcome = forcedError ? "error" : (details?.outcome ?? "running");
 	const meta = details ? `${getOutcomeMarker(outcome)}${formatSpawnIdentity(details)}` : "";
 	const status = getOutcomeStatusText(outcome);
-	const text = [
+	const progress = details?.progress;
+	const progressInput = progress && {
+		phase: progress.phase,
+		quietMs: progress.quietMs,
+		elapsedMs: progress.elapsedMs,
+		staleMs: progress.staleMs ?? DEFAULT_SPAWN_STALE_MS,
+		tools: progress.activeTools.map((tool) => progressLabel(tool.toolName)),
+		retry: progress.retry,
+		fresh: false,
+	};
+	const body = [
 		meta ? theme.fg("dim", meta) : "",
 		status !== undefined ? theme.fg(outcome === "error" ? "warning" : "dim", status) : "",
 		theme.fg("toolOutput", summary),
-	]
-		.filter(Boolean)
-		.join("\n");
-	return new Text(text, SPAWN_SHELL_PADDING_X, SPAWN_SHELL_PADDING_Y, getShellBackground(theme, outcome));
+	];
+	const shownBody = body.filter(Boolean).join("\n");
+	// The progress line is fitted to the real render width (never wrapped), so it stays one row.
+	return new StaticProgressResult(shownBody, progressInput && outcome === "running" ? progressInput : undefined, theme, outcome);
+}
+
+/** Static retained result: the progress line is fitted to each render width, the rest wraps as before. */
+class StaticProgressResult implements Component {
+	private readonly text: Text;
+	private readonly progressInput: ProgressLineInput | undefined;
+	private readonly theme: Theme;
+
+	constructor(body: string, progressInput: ProgressLineInput | undefined, theme: Theme, outcome: SpawnOutcome) {
+		this.text = new Text(body, SPAWN_SHELL_PADDING_X, SPAWN_SHELL_PADDING_Y, getShellBackground(theme, outcome));
+		this.progressInput = progressInput;
+		this.theme = theme;
+	}
+
+	render(width: number): string[] {
+		if (this.progressInput === undefined) {
+			return [...this.text.render(width)];
+		}
+		const line = formatProgressLine(this.progressInput, Math.max(1, width - SPAWN_SHELL_PADDING_X * 2));
+		const progress = new Text(this.theme.fg(line.tone, line.text), SPAWN_SHELL_PADDING_X, 0);
+		return [...progress.render(width), ...this.text.render(width)];
+	}
+
+	invalidate(): void {
+		this.text.invalidate();
+	}
 }
 
 export { NestedAgentSessionComponent, renderSpawnCall, renderSpawnResult };

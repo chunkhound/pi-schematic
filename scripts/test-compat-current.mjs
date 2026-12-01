@@ -12,6 +12,9 @@ const PI_SYNC_PACKAGES = ["@earendil-works/pi-agent-core", "@earendil-works/pi-a
 export const COMPAT_UNIT_FILES = [
 	"tests/unit/spawn-runtime-compatibility.test.ts",
 	"tests/unit/spawn-lifecycle.test.ts",
+	"tests/unit/spawn-progress.test.ts",
+	"tests/unit/spawn-monitor.test.ts",
+	"tests/unit/spawn-status.test.ts",
 	"tests/unit/spawn-event.test.ts",
 	"tests/unit/spawn-render.test.ts",
 	"tests/unit/frontmatter-cache.test.ts",

@@ -22,7 +22,7 @@ import {
 	SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { abortChildSession, type SchematicState } from "../state.js";
+import { abortChildSession, disposeSessionProgress, type SchematicState } from "../state.js";
 import { formatByteCap, formatPageList } from "../notebook/store.js";
 import { createNotebookToolDefinitions } from "../notebook/tools.js";
 import { resolveSpawnModelRoute } from "../model-groups/router.js";
@@ -33,6 +33,10 @@ import { appendSandboxBlockNotice, appendSandboxBlockNoticeToResult } from "../o
 import { HANDOFF_TOOL_NAME } from "../handoff/tool.js";
 import { THINKING_LEVELS } from "../thinking-levels.js";
 import { renderSpawnCall, renderSpawnResult } from "./renderer.js";
+import { startSpawnMonitor, type SpawnMonitor } from "./monitor.js";
+import { parseSpawnStaleMs } from "./progress.js";
+import { progressLabel } from "./progress-display.js";
+import { QUIET_WIDGET_KEY, createQuietWidget, summarizeQuiet } from "./quiet-widget.js";
 import { getLastAssistantText, getStopReasonOutcome, type SpawnOutcome, type SpawnResultDetails, type SpawnToolResult } from "./shared.js";
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -189,6 +193,7 @@ function limitResultText(text: string): { text: string; truncated: boolean } {
 }
 
 function clearSpawnSession(state: SchematicState, toolCallId: string, session: AgentSession): void {
+	disposeSessionProgress(state, session);
 	if (state.childSessions.get(toolCallId) === session) {
 		state.childSessions.delete(toolCallId);
 	}
@@ -263,7 +268,7 @@ export function buildChildToolNames(
 	availableTools?: Pick<ToolInfo, "name" | "sourceInfo">[],
 ): string[] {
 	const inheritableParentToolNames = availableTools ? getInheritableParentToolNames(parentToolNames, availableTools) : parentToolNames;
-	const inheritedTools = inheritableParentToolNames.filter((name) => name !== "spawn" && name !== HANDOFF_TOOL_NAME);
+	const inheritedTools = inheritableParentToolNames.filter((name) => name !== "spawn" && name !== "spawn_status" && name !== HANDOFF_TOOL_NAME);
 	return [...new Set([...inheritedTools, ...childTools.map((tool) => tool.name)])];
 }
 
@@ -451,6 +456,7 @@ export function executeSpawn(
 	constraintRegistry: ConstraintRegistry = productionConstraintRegistry,
 ): Promise<SpawnToolResult> {
 	const execution: Promise<SpawnToolResult> = (async () => {
+		const staleMs = parseSpawnStaleMs(pi.getFlag("spawn-stale-ms"));
 		const parentModel = ctx.model;
 		if (!parentModel) {
 			throw new Error("No model configured. Cannot spawn child agent.");
@@ -579,6 +585,7 @@ export function executeSpawn(
 
 				// liveChildSessions must be set before childSessions so the renderer can
 				// attach with a fully-published live ownership record.
+				state.childProgress.get(toolCallId)?.dispose();
 				state.liveChildSessions.set(toolCallId, session);
 				state.childSessions.set(toolCallId, session);
 
@@ -594,9 +601,95 @@ export function executeSpawn(
 					// Register before publishing the running update: onUpdate is component code
 					// and may synchronously abort or reset this child.
 					signal?.addEventListener("abort", onSignalAbort, { once: true });
+					const statusKey = `schematic-spawn-${toolCallId}`;
+					const safely = (callback: () => void) => {
+						try {
+							callback();
+						} catch {
+							/* Progress observers must not fail the child. */
+						}
+					};
+					let monitor: SpawnMonitor | undefined;
+					let warningShown = false;
+					const canShowQuietWidget = ctx.mode === "tui" && staleMs > 0;
+					const syncQuietWidget = () => {
+						if (!canShowQuietWidget) {
+							return;
+						}
+						const children = [...state.childProgress.values()].map((child) => {
+							const snapshot = child.snapshot();
+							return { label: progressLabel(child.model), quietMs: snapshot.quietMs, quiet: snapshot.warning };
+						});
+						const text = summarizeQuiet(children, children.length);
+						safely(() => {
+							ctx.ui.setWidget(QUIET_WIDGET_KEY, text === undefined ? undefined : () => createQuietWidget(text));
+						});
+					};
+					const ownsProgress = () =>
+						!isStale() && state.liveChildSessions.get(toolCallId) === session && (monitor === undefined || state.childProgress.get(toolCallId) === monitor);
+					monitor = startSpawnMonitor({
+						session,
+						model: childModel.id,
+						staleMs,
+						isCurrent: ownsProgress,
+						publish(progress, transition) {
+							const text =
+								transition === "warning"
+									? `Child ${progressLabel(childModel.id)}: no activity observed for ${Math.floor(progress.quietMs / 1000)}s (${progress.phase}); still running, not automatically cancelled.`
+									: transition === "resumed"
+										? `Child ${progressLabel(childModel.id)}: activity resumed (${progress.phase}).`
+										: `Child ${progressLabel(childModel.id)}: ${progress.phase}.`;
+							if (ctx.hasUI) {
+								safely(() => {
+									ctx.ui.setStatus(statusKey, progress.warning ? text : undefined);
+								});
+								if (transition === "warning") {
+									warningShown = true;
+								}
+								if (ownsProgress() && transition === "warning") {
+									safely(() => {
+										ctx.ui.notify(text, "warning");
+									});
+								}
+								if (transition === "warning" || transition === "resumed") {
+									syncQuietWidget();
+								}
+								if (transition === "resumed" && warningShown) {
+									warningShown = false;
+									safely(() => {
+										ctx.ui.notify(text, "info");
+									});
+								}
+							}
+							if (ownsProgress()) {
+								safely(() =>
+									onUpdate?.({ content: [{ type: "text", text }], details: { ...buildBaseDetails(false, "running"), progress: { ...progress, staleMs } } }),
+								);
+							}
+						},
+						onDispose() {
+							const owner = state.childProgress.get(toolCallId);
+							if (owner === monitor) {
+								state.childProgress.delete(toolCallId);
+							}
+							if (ctx.hasUI && (owner === undefined || owner === monitor)) {
+								safely(() => {
+									ctx.ui.setStatus(statusKey, undefined);
+								});
+								if (canShowQuietWidget) {
+									syncQuietWidget();
+								}
+							}
+						},
+					});
+					state.childProgress.set(toolCallId, monitor);
+					if (canShowQuietWidget) {
+						syncQuietWidget();
+					}
+					// Preserve the existing initial observer error semantics.
 					onUpdate?.({
-						content: [],
-						details: buildBaseDetails(false, "running"),
+						content: [{ type: "text", text: `Child ${progressLabel(childModel.id)}: starting.` }],
+						details: { ...buildBaseDetails(false, "running"), progress: { ...monitor.snapshot(), staleMs } },
 					});
 
 					if (signal?.aborted === true) {

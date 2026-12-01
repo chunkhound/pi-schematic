@@ -63,6 +63,7 @@ import {
 } from "./notifications.js";
 import { clampThinkingLevel, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { registerSpawnTool } from "./spawn/index.js";
+import { registerSpawnProgress } from "./spawn/status.js";
 import { registerModelGroupsCommand } from "./model-groups/command.js";
 import { resolveSpawnModelRoute, SpawnRouteError } from "./model-groups/router.js";
 import { registerModelGroupAutocomplete } from "./model-groups/autocomplete.js";
@@ -567,6 +568,7 @@ export default function (pi: ExtensionAPI): void {
 	registerNotebookTopicTool(pi, state);
 	registerHandoffTool(pi, state);
 	registerSpawnTool(pi, state);
+	registerSpawnProgress(pi, state);
 
 	// ── Register event handlers ─────────────────────────────────────
 	// Handoff boundary first. Its failure path resets toolCalled before the
