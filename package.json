@@ -83,6 +83,9 @@
     "vitest": "5.1.0",
     "yaml": "2.9.0"
   },
+  "overrides": {
+    "cross-spawn": "7.1.2"
+  },
   "pi": {
     "image": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/assets/logo-animated.gif",
     "extensions": [
