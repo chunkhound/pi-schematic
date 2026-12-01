@@ -1,0 +1,11 @@
+id: F17N-capture-fails
+title: NEGATIVE — a capture that finds nothing aborts the scenario immediately (later steps never run)
+requirements: [R-MSG-4]
+given:
+  scripts: { s1: [{ reply: "ok" }] }
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+  - capture: { var: c1, from: lastToolResult.tag.childId }
+  - llmTool: { name: effect, args: { key: should-not-run } }
+then:
+  - effects: { equals: [] }

@@ -1,0 +1,46 @@
+id: J7
+title: J7 fake-server recovery journey
+requirements:
+  - R-CLS-1
+  - R-RES-1
+  - R-RES-2
+  - R-RES-3
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    j7:
+      - http:
+          status: 401
+          code: invalid_api_key
+      - reply: done
+  ui:
+    present: false
+when:
+  - spawn:
+      prompt: ⟦script:j7⟧ journey
+  - capture:
+      var: child
+      from: lastToolResult.tag.childId
+  - command:
+      name: spawn-ack
+      args: $child
+  - spawn:
+      resume: $child
+then:
+  - ledger:
+      child: $child
+      events:
+        - started
+        - failed:remediationRequired
+        - acknowledged
+        - resumed
+        - succeeded
+  - store:
+      child: $child
+      exists: true
+  - requests:
+      script: j7
+      count: 2

@@ -1,0 +1,27 @@
+# E1 | core | `[fx(a),T,reply "fin"]` → resume | continuation, not original prompt
+id: E1
+title: resume sends a continuation message, not the original prompt
+requirements: [R-RES-1]
+given:
+  scripts:
+    se1: [{ toolCall: { name: effect, args: { key: a } } }, { http: { status: 503 } }, { reply: "fin" }]
+when:
+  - spawn: { prompt: "⟦script:se1⟧ E1-ORIGINAL-TASK" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - mark: beforeResume
+  - spawn: { resume: $child }
+then:
+  # kills M10: omitting the continuation leaves the original task as the last user message
+  - requests:
+      {
+        script: se1,
+        since: beforeResume,
+        count: 1,
+        index: -1,
+        lastUserNotContains: "E1-ORIGINAL-TASK",
+        anyMessage: { role: user, matches: '^(?![\s\S]*E1-ORIGINAL-TASK)[\s\S]*\S[\s\S]*$$' },
+      }
+  - lastToolResult: { isError: false, tag: none, contains: "fin" }
+  - requests: { script: se1, count: 3 }
+  # Retained pre-resume history still contains the original prompt.
+  - requests: { script: se1, since: beforeResume, index: -1, anyMessage: { role: user, contains: "E1-ORIGINAL-TASK" } }

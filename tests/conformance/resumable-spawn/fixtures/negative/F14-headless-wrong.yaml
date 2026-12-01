@@ -1,0 +1,9 @@
+id: F14N-headless-wrong
+title: NEGATIVE — claiming hasUI:true while headless fails
+requirements: [R-REG-1]
+given:
+  ui: { present: false }
+when:
+  - llmTool: { name: hasui }
+then:
+  - lastToolResult: { contains: "hasUI:true" }

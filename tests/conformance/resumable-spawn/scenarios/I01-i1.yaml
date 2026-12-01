@@ -1,0 +1,34 @@
+id: I1
+title: I1 restart conformance
+tier: host
+requirements:
+  - R-RST-1
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    i1:
+      - crashParent
+when:
+  - spawn:
+      prompt: ⟦script:i1⟧ crash
+      background: bg
+  - waitFor:
+      openStreams: 1
+  - crash: {}
+  - join: bg
+  - mark: restartMark
+  - restart:
+      reason: startup
+then:
+  # kills M3: a crash before prompt completion leaves no started event to report if it was appended too late
+  - notifications:
+      since: restartMark
+      contains:
+        - text: unfinished
+  - store:
+      count: 1
+  - noRequests:
+      since: restartMark

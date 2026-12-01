@@ -1,0 +1,11 @@
+id: F18N-global-outage
+title: NEGATIVE — an unscoped outage also kills the parent's post-tool request (parent prompt failed)
+requirements: [R-CLS-1]
+given:
+  scripts:
+    s1: [{ toolCall: { name: effect, args: { key: k1, sideEffect: "outage:http" } } }, { reply: never }]
+  allowUnconsumed: [s1]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - parentRequests: { count: 2 }

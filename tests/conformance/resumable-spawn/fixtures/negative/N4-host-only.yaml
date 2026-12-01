@@ -1,0 +1,12 @@
+id: N4-host-only
+title: Host-tier scenario is explicitly skipped by the in-process adapter
+tier: host
+requirements: [R-RST-1]
+given:
+  scripts:
+    s1: [{ reply: "x" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+  - crash: {}
+then:
+  - noRequests: { script: s1, since: nomark }

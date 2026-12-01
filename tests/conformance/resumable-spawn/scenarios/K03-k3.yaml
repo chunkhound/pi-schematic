@@ -1,0 +1,23 @@
+id: K3
+title: K3 isolation and retention
+tier: core
+requirements:
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    k3:
+      - hang
+when:
+  - spawn:
+      prompt: ⟦script:k3⟧ new
+      background: bg
+  - waitFor:
+      openStreams: 1
+  - newSession: {}
+  - join: bg
+then:
+  - store:
+      count: 1

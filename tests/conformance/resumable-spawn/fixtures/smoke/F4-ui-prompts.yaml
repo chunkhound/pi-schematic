@@ -1,0 +1,11 @@
+id: F4-ui-prompts
+title: uiPrompts count/each/any record confirm dialogs shown to the user
+requirements: [R-ACK-1]
+given:
+  ui: { present: true, confirmAnswer: yes }
+  parent: { tools: [ask] }
+when:
+  - llmTool: { name: ask, args: { title: "Proceed?", message: "really do it" } }
+then:
+  - uiPrompts: { count: 1, each: { titleContains: "Proceed" }, any: { messageContains: "really" } }
+  - lastToolResult: { contains: "answer:yes" }

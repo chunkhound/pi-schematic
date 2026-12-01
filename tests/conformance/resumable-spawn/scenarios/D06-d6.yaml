@@ -1,0 +1,13 @@
+# D6 | core | success | **no tag line** (zero regex matches)
+id: D6
+title: a successful child result carries no tag line, here or in the parent's next request
+requirements: [R-MSG-4, R-SUC-1]
+given:
+  scripts:
+    sd6: [{ reply: "plain success text" }]
+when:
+  - spawn: { prompt: "⟦script:sd6⟧ D6 task" }
+then:
+  - lastToolResult: { isError: false, tag: none, contains: "plain success text", notContains: "[spawn disposition=" }
+  - parentRequests: { count: 2, noMessage: { matches: "\\[spawn disposition=\\w+ child=[\\w.-]+\\]" } }
+  - ledger: { events: [started, succeeded] }

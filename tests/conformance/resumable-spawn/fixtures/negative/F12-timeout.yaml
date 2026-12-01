@@ -1,0 +1,11 @@
+id: F12N-timeout
+title: NEGATIVE — a hanging child hits the scenario timeout; the runner must tear everything down
+requirements: [R-SUC-1]
+timeoutMs: 600
+given:
+  scripts:
+    s1: [hang]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - effects: { equals: [] }

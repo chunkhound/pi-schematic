@@ -63,6 +63,9 @@ import {
 } from "./notifications.js";
 import { clampThinkingLevel, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { registerSpawnTool } from "./spawn/index.js";
+import { registerSpawnAckCommand } from "./spawn/ack.js";
+import { announceUnfinishedChildren } from "./spawn/report.js";
+import { isMutant } from "./spawn/mutant.js";
 import { registerModelGroupsCommand } from "./model-groups/command.js";
 import { resolveSpawnModelRoute, SpawnRouteError } from "./model-groups/router.js";
 import { registerModelGroupAutocomplete } from "./model-groups/autocomplete.js";
@@ -580,6 +583,7 @@ export default function (pi: ExtensionAPI): void {
 	// ── Register commands ───────────────────────────────────────────
 	registerHandoffCommand(pi, state);
 	registerModelGroupsCommand(pi, state);
+	registerSpawnAckCommand(pi);
 
 	// ── Register prompt sections (render order = registration order) ──
 	const promptSections = createPromptSectionRegistry();
@@ -954,6 +958,13 @@ export default function (pi: ExtensionAPI): void {
 
 		rehydrateReadonlyState(ctx);
 		updateIndicators(ctx, state);
+		// Synchronous and local: no model request may follow from a restart report.
+		if (event.reason !== "new") {
+			announceUnfinishedChildren(ctx);
+			if (isMutant("M9")) {
+				pi.sendUserMessage("Report unfinished spawn children.");
+			}
+		}
 	});
 
 	// ── session_tree: invalidate branch-local handoff work, rehydrate the
@@ -972,6 +983,7 @@ export default function (pi: ExtensionAPI): void {
 		ensureNotebookToolsActive(pi);
 		rehydrateReadonlyState(ctx);
 		updateIndicators(ctx, state);
+		announceUnfinishedChildren(ctx);
 	});
 
 	// ── update TUI indicators after each turn ───────────────────────

@@ -1,0 +1,10 @@
+id: N2-exhausted-script
+title: NEGATIVE — the child needs more steps than scripted; the runner must fail on exhaustion
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ toolCall: { name: effect, args: { key: k1 } } }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - effects: { equals: [k1] }

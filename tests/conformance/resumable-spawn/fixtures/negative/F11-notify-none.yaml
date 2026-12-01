@@ -1,0 +1,9 @@
+id: F11N-notify-none
+title: NEGATIVE — asserting no notifications after a notify-emitting command fails
+requirements: [R-REG-1]
+given:
+  ui: { present: true }
+when:
+  - command: { name: readonly }
+then:
+  - notifications: { none: true }

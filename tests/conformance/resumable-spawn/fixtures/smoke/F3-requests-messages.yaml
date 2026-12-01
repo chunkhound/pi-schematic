@@ -1,0 +1,15 @@
+id: F3-requests-messages
+title: anyMessage/noMessage see tool results in the child request (any role)
+requirements: [R-RES-2]
+given:
+  scripts:
+    s1: [{ toolCall: { name: effect, args: { key: k1 } } }, { reply: "done" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ work" }
+then:
+  - requests: { script: s1, anyMessage: { role: tool, contains: "ok:k1" } }
+  - requests: { script: s1, anyMessage: { matches: "^ok:k\\d$" } }
+  - requests: { script: s1, anyMessage: { role: user, contains: "work" } }
+  - requests: { script: s1, noMessage: { contains: "never-appears" } }
+  - requests: { script: s1, noMessage: { role: tool, contains: "work" } }
+  - parentRequests: { anyMessage: { role: tool, contains: "done" } }

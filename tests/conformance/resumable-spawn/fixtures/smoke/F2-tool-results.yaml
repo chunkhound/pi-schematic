@@ -1,0 +1,14 @@
+id: F2-tool-results
+title: toolResults count/each/any over all results and over a background step
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ reply: "alpha" }]
+    s2: [{ reply: "beta" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go", background: bg }
+  - join: bg
+  - spawn: { prompt: "⟦script:s2⟧ go" }
+then:
+  - toolResults: { of: all, count: 2, each: { isError: false, tag: none }, any: { contains: beta } }
+  - toolResults: { of: bg, count: 1, each: { contains: alpha, isError: false } }

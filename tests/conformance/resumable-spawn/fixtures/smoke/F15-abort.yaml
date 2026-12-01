@@ -1,0 +1,12 @@
+id: F15-abort
+title: abort step cancels the parent turn and the hanging child; this is not a scenario failure
+requirements: [R-CLS-2]
+given:
+  scripts: { s1: [hang] }
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go", background: bg }
+  - waitFor: { openStreams: 1 }
+  - abort: {}
+  - join: bg
+then:
+  - requests: { script: s1, count: 1 }

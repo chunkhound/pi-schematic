@@ -1,0 +1,14 @@
+id: F16-mark-norequests
+title: noRequests/requests honour `since` marks; no script = zero requests of ANY kind (parent included)
+requirements: [R-RES-2]
+given:
+  scripts: { s1: [{ reply: "one" }] }
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+  - mark: m
+then:
+  - noRequests: { since: m }
+  - noRequests: { since: m, script: s1 }
+  - requests: { script: s1, since: m, count: 0 }
+  - parentRequests: { since: m, count: 0 }
+  - parentRequests: { count: 2 }

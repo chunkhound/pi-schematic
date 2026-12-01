@@ -41,7 +41,7 @@ export default defineConfig({
 			{
 				test: {
 					name: "unit",
-					include: ["tests/unit/**/*.test.ts"],
+					include: ["tests/unit/**/*.test.ts", "tests/fake-llm/**/*.test.ts", "tests/conformance/resumable-spawn/runner.test.ts"],
 					testTimeout: 30_000,
 					hookTimeout: 30_000,
 				},
@@ -53,6 +53,23 @@ export default defineConfig({
 					// 0 disables the timeout: an e2e test or hook bounds its own waits.
 					testTimeout: 0,
 					hookTimeout: 0,
+				},
+			},
+			{
+				test: {
+					name: "conformance",
+					include: ["tests/conformance/resumable-spawn/conformance.test.ts"],
+					testTimeout: 30_000,
+					hookTimeout: 30_000,
+				},
+			},
+			{
+				test: {
+					name: "conformance-host",
+					include: ["tests/conformance/resumable-spawn/conformance.test.ts"],
+					env: { CONFORMANCE_ADAPTER: "host" },
+					testTimeout: 120_000,
+					hookTimeout: 120_000,
 				},
 			},
 		],

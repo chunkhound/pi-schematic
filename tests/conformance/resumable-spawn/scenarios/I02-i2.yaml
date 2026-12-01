@@ -1,0 +1,42 @@
+id: I2
+title: I2 restart conformance
+tier: host
+requirements:
+  - R-RST-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    i2a:
+      - http:
+          status: 503
+    i2b:
+      - http:
+          status: 429
+          code: insufficient_quota
+when:
+  - spawn:
+      prompt: ⟦script:i2a⟧ eligible
+  - spawn:
+      prompt: ⟦script:i2b⟧ blocked
+  # Leave one safe default reply for an erroneous startup model call: kill by
+  # noRequests, not a provider SCRIPT_EXHAUSTED error inside session_start.
+  - prompt:
+      text: prepare a local-only restart
+      script:
+        - reply: prepared
+        - reply: "served only if startup reporting contacts the model"
+  - crash: {}
+  - mark: restartMark
+  - restart:
+      reason: startup
+then:
+  # kills M9: startup disposition reporting is local and cannot make a model request
+  - noRequests:
+      since: restartMark
+  - notifications:
+      since: restartMark
+      contains:
+        - text: resumeEligible
+        - text: remediationRequired

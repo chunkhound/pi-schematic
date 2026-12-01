@@ -1,0 +1,64 @@
+id: J5
+title: J5 fake-server recovery journey
+requirements:
+  - R-CLS-1
+  - R-RES-1
+  - R-RES-2
+  - R-RES-3
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    j5:
+      - toolCall:
+          name: effect
+          args:
+            key: j5
+      - hang
+      - reply: done
+when:
+  - spawn:
+      prompt: ⟦script:j5⟧ journey
+      background: bg
+  - waitFor:
+      openStreams: 1
+  - capture:
+      var: child
+      from: ledger[0].childId
+  - abort: {}
+  - join: bg
+  # kills M17: abort after a completed effect is still resumeEligible, never terminal
+  - expect:
+      ledger:
+        child: $child
+        events: [started, "failed:resumeEligible"]
+  # D7: the aborted child-run result carries exactly one resumeEligible tag naming the child
+  - expect:
+      toolResults:
+        of: bg
+        count: 1
+        each:
+          isError: true
+          tag: exactlyOne
+          contains: "[spawn disposition=resumeEligible child=$child]"
+  - spawn:
+      resume: $child
+then:
+  - effects:
+      equals:
+        - j5
+  - ledger:
+      child: $child
+      events:
+        - started
+        - failed:resumeEligible
+        - resumed
+        - succeeded
+  - store:
+      child: $child
+      exists: true
+  - requests:
+      script: j5
+      count: 3

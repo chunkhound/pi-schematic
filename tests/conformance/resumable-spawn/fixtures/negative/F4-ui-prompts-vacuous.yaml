@@ -1,0 +1,10 @@
+id: F4N-vacuous
+title: NEGATIVE — `each` over no prompts must not pass vacuously
+requirements: [R-ACK-1]
+given:
+  scripts:
+    s1: [{ reply: "x" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - uiPrompts: { each: { titleContains: "anything" } }

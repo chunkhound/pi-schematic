@@ -1,0 +1,10 @@
+id: F6N-unknown
+title: NEGATIVE — setParentTools naming an unknown tool aborts the scenario
+requirements: [R-CFG-1]
+given:
+  scripts:
+    s1: [{ reply: "x" }]
+when:
+  - setParentTools: [no-such-tool]
+then:
+  - effects: { equals: [] }

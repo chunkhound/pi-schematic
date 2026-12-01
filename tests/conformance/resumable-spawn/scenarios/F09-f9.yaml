@@ -1,0 +1,21 @@
+# F9 | core | another parent child | refused scoped
+id: F9
+title: a child created by another parent session is refused as unknown to this parent
+requirements: [R-REJ-1, R-KEEP-1, R-MSG-5]
+given:
+  scripts:
+    sf9: [{ http: { status: 503 } }, { reply: "must not be served" }]
+  allowUnconsumed: [sf9]
+when:
+  - spawn: { prompt: "⟦script:sf9⟧ F9 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - newSession: {}
+  - mark: m
+  - spawn: { resume: $child }
+then:
+  - lastToolResult: { isError: true, contains: $child, tag: none }
+  - noRequests: { script: sf9, since: m }
+  # the other parent's artifact is retained and unmodified; this parent's ledger has nothing
+  - store: { child: $child, exists: true }
+  - store: { count: 1 }
+  - ledger: { empty: true }

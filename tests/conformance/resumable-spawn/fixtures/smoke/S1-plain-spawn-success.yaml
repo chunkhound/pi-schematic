@@ -1,0 +1,15 @@
+id: S1-plain-spawn-success
+title: Plain spawn returns the child's text and carries no D7 tag line
+requirements: [R-SUC-1, R-MSG-4]
+given:
+  parent: { persisted: true, model: fake/fake-a }
+  scripts:
+    s1: [{ reply: "child says hello" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ do the work" }
+then:
+  - lastToolResult: { isError: false, tag: none, contains: "child says hello" }
+  - requests: { script: s1, count: 1, lastUserContains: "do the work" }
+  - parentRequests: { count: 2 }
+  - effects: { equals: [] }
+  - notifications: { none: true }

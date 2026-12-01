@@ -1,0 +1,27 @@
+# F8 | core | same id concurrently | one runs; other in-progress; one request
+id: F8
+matrix:
+  case:
+    - { name: http, step: { http: { status: 503 } } }
+    - { name: socket, step: refuse }
+title: two concurrent resumes of the same child run once; the other is rejected as in progress
+requirements: [R-REJ-1, R-RES-3, R-MSG-5]
+given:
+  scripts:
+    sf8: ["${case.step}", { slow: { ms: 600, then: { reply: "f8-resumed-ok" } } }, { slow: { ms: 600, then: { reply: "erroneous second resume" } } }]
+  allowUnconsumed: [sf8]
+when:
+  - spawn: { prompt: "⟦script:sf8⟧ F8 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - mark: m
+  - parallel:
+      - spawn: { resume: $child }
+      - spawn: { resume: $child }
+then:
+  # kills M6: without the lock both reopened sessions send requests (second reply is armed, not exhausted)
+  - requests: { script: sf8, since: m, count: 1 }
+  # kills M6: even if pi rejects a shared-session reentrant prompt, an extra resumed/failure event is forbidden
+  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, succeeded] }
+  - toolResults: { of: all, any: { isError: false, contains: "f8-resumed-ok" } }
+  - toolResults: { of: all, any: { isError: true, contains: $child, tag: none } }
+  - store: { count: 1 }

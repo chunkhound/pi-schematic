@@ -1,0 +1,40 @@
+id: I4
+title: I4 restart conformance
+tier: host
+requirements:
+  - R-RST-1
+  - R-RES-2
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    i4:
+      - toolCall:
+          name: effect
+          args:
+            key: i4
+      - crashParent
+      - reply: done
+when:
+  - spawn:
+      prompt: ⟦script:i4⟧ crash
+      background: bg
+  - waitFor:
+      requests: 2
+      script: i4
+  - crash: {}
+  - join: bg
+  - capture:
+      var: child
+      from: store[0].childId
+  - restart:
+      reason: startup
+  - spawn:
+      resume: $child
+then:
+  - effects:
+      equals:
+        - i4
+  - store:
+      count: 1

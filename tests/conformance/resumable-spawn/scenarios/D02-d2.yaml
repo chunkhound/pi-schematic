@@ -1,0 +1,17 @@
+# D2 | core | remediation | exactly one valid tag; `remediationRequired`; action required; no `spawn({ resume`
+# (D7 text: `The user must resolve billing, then run /spawn-ack <id>. Do not retry.`)
+id: D2
+title: remediationRequired content has one valid tag, names the user action and gives no resume instruction
+requirements: [R-MSG-1, R-MSG-4]
+given:
+  scripts:
+    sd2: [{ http: { status: 429, code: insufficient_quota } }]
+when:
+  - spawn: { prompt: "⟦script:sd2⟧ D2 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  # kills M19: tag missing/malformed on the remediation disposition
+  - lastToolResult: { isError: true, tag: { disposition: remediationRequired, childId: $child, ownLine: true } }
+  # kills M11: remediation must require acknowledgement, never instruct an LLM to resume.
+  - lastToolResult: { contains: "The user must resolve billing, then run /spawn-ack $child. Do not retry.", notMatches: "\\b[Rr]esume\\b" }
+  - requests: { script: sd2, count: 1 }

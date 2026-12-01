@@ -1,0 +1,29 @@
+id: I7
+title: I7 restart conformance
+tier: host
+requirements:
+  - R-RST-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    i7:
+      - crashParent
+when:
+  - spawn:
+      prompt: ⟦script:i7⟧ inactive
+      background: bg
+  - waitFor:
+      openStreams: 1
+  - navigateBranch: other-branch
+  - crash: {}
+  - join: bg
+  - mark: restartMark
+  - restart:
+      reason: startup
+then:
+  - notifications:
+      none: true
+  - noRequests:
+      since: restartMark

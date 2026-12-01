@@ -13,14 +13,14 @@
  * run that started outside every step.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { RpcClient, type RpcClientOptions, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { asPromise } from "../../as-promise.js";
-import { piManifestPath } from "../../pi-packages.mjs";
+import { PI_CLI_PATH, PI_ISOLATION_ARGS, assertExtensionCommands, piPathEnv, removeTempRoot } from "../pi-cli.js";
 import {
 	isJsonObject,
 	parseBarrierReport,
@@ -39,13 +39,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const SCHEMATIC_ENTRY = resolve(HERE, "..", "..", "index.ts");
 const PROBE_ENTRY = resolve(HERE, "real-host-probe.ts");
 const CHILD_PROBE_ENTRY = resolve(HERE, "real-host-child-probe.ts");
-// The CLI is the file pi's manifest declares as `bin.pi`, the one the `pi` command runs.
-const PI_MANIFEST: unknown = JSON.parse(readFileSync(piManifestPath, "utf8"));
-const PI_BIN = isJsonObject(PI_MANIFEST) && isJsonObject(PI_MANIFEST.bin) ? PI_MANIFEST.bin.pi : undefined;
-if (typeof PI_BIN !== "string") {
-	throw new Error(`No string bin.pi in pi's manifest at ${piManifestPath}.`);
-}
-const CLI_PATH = resolve(dirname(piManifestPath), PI_BIN);
 const REQUIRED_COMMANDS = ["handoff", "notebook", "readonly", PROBE_COMMAND.barrier];
 
 /** Barrier waits one host may make, its `close()` included; a test that needs more fails. */
@@ -128,15 +121,6 @@ interface RealHostSettings {
 
 export interface RealHostOptions {
 	settings?: RealHostSettings;
-}
-
-function pathEnv(): Record<string, string> {
-	const key = Object.keys(process.env).find((name) => name.toUpperCase() === "PATH");
-	if (key === undefined) {
-		throw new Error("No PATH variable in the test environment");
-	}
-	const current = process.env[key];
-	return { [key]: current !== undefined && current !== "" ? `${dirname(process.execPath)}${delimiter}${current}` : dirname(process.execPath) };
 }
 
 function requireString(event: RpcEvent, field: string): string {
@@ -252,8 +236,8 @@ export class RealHost {
 	}
 
 	static async start(options: RealHostOptions = {}): Promise<RealHost> {
-		if (!existsSync(CLI_PATH)) {
-			throw new Error(`pi CLI not found at ${CLI_PATH}`);
+		if (!existsSync(PI_CLI_PATH)) {
+			throw new Error(`pi CLI not found at ${PI_CLI_PATH}`);
 		}
 		const root = mkdtempSync(join(os.tmpdir(), "pi-schematic-e2e-"));
 		return cleanupOnFailure(
@@ -278,23 +262,9 @@ export class RealHost {
 						retry: { enabled: false, ...options.settings?.retry },
 					}),
 				);
-				const args = [
-					"--no-extensions",
-					"--no-skills",
-					"--no-prompt-templates",
-					"--no-themes",
-					"--no-context-files",
-					"--no-approve",
-					"--offline",
-					"--session-dir",
-					sessionsDir,
-					"-e",
-					SCHEMATIC_ENTRY,
-					"-e",
-					PROBE_ENTRY,
-				];
+				const args = [...PI_ISOLATION_ARGS, "--session-dir", sessionsDir, "-e", SCHEMATIC_ENTRY, "-e", PROBE_ENTRY];
 				const clientOptions: RpcClientOptions = {
-					cliPath: CLI_PATH,
+					cliPath: PI_CLI_PATH,
 					cwd: projectDir,
 					provider: PROBE_PROVIDER,
 					model: PROBE_MODEL_ID,
@@ -306,7 +276,7 @@ export class RealHost {
 						[PROBE_LOG_ENV_VAR]: logPath,
 						FORCE_COLOR: "0",
 						NODE_OPTIONS: "",
-						...pathEnv(),
+						...piPathEnv(),
 					},
 					args,
 				};
@@ -314,7 +284,7 @@ export class RealHost {
 				return new RealHost(root, logPath, client, events);
 			},
 			() => {
-				removeRoot(root);
+				removeTempRoot(root);
 			},
 		);
 	}
@@ -414,7 +384,7 @@ export class RealHost {
 					() => this.client.stop(),
 				),
 			() => {
-				removeRoot(this.root);
+				removeTempRoot(this.root);
 			},
 		);
 		return this.closing;
@@ -593,20 +563,11 @@ async function startClient(options: RpcClientOptions): Promise<{ client: RpcClie
 	await cleanupOnFailure(
 		async () => {
 			await client.start();
-			const commands = await client.getCommands();
-			const names = new Set(commands.filter((command) => command.source === "extension").map((command) => command.name));
-			const missing = REQUIRED_COMMANDS.filter((name) => !names.has(name));
-			if (missing.length > 0) {
-				throw new Error(`pi started without extension commands ${missing.join(", ")}. Stderr: ${client.getStderr()}`);
-			}
+			await assertExtensionCommands(client, REQUIRED_COMMANDS);
 		},
 		() => client.stop(),
 	);
 	return { client, events };
-}
-
-function removeRoot(root: string): void {
-	rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
 /** The members of a Vitest test context `withRealHost` uses. */

@@ -1,0 +1,7 @@
+id: F13N-unknown-command
+title: NEGATIVE — an unregistered slash command fails the scenario (not silently sent to the LLM)
+requirements: [R-REG-1]
+when:
+  - command: { name: unknown-command }
+then:
+  - effects: { equals: [] }

@@ -1,0 +1,14 @@
+id: F7-matrix
+matrix:
+  case:
+    - { name: one, word: alpha }
+    - { name: two, word: beta }
+title: matrix expands per case with ${case.*} substitution
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ reply: "word-${case.word}" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - lastToolResult: { contains: "word-${case.word}", notContains: "word-zzz" }

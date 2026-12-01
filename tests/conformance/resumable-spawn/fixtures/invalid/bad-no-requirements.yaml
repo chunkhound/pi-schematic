@@ -1,0 +1,3 @@
+id: bad
+when: [{ spawn: { prompt: x } }]
+then: [{ effects: { equals: [] } }]

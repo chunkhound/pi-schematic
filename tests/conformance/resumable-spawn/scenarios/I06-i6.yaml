@@ -1,0 +1,46 @@
+id: I6
+title: I6 restart conformance
+tier: host
+requirements:
+  - R-RST-1
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    # The child's final reply is complete and saved; the host effect probe then holds that session at agent_end
+    # (marker in the reply), so the spawn tool has not yet recorded success when the parent is killed.
+    i6:
+      - reply: done HOLD-AFTER-REPLY
+when:
+  - spawn:
+      prompt: ⟦script:i6⟧ success boundary
+      background: bg
+  - waitFor:
+      effect: held-after-reply
+  - expect:
+      requests:
+        script: i6
+        count: 1
+  - expect:
+      ledger:
+        events: [started]
+  - crash: {}
+  - join: bg
+  - mark: restartMark
+  - restart:
+      reason: startup
+  - capture:
+      var: child
+      from: store[0].childId
+then:
+  - store:
+      child: $child
+      exists: true
+  - notifications:
+      since: restartMark
+      contains:
+        - text: unfinished
+  - noRequests:
+      since: restartMark

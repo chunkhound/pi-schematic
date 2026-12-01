@@ -1,0 +1,14 @@
+id: F1-expect-step
+title: inline `expect` step asserts mid-scenario, with $var substitution
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ reply: "hello-inline" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+  - capture: { var: txt, from: lastToolResult.text }
+  - expect: { lastToolResult: { contains: "hello-inline" } }
+  - expect: { lastToolResult: { contains: "$txt" } }
+  - expect: { effects: { equals: [] } }
+then:
+  - lastToolResult: { isError: false }

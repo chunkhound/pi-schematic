@@ -1,0 +1,45 @@
+id: K7
+title: K7 isolation and retention
+tier: core
+requirements:
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    k7failed: [{ http: { status: 503 } }]
+    k7:
+      - hang
+when:
+  - spawn:
+      prompt: ⟦script:k7failed⟧ failed child retained across new
+  - capture:
+      var: failedChild
+      from: ledger[0].childId
+  - spawn:
+      prompt: ⟦script:k7⟧ new
+      background: bg
+  - waitFor:
+      openStreams: 1
+  - capture:
+      var: child
+      from: ledger[-1].childId
+  - newSession: {}
+  - join: bg
+then:
+  # kills M13: failure cleanup OR /new cleanup must not lose either of the two artifacts
+  - store:
+      count: 2
+  - store:
+      child: $child
+      exists: true
+  - store:
+      child: $failedChild
+      exists: true
+  - requests:
+      script: k7
+      count: 1
+  - requests:
+      script: k7failed
+      count: 1

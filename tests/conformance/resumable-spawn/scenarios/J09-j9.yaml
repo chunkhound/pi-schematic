@@ -1,0 +1,58 @@
+id: J9
+title: J9 fake-server recovery journey
+requirements:
+  - R-CLS-1
+  - R-RES-1
+  - R-RES-2
+  - R-RES-3
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    j9a:
+      - http:
+          status: 503
+      - reply: a done
+    j9b:
+      - http:
+          status: 503
+      - reply: b done
+when:
+  - spawn:
+      prompt: ⟦script:j9a⟧ journey
+  - capture:
+      var: a
+      from: lastToolResult.tag.childId
+  - spawn:
+      prompt: ⟦script:j9b⟧ journey
+  - capture:
+      var: b
+      from: lastToolResult.tag.childId
+  - parallel:
+      - spawn:
+          resume: $a
+      - spawn:
+          resume: $b
+then:
+  - ledger:
+      child: $a
+      includes:
+        - started
+        - failed:resumeEligible
+        - resumed
+        - succeeded
+  - ledger:
+      child: $b
+      includes:
+        - started
+        - failed:resumeEligible
+        - resumed
+        - succeeded
+  - requests:
+      script: j9a
+      count: 2
+  - requests:
+      script: j9b
+      count: 2

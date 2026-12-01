@@ -1,0 +1,393 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chunkhound.dev/pi-schematic/resumable-spawn/scenario.schema.json",
+  "title": "Resumable-spawn conformance scenario",
+  "type": "object",
+  "required": ["id", "requirements", "when", "then"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(\\[[A-Za-z0-9._-]+\\])?$" },
+    "title": { "type": "string" },
+    "requirements": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^R-[A-Z]+-[0-9]+$" } },
+    "tier": { "enum": ["core", "host"] },
+    "timeoutMs": { "type": "integer", "minimum": 1 },
+    "matrix": {
+      "type": "object",
+      "required": ["case"],
+      "additionalProperties": false,
+      "properties": {
+        "case": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "type": "string" }, "step": {}, "expectDisposition": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "given": { "$ref": "#/$defs/given" },
+    "when": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } },
+    "then": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/assertion" } }
+  },
+  "$defs": {
+    "strList": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
+    "strArray": { "type": "array", "items": { "type": "string" } },
+    "empty": { "anyOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false }] },
+    "ui": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "present": { "type": "boolean" }, "confirmAnswer": { "enum": ["yes", "no", "none"] } }
+    },
+    "toolCallSpec": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": { "name": { "type": "string", "minLength": 1 }, "args": {} }
+    },
+    "fakeStep": {
+      "anyOf": [
+        { "enum": ["empty", "refuse", "malformed", "hang", "crashParent"] },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "reply": { "type": "string" },
+            "toolCall": { "$ref": "#/$defs/toolCallSpec" },
+            "toolCalls": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/toolCallSpec" } },
+            "empty": { "const": true },
+            "refuse": { "const": true },
+            "malformed": { "const": true },
+            "hang": { "const": true },
+            "crashParent": { "const": true },
+            "http": {
+              "type": "object",
+              "required": ["status"],
+              "additionalProperties": false,
+              "properties": {
+                "status": { "type": "integer", "minimum": 100 },
+                "code": { "type": "string" },
+                "message": { "type": "string" },
+                "retryAfter": { "type": "number", "minimum": 0 }
+              }
+            },
+            "dropAfter": {
+              "type": "object",
+              "required": ["text", "chunks"],
+              "additionalProperties": false,
+              "properties": { "text": { "type": "string" }, "chunks": { "type": "integer", "minimum": 0 } }
+            },
+            "noFinish": { "type": "object", "required": ["text"], "additionalProperties": false, "properties": { "text": { "type": "string" } } },
+            "slow": {
+              "type": "object",
+              "required": ["ms", "then"],
+              "additionalProperties": false,
+              "properties": { "ms": { "type": "number", "minimum": 0 }, "then": { "$ref": "#/$defs/fakeStep" } }
+            }
+          }
+        }
+      ]
+    },
+    "fakeSteps": { "type": "array", "items": { "$ref": "#/$defs/fakeStep" } },
+    "given": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "parent": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "persisted": { "type": "boolean" }, "model": { "type": "string", "pattern": "^[^/]+/.+$" }, "tools": { "$ref": "#/$defs/strArray" } }
+        },
+        "scripts": { "type": "object", "additionalProperties": { "$ref": "#/$defs/fakeSteps" } },
+        "allowUnconsumed": { "$ref": "#/$defs/strArray" },
+        "defaultScript": { "$ref": "#/$defs/fakeSteps" },
+        "ui": { "$ref": "#/$defs/ui" },
+        "modelAvailability": { "type": "object", "additionalProperties": { "type": "boolean" } },
+        "groups": { "type": "object", "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string" } } },
+        "retries": {
+          "type": "object",
+          "required": ["enabled"],
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "maxRetries": { "type": "integer", "minimum": 0 },
+            "providerMaxRetries": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "spawnArgs": { "type": "object", "properties": { "background": { "type": "string" } } },
+    "llmTool": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": { "name": { "type": "string", "minLength": 1 }, "args": { "type": "object" }, "background": { "type": "string" } }
+    },
+    "step": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "spawn": { "$ref": "#/$defs/spawnArgs" },
+        "llmTool": { "$ref": "#/$defs/llmTool" },
+        "prompt": {
+          "type": "object",
+          "required": ["text"],
+          "additionalProperties": false,
+          "properties": { "text": { "type": "string" }, "script": { "$ref": "#/$defs/fakeSteps" }, "background": { "type": "string" } }
+        },
+        "join": { "type": "string", "minLength": 1 },
+        "waitFor": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "openStreams": { "type": "integer", "minimum": 0 },
+            "requests": { "type": "integer", "minimum": 0 },
+            "script": { "type": "string" },
+            "effect": { "type": "string", "minLength": 1 },
+            "timeoutMs": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "command": {
+          "type": "object",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": { "name": { "type": "string", "minLength": 1 }, "args": { "type": "string" }, "allowError": { "type": "boolean" } }
+        },
+        "abort": { "$ref": "#/$defs/empty" },
+        "outage": {
+          "type": "object",
+          "required": ["mode"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "enum": ["off", "http", "refuse", "hang"] },
+            "status": { "type": "integer" },
+            "body": {},
+            "scripts": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          }
+        },
+        "release": {
+          "anyOf": [
+            { "type": "null" },
+            { "type": "object", "additionalProperties": false, "properties": { "script": { "type": "string" }, "text": { "type": "string" } } }
+          ]
+        },
+        "capture": {
+          "type": "object",
+          "required": ["var", "from"],
+          "additionalProperties": false,
+          "properties": { "var": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }, "from": { "type": "string", "minLength": 1 } }
+        },
+        "expect": { "$ref": "#/$defs/assertion" },
+        "setParentTools": { "$ref": "#/$defs/strArray" },
+        "navigateBranch": { "type": "string", "minLength": 1 },
+        "mark": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+        "crash": { "$ref": "#/$defs/empty" },
+        "restart": {
+          "type": "object",
+          "required": ["reason"],
+          "additionalProperties": false,
+          "properties": { "reason": { "enum": ["startup", "resume", "reload", "fork"] } }
+        },
+        "newSession": { "$ref": "#/$defs/empty" },
+        "switchSession": { "type": "object", "required": ["to"], "additionalProperties": false, "properties": { "to": { "type": "string", "minLength": 1 } } },
+        "setReadonly": { "type": "boolean" },
+        "setModelAvailable": {
+          "type": "object",
+          "required": ["model", "available"],
+          "additionalProperties": false,
+          "properties": { "model": { "type": "string" }, "available": { "type": "boolean" } }
+        },
+        "setParentModel": { "type": "string", "pattern": "^[^/]+/.+$" },
+        "deleteArtifact": { "type": "object", "required": ["child"], "additionalProperties": false, "properties": { "child": { "type": "string" } } },
+        "ageArtifacts": {
+          "type": "object",
+          "required": ["days"],
+          "additionalProperties": false,
+          "properties": { "days": { "type": "integer", "minimum": 1 } }
+        },
+        "parallel": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "additionalProperties": false,
+            "properties": { "spawn": { "$ref": "#/$defs/spawnArgs" }, "llmTool": { "$ref": "#/$defs/llmTool" } }
+          }
+        }
+      }
+    },
+    "requestCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "since": { "type": "string", "minLength": 1 },
+        "script": { "type": "string" },
+        "count": { "type": "integer", "minimum": 0 },
+        "index": { "type": "integer" },
+        "lastUserContains": { "$ref": "#/$defs/strList" },
+        "lastUserNotContains": { "$ref": "#/$defs/strList" },
+        "toolResultContains": { "$ref": "#/$defs/strList" },
+        "anyMessage": { "$ref": "#/$defs/messageMatch" },
+        "noMessage": { "$ref": "#/$defs/messageMatch" },
+        "model": { "type": "string" },
+        "reasoningEffort": { "type": ["string", "null"] },
+        "toolsInclude": { "$ref": "#/$defs/strArray" },
+        "toolsExclude": { "$ref": "#/$defs/strArray" }
+      }
+    },
+    "toolResultMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "isError": { "type": "boolean" }, "contains": { "$ref": "#/$defs/strList" }, "tag": { "enum": ["none", "exactlyOne"] } }
+    },
+    "uiPromptMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "titleContains": { "type": "string" }, "messageContains": { "type": "string" } }
+    },
+    "messageMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "role": { "type": "string" }, "contains": { "type": "string" }, "matches": { "type": "string" } }
+    },
+    "assertion": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "effects": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": { "equals": { "$ref": "#/$defs/strArray" }, "contains": { "$ref": "#/$defs/strArray" }, "count": { "type": "integer", "minimum": 0 } }
+        },
+        "ledger": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "session": { "type": "string" },
+            "child": { "type": "string" },
+            "events": { "$ref": "#/$defs/strArray" },
+            "includes": { "$ref": "#/$defs/strArray" },
+            "empty": { "type": "boolean" }
+          }
+        },
+        "store": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": { "child": { "type": "string" }, "exists": { "type": "boolean" }, "count": { "type": "integer", "minimum": 0 } }
+        },
+        "requests": { "$ref": "#/$defs/requestCheck" },
+        "parentRequests": { "$ref": "#/$defs/requestCheck" },
+        "lastToolResult": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "isError": { "type": "boolean" },
+            "tag": {
+              "anyOf": [
+                { "enum": ["none", "exactlyOne"] },
+                {
+                  "type": "object",
+                  "required": ["disposition", "childId"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "disposition": { "enum": ["resumeEligible", "remediationRequired", "terminal"] },
+                    "childId": { "type": "string" },
+                    "ownLine": { "const": true }
+                  }
+                }
+              ]
+            },
+            "contains": { "$ref": "#/$defs/strList" },
+            "notContains": { "$ref": "#/$defs/strList" },
+            "matches": { "type": "string" },
+            "notMatches": { "type": "string" },
+            "maxLength": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "toolResults": {
+          "type": "object",
+          "required": ["of"],
+          "additionalProperties": false,
+          "properties": {
+            "of": { "type": "string" },
+            "count": { "type": "integer", "minimum": 0 },
+            "each": { "$ref": "#/$defs/toolResultMatch" },
+            "any": { "$ref": "#/$defs/toolResultMatch" }
+          }
+        },
+        "sessionList": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": { "child": { "type": "string" }, "absent": { "type": "boolean" }, "count": { "type": "integer", "minimum": 0 } }
+        },
+        "stdio": { "type": "object", "required": ["empty"], "additionalProperties": false, "properties": { "empty": { "const": true } } },
+        "notifications": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "contains": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["text"],
+                "additionalProperties": false,
+                "properties": { "level": { "enum": ["info", "warning", "error"] }, "text": { "type": "string" } }
+              }
+            },
+            "none": { "type": "boolean" },
+            "count": { "type": "integer", "minimum": 0 },
+            "since": { "type": "string", "minLength": 1 }
+          }
+        },
+        "uiPrompts": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "count": { "type": "integer", "minimum": 0 },
+            "each": { "$ref": "#/$defs/uiPromptMatch" },
+            "any": { "$ref": "#/$defs/uiPromptMatch" }
+          }
+        },
+        "parentSessionDigest": {
+          "type": "object",
+          "required": ["unchangedSince"],
+          "additionalProperties": false,
+          "properties": { "unchangedSince": { "type": "string", "minLength": 1 } }
+        },
+        "peakConcurrency": {
+          "type": "object",
+          "required": ["atLeast"],
+          "additionalProperties": false,
+          "properties": { "atLeast": { "type": "integer", "minimum": 1 } }
+        },
+        "noRequests": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "script": { "type": "string" }, "since": { "type": "string" } }
+        },
+        "anyOf": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/assertion" } }
+        }
+      }
+    }
+  }
+}

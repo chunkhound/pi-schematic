@@ -1,0 +1,17 @@
+# A3 | core | `[hang]` → inspect | `started` before request completes
+id: A3
+title: started ledger entry is written while the child request is still in flight
+requirements: [R-PER-2, R-CLS-1]
+given:
+  scripts:
+    sa3: [hang]
+when:
+  - spawn: { prompt: "⟦script:sa3⟧ A3 task", background: bg }
+  - waitFor: { openStreams: 1 }
+  # kills M3: `started` appended only after the prompt would leave the ledger empty while the stream is open
+  - expect: { ledger: { events: [started] } }
+  - abort: {}
+  - join: bg
+then:
+  - requests: { script: sa3, count: 1 }
+  - store: { count: 1 }

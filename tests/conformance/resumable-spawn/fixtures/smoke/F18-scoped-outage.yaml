@@ -1,0 +1,13 @@
+id: F18-scoped-outage
+title: outage scoped to a child script (sideEffect outage:http@s1) leaves the parent default script working
+requirements: [R-CLS-1]
+given:
+  scripts:
+    s1: [{ toolCall: { name: effect, args: { key: k1, sideEffect: "outage:http@s1" } } }, { reply: never }]
+  allowUnconsumed: [s1]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - requests: { script: s1, count: 2 }
+  - parentRequests: { count: 2 }
+  - lastToolResult: { isError: true }

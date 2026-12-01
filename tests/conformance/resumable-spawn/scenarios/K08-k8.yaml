@@ -1,0 +1,33 @@
+# K8 | core | aged artifacts, then new spawns | no TTL: old artifacts stay and still resume (D2)
+id: K8
+title: K8 aged child artifacts are never collected and remain resumable
+tier: core
+requirements:
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    k8old: [{ http: { status: 503 } }, { reply: "old child resumed" }]
+    k8done: [{ reply: "done long ago" }]
+    k8new: [{ reply: "fresh" }]
+when:
+  - spawn: { prompt: "⟦script:k8old⟧ old failing task" }
+  - capture: { var: parent, from: parentSession }
+  - capture: { var: old, from: lastToolResult.tag.childId }
+  - spawn: { prompt: "⟦script:k8done⟧ old finished task" }
+  - capture: { var: done, from: "ledger[2].childId" }
+  # ten years: any TTL or age-based cleanup would remove both artifacts
+  - ageArtifacts: { days: 3650 }
+  - spawn: { prompt: "⟦script:k8new⟧ new task" }
+  - newSession: {}
+  - expect: { store: { count: 3 } }
+  - switchSession: { to: $parent }
+  - spawn: { resume: $old }
+then:
+  - lastToolResult: { isError: false, tag: none, contains: "old child resumed" }
+  - store: { child: $old, exists: true }
+  - store: { child: $done, exists: true }
+  - store: { count: 3 }
+  - ledger: { child: $old, events: [started, "failed:resumeEligible", resumed, succeeded] }

@@ -1,0 +1,48 @@
+# Mutant gate (04-test-plan.md §8). Run: `npm run test:mutants`.
+#
+# CONTRACT (test-only, honoured by the P6 implementation):
+#   env PI_SCHEMATIC_SPAWN_MUTANT=Mx   (constant SPAWN_MUTANT_ENV in adapter.ts; exactly one id M1..M19)
+#   Unset/empty = correct behaviour. When set, the implementation injects exactly Mx's defect (§8) and nothing else.
+#   Read process.env at call time (not module load): the in-process adapter sets it around each scenario and restores it;
+#   the host adapter pins it into the pi child env. Unknown ids must be ignored (correct behaviour).
+#
+# GATE SEMANTICS, per mutant, per mapped killer scenario (matrix ids `id[name]` share their file's annotations):
+#   1. Static (exit 1 on violation): >=1 mutant (M<number>); every mutant lists >=2 distinct, existing killers; each killer
+#      file has a `# kills Mx:` comment on its own line directly above an assertion item (a `then` item or a `when`
+#      `expect` step), inside that `when:`/`then:` block. Trailing comments, comments inside a multi-line item, before a
+#      non-assertion step, outside the block, and a `# kills Mx:` in a file with no scenario mapped to Mx are errors.
+#   2. Baseline: the killer runs WITHOUT the mutant (switch force-unset). If it does not pass (feature missing pre-P6) or
+#      is skipped, that killer is "not-yet-meaningful": never counted as a kill.
+#   3. Mutant run: the killer must FAIL, and its FIRST failure must be an assertion annotated `# kills Mx:` for that mutant
+#      (runner reports firstFailure = {phase, index}; an `anyOf` counts as one assertion). A failure elsewhere (other
+#      assertion, capture/DSL error, timeout, step error, unjoined background, script exhaustion, unconsumed script) is
+#      "accident": reported, not counted. A skip under the mutant is not-yet-meaningful.
+#   4. Mutant verdict: killed (>=1 proper kill) > not-yet-meaningful (any killer not-yet-meaningful) > survived (a killer
+#      passed) > accident-only. Survivors beside a red-baseline killer stay not-yet-meaningful (killer sets may be partial,
+#      e.g. M19's D1-D3 each cover one disposition) but are printed.
+#   Exit codes: 0 = gate passed; 1 = survivor/accident-only/static error; 2 = "not yet meaningful" — NOT a pass.
+#   MUTANTS_ALLOW_PREIMPL=1 turns exit 2 into 0 only while NO mutant is killed (pure pre-implementation CI).
+#   Scenarios run serially (the switch is process-global; concurrent mutant-managed runScenario calls are refused).
+#   Env: CONFORMANCE_ADAPTER (mixed default: host-tier killers on the real pi CLI), MUTANTS_JSON=<file>, MUTANTS_ONLY=M1,M2.
+# P6 constraints from the killers: M15 = an LLM-callable tool named `spawn-ack` with args {id} (H2/H4 allow it in the parent
+#   tool list); M9 = the startup report calls the parent's model (default script holds a safe reply in I2/I3).
+mutants:
+  M1: ["F2[http]", "F2[socket]"]
+  M2: [B1, E3]
+  M3: [A3, I1]
+  M4: ["C3[teapot]", "C3[unclassified-400]"]
+  M5: [C8, C7]
+  M6: ["F8[http]", "F8[socket]"]
+  M7: [G4, G1]
+  M8: [G5, G6]
+  M9: [I3, I2]
+  M10: [E1, E2]
+  M11: [D2, "C2[quota-429]"]
+  M12: [K2, K1]
+  M13: [C5, K7]
+  M14: [K1, D4]
+  M15: [H2, H4]
+  M16: [F6, B4]
+  M17: [C6, J5]
+  M18: [H5, H6]
+  M19: ["D5[http]", "D5[socket]", D1, D2, D3]

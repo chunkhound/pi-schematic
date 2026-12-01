@@ -1,0 +1,23 @@
+# C1 | core | transient corpus | resumeEligible
+id: C1
+matrix:
+  case:
+    - { name: http503, step: { http: { status: 503 } } }
+    - { name: http500, step: { http: { status: 500 } } }
+    - { name: http429-retry-after, step: { http: { status: 429, retryAfter: 1 } } }
+    - { name: refuse, step: refuse }
+    - { name: drop-after, step: { dropAfter: { text: "partial words before the drop", chunks: 2 } } }
+    - { name: no-finish, step: { noFinish: { text: "text then clean close" } } }
+title: every transient failure class is resumeEligible
+requirements: [R-CLS-1, R-MSG-4]
+given:
+  scripts:
+    sc1: ["${case.step}"]
+when:
+  - spawn: { prompt: "⟦script:sc1⟧ C1 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  - lastToolResult: { isError: true, tag: { disposition: resumeEligible, childId: $child } }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible"] }
+  - store: { child: $child, exists: true }
+  - requests: { script: sc1, count: 1 }

@@ -1,0 +1,15 @@
+# D3 | core | terminal | exactly one valid tag; `terminal`; fresh-spawn guidance; no resume instruction
+# (D7 text: `This child cannot be resumed. Spawn a fresh child if the work is still needed.`)
+id: D3
+title: terminal content has one valid tag, fresh-spawn guidance and no resume instruction
+requirements: [R-MSG-1, R-MSG-4]
+given:
+  scripts:
+    sd3: [empty]
+when:
+  - spawn: { prompt: "⟦script:sd3⟧ D3 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  # kills M19: tag missing/malformed on the terminal disposition
+  - lastToolResult: { isError: true, tag: { disposition: terminal, childId: $child, ownLine: true } }
+  - lastToolResult: { contains: ["cannot be resumed", "fresh"], notContains: ['"resume"', "spawn({ resume", "/spawn-ack"] }

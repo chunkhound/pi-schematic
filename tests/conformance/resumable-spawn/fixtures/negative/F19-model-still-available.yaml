@@ -1,0 +1,11 @@
+id: F19N-model-still-available
+title: NEGATIVE — without setModelAvailable the group model is routable, so the spawn succeeds (expecting an error fails)
+requirements: [R-CFG-2]
+given:
+  groups: { g: ["fake/fake-b"] }
+  scripts:
+    s1: [{ reply: "ok" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go", group: g }
+then:
+  - lastToolResult: { isError: true }

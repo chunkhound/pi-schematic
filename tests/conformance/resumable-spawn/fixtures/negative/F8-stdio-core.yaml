@@ -1,0 +1,10 @@
+id: F8N-stdio-core
+title: NEGATIVE — stdio in tier core is unsupported by the in-process adapter → FAIL (not skip)
+requirements: [R-REG-1]
+given:
+  scripts:
+    s1: [{ reply: "x" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - stdio: { empty: true }

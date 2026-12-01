@@ -31,6 +31,7 @@ import { canUseOsSandbox, quoteShellArgument } from "../../os-sandbox.js";
 import { STATUS_KEY_HANDOFF } from "../../tui.js";
 import { buildNudge, MAX_HANDOFF_ATTEMPTS } from "../../watchdog.js";
 import { assertInstanceOf, assertPresent, assertString, expectPrefix, expectSuffix } from "../assertions.js";
+import { rpcChildProcess } from "../pi-cli.js";
 import {
 	cleanupOnFailure,
 	messageText,
@@ -259,7 +260,7 @@ function captureHostChildren(): ChildProcess[] {
 		// withRealHost does not close a host whose start rejected, so close it here.
 		return cleanupOnFailure(
 			() => {
-				const child: unknown = Reflect.get(host.client, "process");
+				const child = rpcChildProcess(host.client);
 				assertInstanceOf(child, ChildProcess, "the started host has a CLI process");
 				children.push(child);
 				return host;
@@ -305,7 +306,7 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 				.filter((command) => command.source === "extension" && resolve(command.sourceInfo.path) === SCHEMATIC_ENTRY)
 				.map((command) => command.name)
 				.sort();
-			expect(names).toStrictEqual(["handoff", "model-groups", "notebook", "readonly"]);
+			expect(names).toStrictEqual(["handoff", "model-groups", "notebook", "readonly", "spawn-ack"]);
 		}));
 
 	it("spawn adds the child's usage to the parent's session stats", async (t) =>
@@ -341,7 +342,8 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 			);
 			const { entries } = await host.entries();
 			const spawn = onlyResult(toolResults(entries, "spawn"), "spawn");
-			expect(spawn).toMatchObject({ isError: true, text: "Child agent produced no output." });
+			expect(spawn.isError).toBe(true);
+			expect(spawn.text).toMatch(/^Child agent ended: produced no output\.\n\[spawn disposition=terminal child=[\w.-]+\]\n/);
 
 			const stats = await host.client.getSessionStats();
 			// Two parent assistant messages report 50000 input tokens each; the child's one empty

@@ -1,0 +1,15 @@
+# E7 | core | dropAfter then reply | replay excludes broken assistant turn
+id: E7
+title: the broken assistant turn from a dropped stream is excluded on replay
+requirements: [R-RES-3, R-RES-1]
+given:
+  scripts:
+    se7: [{ dropAfter: { text: "BROKEN-PARTIAL-SENTINEL tail never sent", chunks: 2 } }, { reply: "recovered" }]
+when:
+  - spawn: { prompt: "⟦script:se7⟧ E7 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - spawn: { resume: $child }
+then:
+  - lastToolResult: { isError: false, tag: none, contains: "recovered" }
+  - requests: { script: se7, count: 2, noMessage: { contains: "BROKEN-PARTIAL" } }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, succeeded] }

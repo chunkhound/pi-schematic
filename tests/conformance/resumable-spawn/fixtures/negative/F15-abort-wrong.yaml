@@ -1,0 +1,12 @@
+id: F15N-abort-wrong
+title: NEGATIVE — after an abort, assertions still apply (child made no 2nd request)
+requirements: [R-CLS-2]
+given:
+  scripts: { s1: [hang] }
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go", background: bg }
+  - waitFor: { openStreams: 1 }
+  - abort: {}
+  - join: bg
+then:
+  - requests: { script: s1, count: 2 }

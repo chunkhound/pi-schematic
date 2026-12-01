@@ -1,0 +1,11 @@
+id: F16N-norequests-script
+title: NEGATIVE — noRequests {script, since} fails when the script was hit after the mark; requests-since counts only later ones
+requirements: [R-RES-2]
+given:
+  scripts: { s1: [{ reply: "one" }] }
+when:
+  - mark: m
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - noRequests: { since: m, script: s1 }
+  - requests: { script: s1, since: m, count: 0 }

@@ -1,0 +1,17 @@
+# B1 | core | `[reply "ok"]` → spawn | success; `[started, succeeded]`; artifact retained; **no tag line**
+id: B1
+title: successful child is ledgered started→succeeded, artifact retained, no tag line
+requirements: [R-SUC-1, R-MSG-4, R-KEEP-1]
+given:
+  scripts:
+    sb1: [{ reply: "ok" }]
+when:
+  - spawn: { prompt: "⟦script:sb1⟧ B1 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  # kills M2: deleting the child file on success removes this exact artifact
+  - store: { child: $child, exists: true }
+  - lastToolResult: { isError: false, tag: none, contains: "ok" }
+  - ledger: { child: $child, events: [started, succeeded] }
+  - store: { count: 1 }
+  - requests: { script: sb1, count: 1 }

@@ -1,0 +1,14 @@
+# C4 | core | `empty` | terminal
+id: C4
+title: a child that produces no output is terminal
+requirements: [R-CLS-1, R-MSG-4]
+given:
+  scripts:
+    sc4: [empty]
+when:
+  - spawn: { prompt: "⟦script:sc4⟧ C4 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  - lastToolResult: { isError: true, tag: { disposition: terminal, childId: $child }, notContains: ['"resume"', "/spawn-ack"] }
+  - ledger: { child: $child, events: [started, "failed:terminal"] }
+  - store: { child: $child, exists: true }

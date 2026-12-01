@@ -1,0 +1,12 @@
+id: F8N-stdio-host
+title: stdio / navigateBranch in tier host are skipped by the in-process adapter
+tier: host
+requirements: [R-REG-1]
+given:
+  scripts:
+    s1: [{ reply: "x" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+  - navigateBranch: some-id
+then:
+  - stdio: { empty: true }

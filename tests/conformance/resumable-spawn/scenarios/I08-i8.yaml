@@ -1,0 +1,38 @@
+id: I8
+title: I8 restart entry points report unfinished children
+tier: host
+requirements:
+  - R-RST-1
+matrix:
+  case:
+    - name: resume
+      reason: resume
+    - name: reload
+      reason: reload
+    - name: fork
+      reason: fork
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    i8:
+      - crashParent
+when:
+  - spawn:
+      prompt: ⟦script:i8⟧ crash
+      background: bg
+  - waitFor:
+      openStreams: 1
+  - crash: {}
+  - join: bg
+  - mark: restartMark
+  - restart:
+      reason: ${case.reason}
+then:
+  - notifications:
+      since: restartMark
+      contains:
+        - text: child
+  - noRequests:
+      since: restartMark

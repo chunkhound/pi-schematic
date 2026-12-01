@@ -1,0 +1,13 @@
+id: F7N-matrix
+matrix:
+  case:
+    - { name: ok, word: alpha }
+    - { name: bad, word: beta }
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ reply: "word-alpha" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - lastToolResult: { contains: "word-${case.word}" }

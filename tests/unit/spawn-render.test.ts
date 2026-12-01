@@ -25,7 +25,7 @@ import {
 	assertShellBackgroundPreserved,
 	createTheme,
 } from "./helpers.js";
-import { createTestHost, getToolRenderResult, type ToolRenderResult } from "./test-host.js";
+import { createTestHost, getToolRenderCall, getToolRenderResult, type ToolRenderResult } from "./test-host.js";
 import { createTestHarness, type TestHarness } from "../test-utils.js";
 
 let h: TestHarness;
@@ -80,6 +80,39 @@ test("collapsed nested spawn render shows preview and stats", async () => {
 	expect(lines).toContainEqual(expect.stringContaining("... 2 more lines"));
 	expect(lines).toContainEqual(expect.stringContaining("tok 12/34"));
 	expect(lines).toContainEqual(expect.stringContaining("trunc"));
+});
+
+test("a resumed child's view shows only the messages of the current run", async () => {
+	const state = createState();
+	const childSpawnTool = await makeChildSpawnTool(state);
+	const session = createSession([
+		{ role: "assistant", content: [{ type: "text", text: "OLD partial answer" }], stopReason: "error", errorMessage: "503 overloaded" },
+		{ role: "assistant", content: [{ type: "text", text: "NEW answer" }] },
+	]);
+	state.childSessions.set("tool-call-1", session);
+	const component = childSpawnTool.renderResult(
+		{
+			content: [{ type: "text", text: "ignored" }],
+			details: { model: "m", thinking: "low", truncated: false, outcome: "success", priorMessageCount: 1 },
+		},
+		{ expanded: false, isPartial: false },
+		theme,
+		createToolRenderContext(),
+	);
+	const text = stripAnsi(component.render(120).join("\n"));
+	expect(text).toContain("NEW answer");
+	expect(text).not.toContain("OLD partial answer");
+	expect(text).not.toContain("503 overloaded");
+});
+
+test("the spawn call line names the child being resumed", async () => {
+	const pi = await createTestHost((api) => {
+		registerSpawnTool(api, createState());
+	});
+	const renderCall = getToolRenderCall(pi, "spawn");
+	const line = (args: object) => stripAnsi(renderCall(args, theme, createToolRenderContext()).render(120).join("\n"));
+	expect(line({ resume: "abc-1" })).toContain("spawn resume abc-1");
+	expect(line({ prompt: "do it" })).toContain("spawn child");
 });
 
 test("spawn result identity formats default routed and unknown fallback", async () => {

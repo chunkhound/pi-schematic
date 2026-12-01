@@ -1,0 +1,4 @@
+id: bad2
+requirements: [R-SUC-1]
+when: [{ teleport: {} }]
+then: [{ effects: { equals: [] } }]

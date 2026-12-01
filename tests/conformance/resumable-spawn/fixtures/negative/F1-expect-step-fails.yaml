@@ -1,0 +1,11 @@
+id: F1N-expect-step-fails
+title: NEGATIVE — a failing inline expect fails the scenario even if every `then` holds
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ reply: "hello-inline" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+  - expect: { lastToolResult: { contains: "NOT-THERE-XYZ" } }
+then:
+  - lastToolResult: { isError: false }

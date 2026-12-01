@@ -1,0 +1,19 @@
+# F5 | core | remediation, no acknowledgement → resume | refused; names action; no request
+id: F5
+title: resuming a remediationRequired child without acknowledgement is refused and names the action
+requirements: [R-REJ-1, R-ACK-1, R-MSG-5]
+given:
+  ui: { present: false }
+  scripts:
+    sf5: [{ http: { status: 402, message: "billing problem" } }, { reply: "must not be served" }]
+  allowUnconsumed: [sf5]
+when:
+  - spawn: { prompt: "⟦script:sf5⟧ F5 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - mark: m
+  - spawn: { resume: $child }
+then:
+  - lastToolResult: { isError: true, contains: "/spawn-ack $child", tag: none }
+  - noRequests: { script: sf5, since: m }
+  - ledger: { child: $child, events: [started, "failed:remediationRequired"] }
+  - store: { child: $child, exists: true }

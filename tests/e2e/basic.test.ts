@@ -6,13 +6,13 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { ProcessHarness } from "./pty-harness.js";
+import { ProcessHarness, STARTUP_TIMEOUT_MS } from "./pty-harness.js";
 
 /** Start a fresh host, wait for READY, and run `run` against it; the host is closed in every case. */
 async function withHarness(run: (h: ProcessHarness) => Promise<void>): Promise<void> {
 	const h = new ProcessHarness();
 	try {
-		await expect(h.waitForText("READY")).resolves.toBeUndefined();
+		await expect(h.waitForText("READY", STARTUP_TIMEOUT_MS)).resolves.toBeUndefined();
 		await run(h);
 	} finally {
 		try {

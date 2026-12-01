@@ -1,0 +1,13 @@
+id: F20-peak-concurrency
+title: two parallel spawns overlap at the fake LLM; peakConcurrency observes it
+requirements: [R-RES-3]
+given:
+  scripts:
+    p1: [{ slow: { ms: 600, then: { reply: "one" } } }]
+    p2: [{ slow: { ms: 600, then: { reply: "two" } } }]
+when:
+  - parallel:
+      - spawn: { prompt: "⟦script:p1⟧ a" }
+      - spawn: { prompt: "⟦script:p2⟧ b" }
+then:
+  - peakConcurrency: { atLeast: 2 }

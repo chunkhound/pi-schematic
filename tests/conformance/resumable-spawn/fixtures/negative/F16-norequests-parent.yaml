@@ -1,0 +1,10 @@
+id: F16N-norequests-parent
+title: NEGATIVE — a parent (default script) request after the mark violates noRequests without script
+requirements: [R-RES-2]
+given:
+  scripts: { s1: [{ reply: "one" }] }
+when:
+  - mark: m
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - noRequests: { since: m }

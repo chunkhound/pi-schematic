@@ -1,0 +1,54 @@
+id: J10
+title: J10 fake-server recovery journey
+requirements:
+  - R-CLS-1
+  - R-RES-1
+  - R-RES-2
+  - R-RES-3
+  - R-KEEP-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    j10:
+      - hang
+      - reply: done
+when:
+  - spawn:
+      prompt: ⟦script:j10⟧ journey
+      background: bg
+  - waitFor:
+      openStreams: 1
+  - outage:
+      mode: http
+      scripts:
+        - j10
+  - crash: {}
+  - join: bg
+  - capture:
+      var: child
+      from: store[0].childId
+  - restart:
+      reason: startup
+  - outage:
+      mode: "off"
+      scripts:
+        - j10
+  - spawn:
+      resume: $child
+then:
+  - ledger:
+      child: $child
+      events:
+        - started
+        - failed:resumeEligible
+        - resumed
+        - succeeded
+  - store:
+      child: $child
+      exists: true
+  - requests:
+      script: j10
+      count: 2
+tier: host

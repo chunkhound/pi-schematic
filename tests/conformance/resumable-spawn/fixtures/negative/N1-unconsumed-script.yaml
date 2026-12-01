@@ -1,0 +1,10 @@
+id: N1-unconsumed-script
+title: NEGATIVE — a script step is never served; the runner must fail the scenario
+requirements: [R-SUC-1]
+given:
+  scripts:
+    s1: [{ reply: "only this is used" }, { reply: "never served" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ go" }
+then:
+  - lastToolResult: { isError: false }

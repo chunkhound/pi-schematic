@@ -1,0 +1,62 @@
+{
+  "dropAfter-2": {
+    "stopReason": "error",
+    "errorMessage": "terminated"
+  },
+  "empty": {
+    "stopReason": "stop",
+    "errorMessage": null
+  },
+  "hang+abort": {
+    "stopReason": "aborted",
+    "errorMessage": "Request was aborted"
+  },
+  "http-401-invalid_api_key": {
+    "stopReason": "error",
+    "errorMessage": "401: {\"message\":\"Incorrect API key provided: fake-key.\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":\"invalid_api_key\"}"
+  },
+  "http-402-billing": {
+    "stopReason": "error",
+    "errorMessage": "402: {\"message\":\"billing hard limit reached\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":null}"
+  },
+  "http-403": {
+    "stopReason": "error",
+    "errorMessage": "403: {\"message\":\"You are not allowed to access this resource\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":null}"
+  },
+  "http-418-weird": {
+    "stopReason": "error",
+    "errorMessage": "418: {\"message\":\"weird\",\"type\":\"api_error\",\"param\":null,\"code\":null}"
+  },
+  "http-429-insufficient_quota": {
+    "stopReason": "error",
+    "errorMessage": "429: {\"message\":\"You exceeded your current quota, please check your plan and billing details.\",\"type\":\"insufficient_quota\",\"param\":null,\"code\":\"insufficient_quota\"}"
+  },
+  "http-429-retry-after": {
+    "stopReason": "error",
+    "errorMessage": "429: {\"message\":\"Rate limit reached for requests\",\"type\":\"requests\",\"param\":null,\"code\":\"rate_limit_exceeded\"}"
+  },
+  "http-500": {
+    "stopReason": "error",
+    "errorMessage": "500: {\"message\":\"The server had an error while processing your request\",\"type\":\"server_error\",\"param\":null,\"code\":null}"
+  },
+  "http-503": {
+    "stopReason": "error",
+    "errorMessage": "503: {\"message\":\"The server is overloaded or not ready yet\",\"type\":\"server_error\",\"param\":null,\"code\":null}"
+  },
+  "malformed": {
+    "stopReason": "error",
+    "errorMessage": "Error reading response: malformed server-sent event JSON."
+  },
+  "noFinish": {
+    "stopReason": "error",
+    "errorMessage": "Stream ended without finish_reason"
+  },
+  "refuse": {
+    "stopReason": "error",
+    "errorMessage": "Connection error."
+  },
+  "script-exhausted": {
+    "stopReason": "error",
+    "errorMessage": "599: {\"message\":\"Script script-exhausted exhausted\",\"type\":\"script_exhausted\",\"param\":null,\"code\":\"SCRIPT_EXHAUSTED\"}"
+  }
+}

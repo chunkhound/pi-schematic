@@ -1,0 +1,20 @@
+# F6 | core | succeeded (file kept) → resume | **DECIDED refused**: `already completed` via `succeeded`; no request
+id: F6
+title: resuming a succeeded child is refused as already completed with no request
+requirements: [R-SUC-2, R-REJ-1, R-MSG-5]
+given:
+  scripts:
+    sf6: [{ reply: "done" }, { reply: "must not be served" }]
+  allowUnconsumed: [sf6]
+when:
+  - spawn: { prompt: "⟦script:sf6⟧ F6 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - expect: { store: { child: $child, exists: true } } # file kept: refusal comes from the ledger, not a missing file
+  - mark: m
+  - spawn: { resume: $child }
+then:
+  # kills M16: a resumable succeeded child would send a request and return the second reply
+  - lastToolResult: { isError: true, contains: ["already completed", $child], tag: none }
+  - noRequests: { script: sf6, since: m }
+  - ledger: { child: $child, events: [started, succeeded] }
+  - store: { child: $child, exists: true }

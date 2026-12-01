@@ -1,0 +1,21 @@
+id: G6
+title: resume uses the currently active parent tools, not the recorded tool list
+requirements: [R-CFG-1]
+given:
+  parent: { persisted: true, model: fake/fake-a, tools: [spawn, effect, hasui] }
+  scripts:
+    sg6: [{ http: { status: 503 } }, { reply: done }]
+when:
+  - spawn: { prompt: "⟦script:sg6⟧ configuration recovery" }
+  - capture: { var: child, from: "ledger[0].childId" }
+  - expect: { requests: { script: sg6, count: 1, toolsInclude: [effect, hasui], toolsExclude: [spawn] } }
+  # Keep spawn active in the parent so the resume invocation itself is valid.
+  # hasui is actually inheritable, unlike spawn (which is always removed from children).
+  - setParentTools: [spawn, effect]
+  - spawn: { resume: $child }
+then:
+  # kills M8: reusing the recorded tools incorrectly re-advertises the removed hasui probe
+  - requests: { script: sg6, index: 1, toolsExclude: [hasui, spawn], toolsInclude: [effect] }
+  - ledger: { child: $child, events: [started, "failed:resumeEligible", resumed, succeeded] }
+  - store: { child: $child, exists: true }
+  - requests: { script: sg6, count: 2 }

@@ -1,0 +1,29 @@
+id: I3
+title: I3 restart conformance
+tier: host
+requirements:
+  - R-RST-1
+given:
+  parent:
+    persisted: true
+    model: fake/fake-a
+  scripts:
+    i3:
+      - crashParent
+when:
+  - spawn:
+      prompt: ⟦script:i3⟧ crash
+      background: bg
+  - waitFor:
+      openStreams: 1
+  - crash: {}
+  - join: bg
+  - mark: restartMark
+  - restart:
+      reason: startup
+then:
+  # kills M9: reporting an unfinished child at startup must not contact any model
+  - noRequests:
+      since: restartMark
+  - parentSessionDigest:
+      unchangedSince: restartMark

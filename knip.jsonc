@@ -7,6 +7,7 @@
     "tests/e2e/test-host.ts",
     "tests/e2e/real-host-probe.ts",
     "tests/e2e/real-host-child-probe.ts",
+    "tests/conformance/resumable-spawn/probes/*.ts",
     "scripts/coverage-comment.mjs",
     "test-loader.mjs",
     "tests/typecheck/*.ts",

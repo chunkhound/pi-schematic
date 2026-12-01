@@ -1,0 +1,17 @@
+# A1 | core | `[fx(a), T]` → spawn | child artifact exists; tag childId matches
+id: A1
+title: failed child after tool work leaves a retained artifact whose id equals the tag id
+requirements: [R-PER-1, R-KEEP-1, R-MSG-4]
+given:
+  scripts:
+    sa1: [{ toolCall: { name: effect, args: { key: a } } }, { http: { status: 503 } }]
+when:
+  - spawn: { prompt: "⟦script:sa1⟧ A1 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  - lastToolResult: { isError: true, tag: { disposition: resumeEligible, childId: $child } }
+  - store: { child: $child, exists: true }
+  - store: { count: 1 }
+  - ledger: { events: [started, "failed:resumeEligible"] }
+  - effects: { equals: [a] }
+  - requests: { script: sa1, count: 2 }

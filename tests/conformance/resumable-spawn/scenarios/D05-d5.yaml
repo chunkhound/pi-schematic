@@ -1,0 +1,34 @@
+# Both matrix cases exercise ALL dispositions, so each independently kills M19
+# regardless of which single disposition loses or malforms its tag.
+id: D5
+matrix:
+  case:
+    - { name: http, eligible: { http: { status: 503 } }, remediation: { http: { status: 429, code: insufficient_quota } } }
+    - { name: socket, eligible: refuse, remediation: { http: { status: 401, code: invalid_api_key } } }
+title: every disposition has one exact tag line which reaches the next parent request
+requirements: [R-MSG-2, R-MSG-4]
+given:
+  scripts:
+    sd5e: ["${case.eligible}"]
+    sd5r: ["${case.remediation}"]
+    sd5t: [empty]
+when:
+  - spawn: { prompt: "⟦script:sd5e⟧ D5 eligible task" }
+  - capture: { var: eligible, from: "ledger[-1].childId" }
+  # kills M19: a missing/malformed/duplicated eligible tag fails before the parent-context check
+  - expect: { lastToolResult: { isError: true, tag: { disposition: resumeEligible, childId: $eligible, ownLine: true } } }
+  - expect: { parentRequests: { count: 2, index: -1, toolResultContains: "[spawn disposition=resumeEligible child=$eligible]" } }
+  - spawn: { prompt: "⟦script:sd5r⟧ D5 remediation task" }
+  - capture: { var: remediation, from: "ledger[-1].childId" }
+  # kills M19: a missing/malformed/duplicated remediation tag fails before the parent-context check
+  - expect: { lastToolResult: { isError: true, tag: { disposition: remediationRequired, childId: $remediation, ownLine: true } } }
+  - expect: { parentRequests: { count: 4, index: -1, toolResultContains: "[spawn disposition=remediationRequired child=$remediation]" } }
+  - spawn: { prompt: "⟦script:sd5t⟧ D5 terminal task" }
+  - capture: { var: terminal, from: "ledger[-1].childId" }
+  # kills M19: a missing/malformed/duplicated terminal tag fails before the parent-context check
+  - expect: { lastToolResult: { isError: true, tag: { disposition: terminal, childId: $terminal, ownLine: true } } }
+then:
+  - parentRequests: { count: 6, index: -1, toolResultContains: "[spawn disposition=terminal child=$terminal]" }
+  - requests: { script: sd5e, count: 1 }
+  - requests: { script: sd5r, count: 1 }
+  - requests: { script: sd5t, count: 1 }

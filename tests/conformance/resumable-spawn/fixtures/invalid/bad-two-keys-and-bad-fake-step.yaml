@@ -1,0 +1,5 @@
+id: bad3
+requirements: [R-SUC-1]
+given: { scripts: { s1: [{ http: { status: "503" } }] } }
+when: [{ spawn: { prompt: x }, abort: {} }]
+then: [{ ledger: { events: [started], bogus: 1 } }]

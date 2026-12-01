@@ -1,0 +1,25 @@
+# C7 | core | retries enabled, `[T,T,T]` | eligible after exactly three requests
+id: C7
+title: classification happens only after pi's own retries finish (initial + 2 retries = 3 requests)
+requirements: [R-CLS-2, R-CLS-1]
+timeoutMs: 60000
+given:
+  retries: { enabled: true, maxRetries: 2, providerMaxRetries: 0 }
+  scripts:
+    sc7:
+      [
+        { http: { status: 503 } },
+        { http: { status: 503 } },
+        { http: { status: 503 } },
+        { reply: "served only by an extension retry after pi exhausted its retries" },
+      ]
+  allowUnconsumed: [sc7]
+when:
+  - spawn: { prompt: "⟦script:sc7⟧ C7 task" }
+  - capture: { var: child, from: "ledger[0].childId" }
+then:
+  # kills M5: extension retry after pi's initial + two retries makes request four
+  - requests: { script: sc7, count: 3 }
+  - lastToolResult: { isError: true, tag: { disposition: resumeEligible, childId: $child } }
+  # a single failed event: transient attempts inside pi's retry loop are not classified
+  - ledger: { child: $child, events: [started, "failed:resumeEligible"] }

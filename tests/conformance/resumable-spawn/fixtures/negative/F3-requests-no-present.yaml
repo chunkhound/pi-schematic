@@ -1,0 +1,11 @@
+id: F3N-no-present
+title: NEGATIVE — noMessage for text that IS present (user prompt, and a tool result)
+requirements: [R-RES-2]
+given:
+  scripts:
+    s1: [{ toolCall: { name: effect, args: { key: k1 } } }, { reply: "done" }]
+when:
+  - spawn: { prompt: "⟦script:s1⟧ work" }
+then:
+  - requests: { script: s1, noMessage: { role: user, contains: "work" } }
+  - requests: { script: s1, noMessage: { role: tool, contains: "ok:k1" } }
