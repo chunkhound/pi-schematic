@@ -1524,7 +1524,7 @@ class StaticProgressResult implements Component {
 
 	render(width: number): string[] {
 		if (this.progressInput === undefined) {
-			return this.text.render(width);
+			return [...this.text.render(width)];
 		}
 		const line = formatProgressLine(this.progressInput, Math.max(1, width - SPAWN_SHELL_PADDING_X * 2));
 		const progress = new Text(this.theme.fg(line.tone, line.text), SPAWN_SHELL_PADDING_X, 0);
