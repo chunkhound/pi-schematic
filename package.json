@@ -31,9 +31,9 @@
     "CHANGELOG.md"
   ],
   "peerDependencies": {
-    "@earendil-works/pi-ai": ">=1.2.0",
-    "@earendil-works/pi-coding-agent": ">=1.2.0",
-    "@earendil-works/pi-tui": ">=1.2.0",
+    "@earendil-works/pi-ai": ">=1.8.0",
+    "@earendil-works/pi-coding-agent": ">=1.8.0",
+    "@earendil-works/pi-tui": ">=1.8.0",
     "typebox": ">=1.3.27"
   },
   "scripts": {
@@ -53,10 +53,10 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "@earendil-works/pi-agent-core": "1.2.0",
-    "@earendil-works/pi-ai": "1.2.0",
-    "@earendil-works/pi-coding-agent": "1.2.0",
-    "@earendil-works/pi-tui": "1.2.0",
+    "@earendil-works/pi-agent-core": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
+    "@earendil-works/pi-tui": "1.8.0",
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",
     "@types/node": "^22.20.5",
     "@typescript/native": "npm:typescript@^7.0.2",

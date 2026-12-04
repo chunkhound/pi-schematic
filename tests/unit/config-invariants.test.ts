@@ -45,7 +45,7 @@ const GITATTRIBUTES_PATH = new URL(".gitattributes", REPO_ROOT_URL);
 const PINNED_PI_PACKAGES = ["@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"] as const;
 // Pinned versions verified against package.json + lockfile.
 // Update when Pi devDependencies are bumped.
-const EXPECTED_PI_VERSION = "1.2.0";
+const EXPECTED_PI_VERSION = "1.8.0";
 const EXPECTED_TYPEBOX_VERSION = "1.3.27";
 // Approved peer floors — must track the pinned devDependency versions above.
 const EXPECTED_PI_PEER = `>=${EXPECTED_PI_VERSION}`;
@@ -188,7 +188,7 @@ test("repository text has one LF line-ending contract", () => {
 
 test("README names the current Pi floor", () => {
 	const readme = readText(README_PATH);
-	// The optional group matches the linked form, `[Pi](https://pi.dev) 1.2.0`.
+	// The optional group matches the linked form, `[Pi](https://pi.dev) ${EXPECTED_PI_VERSION}`.
 	const versions = new Set(Array.from(readme.matchAll(/Pi(?:\]\([^)]*\))? (\d+\.\d+\.\d+)/g), (match) => match[1]));
 	expect([...versions], "every Pi version mention in README must name the Pi floor").toStrictEqual([EXPECTED_PI_VERSION]);
 	expect(readme, "README still names the retired Pi floor").not.toMatch(/0\.99\.2/);
