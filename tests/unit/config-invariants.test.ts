@@ -50,22 +50,10 @@ const EXPECTED_TYPEBOX_VERSION = "1.3.27";
 // Approved peer floors — must track the pinned devDependency versions above.
 const EXPECTED_PI_PEER = `>=${EXPECTED_PI_VERSION}`;
 const EXPECTED_TYPEBOX_PEER = `>=${EXPECTED_TYPEBOX_VERSION}`;
-// Transitive undici and minimatch advisories in the pinned test host
-// @earendil-works/pi-coding-agent@1.2.0 (devDependency), and the picomatch advisory
-// in the lint, test and dead-code tooling. Remove an entry when a patched version
-// is installed; the expiry forces periodic re-review.
-const EXPECTED_ALLOWLIST_KEYS = new Set<string>([
-	"GHSA-xjj6-f33q-929c",
-	"GHSA-4qv8-2p9j-2685",
-	"GHSA-f72v-6w45-q472",
-	"GHSA-2m5v-pch6-74hx",
-	"GHSA-4w7w-5xrc-9h26",
-	"GHSA-qrxm-fqhp-jwvm",
-	"GHSA-9fm3-97px-rjf6",
-	"GHSA-55wc-3pg8-jfw6",
-	"GHSA-g3hv-75wg-m249",
-	"GHSA-fc5q-39xc-vjpf",
-]);
+// Empty by policy: the pinned Pi ${EXPECTED_PI_VERSION} host and the current dev tooling carry no
+// known moderate-or-higher advisories. Add an entry only for an unavoidable
+// advisory, with notes and an expiry, and keep this set in sync.
+const EXPECTED_ALLOWLIST_KEYS = new Set<string>([]);
 
 function readText(url: URL): string {
 	return readFileSync(url, "utf8");
