@@ -30,6 +30,7 @@ const PackageJson = Type.Object({
 	version: Type.String(),
 	peerDependencies: JsonRecord,
 	devDependencies: JsonRecord,
+	overrides: Type.Optional(JsonRecord),
 });
 type PackageJson = Static<typeof PackageJson>;
 
@@ -125,6 +126,11 @@ test("pinned Pi compatibility metadata stays exact", () => {
 		lock.packages["node_modules/@earendil-works/pi-agent-core"]?.version,
 		"pi-agent-core must stay on the pinned Pi version; its exact devDependency keeps it there",
 	).toBe(EXPECTED_PI_VERSION);
+});
+
+test("standardwebhooks override pins the last clean line", () => {
+	const packageJson = parsePackageJson();
+	expect(packageJson.overrides?.standardwebhooks, "standardwebhooks must be overridden to 1.3.0").toBe("1.3.0");
 });
 
 test("package and lockfile versions agree", () => {
