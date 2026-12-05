@@ -51,10 +51,9 @@ import { DefaultResourceLoader, ExtensionRunner, SessionManager, SettingsManager
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { Type } from "typebox";
 import registerSchematic from "../../index.js";
-import { piManifestPath } from "../../pi-packages.mjs";
+import { canonicalFileUrl, piManifestPath } from "../../pi-packages.mjs";
 
 // `ThinkingLevel` is not re-exported from the package root; derive it from the
 // api surface so the harness stays pinned to whatever Pi exposes.
@@ -64,7 +63,7 @@ type ThinkingLevel = ReturnType<ExtensionAPI["getThinkingLevel"]>;
 // expected path + fix when Pi reorganizes it, instead of an opaque import error.
 async function importInternal<T>(relativePath: string, exportNames: readonly string[]): Promise<T> {
 	const guidance = "This host pins Pi's internal dist layout; update tests/unit/test-host.ts for the installed Pi version.";
-	const url = pathToFileURL(join(dirname(piManifestPath), "dist", relativePath)).href;
+	const url = canonicalFileUrl(join(dirname(piManifestPath), "dist", relativePath));
 	let mod: unknown;
 	try {
 		mod = await import(url);

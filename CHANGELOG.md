@@ -9,7 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking Changes
 
-- **Pi 1.2.0 minimum**: the `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` peers now require 1.2.0 or later, up from 0.99.2. The `typebox` peer minimum stays 1.3.27.
+- **Pi 1.8.0 minimum**: the `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` peers now require 1.8.0 or later, up from 1.2.0. The `typebox` peer minimum stays 1.3.27.
+
+### Fixed
+
+- **Single module identity for pi's shared packages on Windows** — the unit pool inlines `pi-ai`, `pi-tui`, `typebox` and `pi-coding-agent`, so Vite is the sole resolver and each package loads exactly once even when Windows path spelling (drive-letter case, 8.3 short names) would otherwise split it into two instances; the shared-package plugin also emits canonical URLs. This fixes the Windows-only failures in `pi-module-identity.test.ts` and the `spawn-render.test.ts` image test.
 
 ## [0.7.1] - 2026-11-08
 
