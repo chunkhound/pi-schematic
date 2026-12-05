@@ -17,7 +17,7 @@ import { parseNpmViewValue, runNpmWithRetry } from "./compat-process.mjs";
  */
 
 /** The three direct Pi peers; the synchronization set is a different list (see graph verification). */
-const PI_PEER_PACKAGES = ["@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
+export const PI_PEER_PACKAGES = ["@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
 
 const PI_CODING_AGENT = "@earendil-works/pi-coding-agent";
 

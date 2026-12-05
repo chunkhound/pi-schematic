@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { writeCompatArtifacts, writeCompatDiagnostics } from "../../scripts/compat-evidence.mjs";
+import { writeCompatArtifacts, writeCompatDiagnostics, writeCompatGraph } from "../../scripts/compat-evidence.mjs";
 
 function withTempDir(prefix: string, run: (temp: string) => void): void {
 	const temp = mkdtempSync(join(tmpdir(), prefix));
@@ -70,5 +70,25 @@ test("writeCompatDiagnostics tolerates a copy without a package lock", () => {
 
 		expect(existsSync(join(artifactDir, "package-lock.json"))).toBe(false);
 		expect(readFileSync(join(artifactDir, "failure.txt"), "utf8")).toBe("boom");
+	});
+});
+
+test("writeCompatGraph records the installed graph the lane judged", () => {
+	withTempDir("compat-artifact-graph-", (temp) => {
+		const artifactDir = join(temp, "artifacts");
+
+		writeCompatGraph(artifactDir, { name: "synthetic-install", dependencies: {} });
+
+		expect(JSON.parse(readFileSync(join(artifactDir, "dependency-graph.json"), "utf8"))).toStrictEqual({
+			name: "synthetic-install",
+			dependencies: {},
+		});
+	});
+});
+
+test("writeCompatGraph does nothing when artifacts are disabled", () => {
+	withTempDir("compat-artifact-graph-disabled-", (temp) => {
+		writeCompatGraph(undefined, { name: "synthetic-install" });
+		expect(existsSync(join(temp, "artifacts"))).toBe(false);
 	});
 });

@@ -11,7 +11,9 @@ import { join } from "node:path";
  *  - failure evidence: the package-lock.json when the copy has one, plus failure.txt.
  *
  * This context records; it decides nothing and asserts nothing. Both lanes pass the same
- * tree root they tested, so evidence always describes the tested tree.
+ * tree root they tested, so evidence always describes the tested tree. The recorded
+ * installed graph is evidence too: dependency-graph.json comes from this context, never
+ * from a lane's own writeFileSync.
  */
 
 function copyCompatPackageLock(artifactDir, sourceDir, required = false) {
@@ -23,6 +25,15 @@ function copyCompatPackageLock(artifactDir, sourceDir, required = false) {
 		return;
 	}
 	copyFileSync(packageLock, join(artifactDir, "package-lock.json"));
+}
+
+/** Write the installed graph the lane judged as evidence; does nothing without an artifact directory. */
+export function writeCompatGraph(artifactDir, graph) {
+	if (!artifactDir) {
+		return;
+	}
+	mkdirSync(artifactDir, { recursive: true });
+	writeFileSync(join(artifactDir, "dependency-graph.json"), JSON.stringify(graph, null, 2));
 }
 
 /** Write success evidence; does nothing without an artifact directory. */

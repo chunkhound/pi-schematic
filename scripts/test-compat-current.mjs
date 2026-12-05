@@ -1,12 +1,13 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createCompatCopy, prepareCompatCopy } from "./compat-environment.mjs";
-import { writeCompatArtifacts, writeCompatDiagnostics } from "./compat-evidence.mjs";
-import { readInstalledGraph, repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
+import { writeCompatArtifacts, writeCompatDiagnostics, writeCompatGraph } from "./compat-evidence.mjs";
+import { readInstalledGraph, runNpmWithRetry } from "./compat-process.mjs";
 import { applyStagedTree } from "./compat-tree-transport.mjs";
-import { assertSynchronizedPackageVersions, PI_SYNC_PACKAGES } from "./dependency-graph-assertions.mjs";
+import { assertPinnedVersions } from "./dependency-graph-assertions.mjs";
 import { resolvePinnedLatestPi } from "./pi-release.mjs";
+import { repoRootFromScript, runChecked } from "./script-runtime.mjs";
 
 const ROOT = repoRootFromScript(import.meta.url);
 
@@ -35,6 +36,7 @@ export const COMPAT_UNIT_FILES = [
 	"tests/unit/compat-tree-transport.test.ts",
 	"tests/unit/pi-release.test.ts",
 	"tests/unit/dependency-graph-assertions.test.ts",
+	"tests/unit/script-runtime.test.ts",
 	"tests/unit/module-evaluation-order.test.ts",
 	"tests/unit/pi-module-identity.test.ts",
 	"tests/unit/test-host.test.ts",
@@ -76,19 +78,15 @@ async function main() {
 
 		const latestPi = resolvePinnedLatestPi();
 		const graph = await readInstalledGraph(copy);
-		if (artifactDir) {
-			mkdirSync(artifactDir, { recursive: true });
-			writeFileSync(join(artifactDir, "dependency-graph.json"), JSON.stringify(graph, null, 2));
-		}
-		const piVersion = assertSynchronizedPackageVersions(graph, PI_SYNC_PACKAGES);
-		assertSynchronizedPackageVersions(graph, ["typebox"]);
+		writeCompatGraph(artifactDir, graph);
+		const versions = assertPinnedVersions(graph, latestPi);
 
 		await runNpmWithRetry(copy, ["run", "typecheck"]);
 		await runNpmWithRetry(copy, ["exec", "audit-ci", "--", "--config", "audit-ci.jsonc"]);
 		runChecked(process.execPath, ["./node_modules/vitest/vitest.mjs", "run", "--project", "unit", ...COMPAT_UNIT_FILES], { cwd: copy });
 		runChecked(process.execPath, ["./node_modules/vitest/vitest.mjs", "run", "--project", "e2e"], { cwd: copy });
-		writeCompatArtifacts(artifactDir, copy, { piVersion, typeboxVersion: latestPi.typeboxVersion });
-		process.stdout.write(`Current synchronized Pi compatibility passed at ${piVersion}.\n`);
+		writeCompatArtifacts(artifactDir, copy, versions);
+		process.stdout.write(`Current synchronized Pi compatibility passed at ${versions.piVersion}.\n`);
 	} catch (error) {
 		writeCompatDiagnostics(artifactDir, copy, error);
 		throw error;

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { assertSynchronizedPackageVersions } from "../../scripts/dependency-graph-assertions.mjs";
+import { assertPinnedVersions, assertSynchronizedPackageVersions } from "../../scripts/dependency-graph-assertions.mjs";
 import { REPO_ROOT_URL } from "../paths.js";
 
 interface DependencyNode {
@@ -13,12 +13,13 @@ const PI_PACKAGES = ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "
 test("latest compatibility lane guards every installed Pi package", () => {
 	// PI_SYNC_PACKAGES in the graph-verification module is the single source of truth for
 	// the synchronized Pi set; agent-core must stay in it, and both composition roots must
-	// consume the shared set instead of restating it.
+	// reach that set through the shared pin assertion instead of restating it.
 	const assertionsSource = readFileSync(new URL("scripts/dependency-graph-assertions.mjs", REPO_ROOT_URL), "utf8");
 	expect(assertionsSource).toMatch(/["']@earendil-works\/pi-agent-core["']/i);
 	for (const file of ["scripts/build-compat-tree.mjs", "scripts/test-compat-current.mjs"]) {
 		const source = readFileSync(new URL(file, REPO_ROOT_URL), "utf8");
-		expect(source).toMatch(/PI_SYNC_PACKAGES/);
+		expect(source).toMatch(/assertPinnedVersions/);
+		expect(source).not.toMatch(/@earendil-works\//);
 	}
 });
 
@@ -57,4 +58,22 @@ test("latest assertions reject mixed nested Pi and TypeBox versions", () => {
 	const mixedTypebox = graph();
 	mixedTypebox.dependencies["@earendil-works/pi-ai"].dependencies.typebox.version = "1.9.0";
 	expect(() => assertSynchronizedPackageVersions(mixedTypebox, ["typebox"])).toThrow(/synchronized.*1\.9\.0.*2\.0\.0/i);
+});
+
+test("latest assertions reject a graph that does not match the requested pin", () => {
+	const current = graph();
+	expect(assertPinnedVersions(current, { piVersion: "0.99.0", typeboxVersion: "2.0.0" })).toStrictEqual({
+		piVersion: "0.99.0",
+		typeboxVersion: "2.0.0",
+	});
+	expect(() => assertPinnedVersions(current, { piVersion: "0.98.0", typeboxVersion: "2.0.0" })).toThrow(
+		/Expected installed Pi 0\.98\.0 from the requested pin; the graph reports 0\.99\.0/,
+	);
+	expect(() => assertPinnedVersions(current, { piVersion: "0.99.0", typeboxVersion: "1.9.0" })).toThrow(
+		/Expected installed TypeBox 1\.9\.0 from the requested pin; the graph reports 2\.0\.0/,
+	);
+});
+
+test("latest assertions reject a range pin instead of claiming a match", () => {
+	expect(() => assertPinnedVersions(graph(), { piVersion: "^0.99.0", typeboxVersion: "2.0.0" })).toThrow(/Expected installed Pi \^0\.99\.0/);
 });

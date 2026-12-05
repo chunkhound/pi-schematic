@@ -1,10 +1,5 @@
 import type { SpawnSyncReturns } from "node:child_process";
-
-interface RunCheckedOptions {
-	cwd?: string;
-	capture?: boolean;
-	env?: NodeJS.ProcessEnv;
-}
+import type { RunCheckedOptions } from "./script-runtime.mjs";
 
 interface NpmInvocationOptions {
 	env?: NodeJS.ProcessEnv;
@@ -18,13 +13,6 @@ interface RetryOptions {
 	retries?: number;
 	baseMs?: number;
 }
-
-/** Repository root for a script under ./scripts, from the script's import.meta.url. */
-export declare function repoRootFromScript(importMetaUrl: string): string;
-
-/** Runs a subprocess and throws with its invocation, status, signal and captured output when it fails; only a captured run returns its output. */
-export declare function runChecked(command: string, args: string[], options: RunCheckedOptions & { capture: true }): SpawnSyncReturns<string>;
-export declare function runChecked(command: string, args: string[], options?: RunCheckedOptions & { capture?: false }): SpawnSyncReturns<null>;
 
 /** True when npm_execpath points to a real npm CLI JS file. */
 export declare function isValidNpmExecpath(npmExecpath: string | undefined): boolean;

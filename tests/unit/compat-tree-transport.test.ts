@@ -29,7 +29,7 @@ test("a staged tree applies onto a prepared copy", () => {
 		writeTreeRoot(copy, "staged");
 		mkdirSync(target, { recursive: true });
 
-		stageCompatTree(treeDir, copy);
+		stageCompatTree(copy, treeDir);
 		applyStagedTree(target, treeDir);
 
 		expect(JSON.parse(readFileSync(join(target, "package.json"), "utf8"))).toStrictEqual({ name: "fixture-root", marker: "staged" });
@@ -46,7 +46,7 @@ test.skipIf(process.platform === "win32")("staging rewrites absolute bin symlink
 		// npm writes an absolute target into the tree root it built.
 		symlinkSync(join(copy, "node_modules", "tool", "cli.js"), join(copy, "node_modules", ".bin", "tool"));
 
-		stageCompatTree(treeDir, copy);
+		stageCompatTree(copy, treeDir);
 
 		const stagedLink = join(treeDir, "node_modules", ".bin", "tool");
 		const target = readlinkSync(stagedLink);

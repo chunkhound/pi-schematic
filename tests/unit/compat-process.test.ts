@@ -1,18 +1,9 @@
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import {
-	isValidNpmExecpath,
-	npmInvocation,
-	packEntry,
-	parseNpmViewValue,
-	repoRootFromScript,
-	runChecked,
-	runNpm,
-	runNpmWithRetry,
-} from "../../scripts/compat-process.mjs";
+import { isValidNpmExecpath, npmInvocation, packEntry, parseNpmViewValue, runNpm, runNpmWithRetry } from "../../scripts/compat-process.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -59,12 +50,6 @@ function retryFixtureNpm(tmpDir: string, cliPath: string) {
 		{ retries: 2, baseMs: 0 },
 	);
 }
-
-test("repoRootFromScript decodes native paths containing spaces", () => {
-	const expectedRoot = resolve(tmpdir(), "compat repo with spaces");
-	const scriptUrl = pathToFileURL(join(expectedRoot, "scripts", "check.mjs")).href;
-	expect(repoRootFromScript(scriptUrl)).toBe(expectedRoot);
-});
 
 test("npmInvocation uses npm_execpath through the active Node executable", () => {
 	const tmpDir = mkdtempSync(join(tmpdir(), "npm-invocation-test-"));
@@ -147,49 +132,6 @@ test("runNpmWithRetry rethrows after exhausting its retry budget", async () => {
 		await expect(retryFixtureNpm(tmpDir, cliPath)).rejects.toThrow(/status: 17/);
 		expect(readFileSync(attemptsPath, "utf8")).toBe("3");
 	});
-});
-
-test("runChecked reports process launch failures", () => {
-	expect(() => runChecked("pi-schematic-command-that-does-not-exist", [], { cwd: REPO_ROOT, capture: true })).toThrow(
-		expect.toSatisfy((error: unknown) => {
-			expect(String(error)).toMatch(/error\.stack:/);
-			expect(String(error)).toMatch(/status: null/);
-			return true;
-		}),
-	);
-});
-
-test("runChecked reports nonzero status and captured output", () => {
-	expect(() =>
-		runChecked(process.execPath, ["-e", "process.stdout.write('stdout sentinel'); process.stderr.write('stderr sentinel'); process.exit(7)"], {
-			cwd: REPO_ROOT,
-			capture: true,
-		}),
-	).toThrow(
-		expect.toSatisfy((error: unknown) => {
-			expect(String(error)).toMatch(/status: 7/);
-			expect(String(error)).toMatch(/stdout sentinel/);
-			expect(String(error)).toMatch(/stderr sentinel/);
-			return true;
-		}),
-	);
-});
-
-test("runChecked truncates oversized diagnostic output", () => {
-	const payload = "x".repeat(9000);
-	expect(() =>
-		runChecked(process.execPath, ["-e", "process.stderr.write(process.env.PAYLOAD); process.exit(7)"], {
-			cwd: REPO_ROOT,
-			capture: true,
-			env: { ...process.env, PAYLOAD: payload },
-		}),
-	).toThrow(
-		expect.toSatisfy((error: unknown) => {
-			expect(String(error)).toMatch(/\[truncated 808 chars\]/);
-			expect(String(error)).not.toContain(payload);
-			return true;
-		}),
-	);
 });
 
 test("compatibility scripts use native roots and the shared npm runner", () => {

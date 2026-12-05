@@ -6,13 +6,15 @@
  *  - synchronized set: the package names that must resolve to one version at every depth.
  *    The Pi set always includes pi-agent-core, which the coding agent pulls in transitively.
  *  - occurrence: one appearance of a synchronized package at some path in the graph.
+ *  - requested pin: the exact Pi and TypeBox versions the run asked for. A synchronized
+ *    graph must also equal that pin, or the evidence would name versions it never tested.
  *
  * This context judges a graph. It runs no package manager and reads no files, so it is a
- * pure function of the graph and the synchronized set.
+ * pure function of the graph, the synchronized set and the requested pin.
  */
 
 /** The Pi packages whose installed versions must be synchronized to the resolved pin. */
-export const PI_SYNC_PACKAGES = ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
+const PI_SYNC_PACKAGES = ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
 
 function collectPackageOccurrences(graph, packageNames) {
 	const targets = new Set(packageNames);
@@ -66,4 +68,21 @@ export function assertSynchronizedPackageVersions(graph, packageNames) {
 		throw new Error(`Expected synchronized package versions; found missing version`);
 	}
 	return packages[0].version;
+}
+
+/**
+ * Assert that the synchronized Pi set and TypeBox equal the requested pin, and return them.
+ * Fails closed: a range pin never equals an installed version, and the lane's resolution
+ * contract declares pins exact, so a range means the Pi release changed that contract.
+ */
+export function assertPinnedVersions(graph, { piVersion, typeboxVersion }) {
+	const installedPi = assertSynchronizedPackageVersions(graph, PI_SYNC_PACKAGES);
+	if (installedPi !== piVersion) {
+		throw new Error(`Expected installed Pi ${piVersion} from the requested pin; the graph reports ${installedPi}`);
+	}
+	const installedTypebox = assertSynchronizedPackageVersions(graph, ["typebox"]);
+	if (installedTypebox !== typeboxVersion) {
+		throw new Error(`Expected installed TypeBox ${typeboxVersion} from the requested pin; the graph reports ${installedTypebox}`);
+	}
+	return { piVersion: installedPi, typeboxVersion: installedTypebox };
 }

@@ -3,6 +3,9 @@ interface PiVersions {
 	typeboxVersion: string;
 }
 
+/** The three direct Pi peers; the synchronization set is a different list (see graph verification). */
+export declare const PI_PEER_PACKAGES: readonly string[];
+
 /** The current Pi release and the exact TypeBox version it requires, looked up through npm. */
 export declare function resolveLatestPi(
 	copy: string,

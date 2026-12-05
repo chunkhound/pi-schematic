@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createCompatCopy, prepareCompatCopy } from "./compat-environment.mjs";
 import { writeCompatArtifacts, writeCompatDiagnostics } from "./compat-evidence.mjs";
-import { packEntry, repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
-import { latestPiDependencies, resolvePinnedLatestPi } from "./pi-release.mjs";
+import { packEntry, runNpmWithRetry } from "./compat-process.mjs";
+import { latestPiDependencies, PI_PEER_PACKAGES, resolvePinnedLatestPi } from "./pi-release.mjs";
+import { repoRootFromScript, runChecked } from "./script-runtime.mjs";
 
 const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
 
@@ -40,19 +41,13 @@ async function main() {
 		);
 		await runNpmWithRetry(host, ["install", "--ignore-scripts"]);
 		const graph = JSON.parse(
-			(
-				await runNpmWithRetry(
-					host,
-					["ls", "--json", "@chunkhound/pi-schematic", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "typebox"],
-					{ capture: true },
-				)
-			).stdout,
+			(await runNpmWithRetry(host, ["ls", "--json", "@chunkhound/pi-schematic", ...PI_PEER_PACKAGES, "typebox"], { capture: true })).stdout,
 		);
 		const extension = graph.dependencies?.["@chunkhound/pi-schematic"];
 		if (!extension) {
 			throw new Error("Packed extension is missing from host graph");
 		}
-		for (const name of ["@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "typebox"]) {
+		for (const name of [...PI_PEER_PACKAGES, "typebox"]) {
 			const nested = join(host, "node_modules", "@chunkhound", "pi-schematic", "node_modules", ...name.split("/"), "package.json");
 			if (existsSync(nested)) {
 				throw new Error(`Packed extension owns nested peer ${name}`);

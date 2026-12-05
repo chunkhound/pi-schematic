@@ -12,6 +12,9 @@ import { join, relative, sep } from "node:path";
  *  - relocatable: every internal reference resolves inside the tree root, so moving or
  *    copying the directory keeps the tree usable.
  *
+ * Both functions take the prepared copy first and the transport directory second, so
+ * the argument order names the roles and never the direction of the copy.
+ *
  * This context moves trees. It knows no Pi version, runs no package manager, and makes
  * no statement about whether a tree is correct.
  */
@@ -48,7 +51,7 @@ function relativizeBinSymlinks(nodeModulesDir) {
 }
 
 /** Make a tree root relocatable and write it to treeDir as a staged tree. */
-export function stageCompatTree(treeDir, copy) {
+export function stageCompatTree(copy, treeDir) {
 	mkdirSync(treeDir, { recursive: true });
 	copyFileSync(join(copy, "package.json"), join(treeDir, "package.json"));
 	copyFileSync(join(copy, "package-lock.json"), join(treeDir, "package-lock.json"));
@@ -56,7 +59,7 @@ export function stageCompatTree(treeDir, copy) {
 	relativizeBinSymlinks(join(treeDir, "node_modules"));
 }
 
-/** Apply a staged tree onto a prepared copy: the consumer never installs. */
+/** Apply a staged tree from treeDir onto a prepared copy: the consumer never installs. */
 export function applyStagedTree(copy, treeDir) {
 	copyFileSync(join(treeDir, "package.json"), join(copy, "package.json"));
 	copyFileSync(join(treeDir, "package-lock.json"), join(copy, "package-lock.json"));

@@ -1,13 +1,13 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { createCompatCopy, prepareCompatCopy } from "./compat-environment.mjs";
-import { writeCompatArtifacts, writeCompatDiagnostics } from "./compat-evidence.mjs";
-import { readInstalledGraph, repoRootFromScript } from "./compat-process.mjs";
-import { assertSynchronizedPackageVersions, PI_SYNC_PACKAGES } from "./dependency-graph-assertions.mjs";
+import { writeCompatArtifacts, writeCompatDiagnostics, writeCompatGraph } from "./compat-evidence.mjs";
+import { readInstalledGraph } from "./compat-process.mjs";
+import { assertPinnedVersions } from "./dependency-graph-assertions.mjs";
 import { installDerivedTree } from "./compat-tree-assembly.mjs";
 import { applyStagedTree, stageCompatTree } from "./compat-tree-transport.mjs";
 import { resolvePinnedLatestPi } from "./pi-release.mjs";
+import { repoRootFromScript } from "./script-runtime.mjs";
 
 const ROOT = repoRootFromScript(import.meta.url);
 
@@ -19,7 +19,8 @@ const ROOT = repoRootFromScript(import.meta.url);
  *
  * Modes (COMPAT_TREE_MODE):
  *  - build (default): derive fresh (prepare + overlay exact Pi pins), validate, stage.
- *  - validate: COMPAT_TREE_DIR already holds a staged tree; apply, validate, do not install.
+ *  - validate: COMPAT_TREE_DIR already holds a staged tree (a cache restore); apply it,
+ *    validate, do not install. It is already staged, so it is not staged again.
  */
 async function main() {
 	const artifactDir = process.env.COMPAT_ARTIFACT_DIR;
@@ -45,16 +46,15 @@ async function main() {
 		}
 
 		const graph = await readInstalledGraph(copy);
-		if (artifactDir) {
-			mkdirSync(artifactDir, { recursive: true });
-			writeFileSync(join(artifactDir, "dependency-graph.json"), JSON.stringify(graph, null, 2));
-		}
-		const piVersion = assertSynchronizedPackageVersions(graph, PI_SYNC_PACKAGES);
-		assertSynchronizedPackageVersions(graph, ["typebox"]);
+		writeCompatGraph(artifactDir, graph);
+		const versions = assertPinnedVersions(graph, latestPi);
 
-		stageCompatTree(treeDir, copy);
-		writeCompatArtifacts(artifactDir, copy, { piVersion, typeboxVersion: latestPi.typeboxVersion });
-		process.stdout.write(`Derived Pi compatibility tree ${mode === "validate" ? "validated" : "built"} at pi ${piVersion}.\n`);
+		if (mode === "build") {
+			// A restored tree already sits at treeDir; staging it again would copy it onto itself.
+			stageCompatTree(copy, treeDir);
+		}
+		writeCompatArtifacts(artifactDir, copy, versions);
+		process.stdout.write(`Derived Pi compatibility tree ${mode === "validate" ? "validated" : "built"} at pi ${versions.piVersion}.\n`);
 	} catch (error) {
 		writeCompatDiagnostics(artifactDir, copy, error);
 		throw error;

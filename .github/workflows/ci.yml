@@ -74,6 +74,8 @@ jobs:
   # committed lockfile) once per environment. The tree is the cache: it is staged to
   # COMPAT_TREE_DIR, uploaded as an artifact for same-run consumers, and saved to the
   # cross-run cache. Consumers never install; they apply the staged tree and validate.
+  # The key pins the resolved versions and hashes the basis (package.json and the lockfile),
+  # so a changed basis rebuilds instead of restoring a tree that no longer matches it.
   build-compat-cache:
     needs: resolve-latest-pi
     runs-on: ${{ matrix.os }}
@@ -100,7 +102,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/compat-tree
-          key: compat-tree-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-pi=${{ needs.resolve-latest-pi.outputs.pi-version }}|typebox=${{ needs.resolve-latest-pi.outputs.typebox-version }}
+          key: compat-tree-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-pi=${{ needs.resolve-latest-pi.outputs.pi-version }}|typebox=${{ needs.resolve-latest-pi.outputs.typebox-version }}-basis=${{ hashFiles('package-lock.json', 'package.json') }}
 
       - name: Build the derived install tree
         if: steps.compat-tree-restore.outputs.cache-hit != 'true'
@@ -136,7 +138,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/compat-tree
-          key: compat-tree-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-pi=${{ needs.resolve-latest-pi.outputs.pi-version }}|typebox=${{ needs.resolve-latest-pi.outputs.typebox-version }}
+          key: compat-tree-${{ runner.os }}-${{ runner.arch }}-${{ matrix.node-version }}-pi=${{ needs.resolve-latest-pi.outputs.pi-version }}|typebox=${{ needs.resolve-latest-pi.outputs.typebox-version }}-basis=${{ hashFiles('package-lock.json', 'package.json') }}
 
       - name: Upload build diagnostics
         if: always()

@@ -1,4 +1,4 @@
-import { repoRootFromScript } from "./compat-process.mjs";
+import { repoRootFromScript } from "./script-runtime.mjs";
 import { resolveLatestPi } from "./pi-release.mjs";
 
 const ROOT = repoRootFromScript(import.meta.url);
