@@ -2,19 +2,18 @@
   "entry": [
     // pi loads the extension through package.json `pi.extensions`.
     "index.ts",
-    // Started by path: the e2e harnesses spawn these, CI imports the coverage script,
-    // register-loader.mjs registers the test loader, and tsc type-checks the typecheck files.
+    // Started by path: the e2e harnesses spawn these, the workflows run the compat scripts
+    // and the coverage step, register-loader.mjs registers the test loader, and tsc
+    // type-checks the typecheck files.
     "tests/e2e/test-host.ts",
     "tests/e2e/real-host-probe.ts",
     "tests/e2e/real-host-child-probe.ts",
-    "scripts/coverage-comment.mjs",
-    // Started by the CI producer job: builds the derived Pi compatibility tree.
     "scripts/build-compat-tree.mjs",
+    "scripts/coverage-comment.mjs",
     "test-loader.mjs",
     "tests/typecheck/*.ts",
-    // TypeScript reads these for the types of pi-packages.mjs and of the scripts the tests import.
-    "pi-packages.d.mts",
-    "scripts/*.d.mts"
+    // pi-packages.mjs locates pi's manifest for the shared-instance loader.
+    "pi-packages.mjs"
   ],
   // Platform sandbox binaries that os-sandbox.ts runs when the host has them.
   "ignoreBinaries": ["bwrap", "sandbox-exec"],

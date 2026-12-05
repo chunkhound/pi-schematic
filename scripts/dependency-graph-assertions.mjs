@@ -44,7 +44,7 @@ function formatVersion(version) {
 	return version ?? "missing version";
 }
 
-export function assertSynchronizedPackageVersions(graph, packageNames) {
+function assertSynchronizedPackageVersions(graph, packageNames) {
 	if (packageNames.length === 0) {
 		throw new Error("Pass at least one package name to synchronize");
 	}

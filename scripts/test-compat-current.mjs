@@ -12,7 +12,7 @@ import { repoRootFromScript, runChecked } from "./script-runtime.mjs";
 const ROOT = repoRootFromScript(import.meta.url);
 
 // The unit tests the compat lane runs in the Vitest unit project.
-export const COMPAT_UNIT_FILES = [
+const COMPAT_UNIT_FILES = [
 	"tests/unit/spawn-runtime-compatibility.test.ts",
 	"tests/unit/spawn-lifecycle.test.ts",
 	"tests/unit/spawn-event.test.ts",
@@ -30,13 +30,6 @@ export const COMPAT_UNIT_FILES = [
 	"tests/unit/readonly-frontmatter.test.ts",
 	"tests/unit/readonly-mode.test.ts",
 	"tests/unit/system-prompt.test.ts",
-	"tests/unit/compat-process.test.ts",
-	"tests/unit/compat-environment.test.ts",
-	"tests/unit/compat-evidence.test.ts",
-	"tests/unit/compat-tree-transport.test.ts",
-	"tests/unit/pi-release.test.ts",
-	"tests/unit/dependency-graph-assertions.test.ts",
-	"tests/unit/script-runtime.test.ts",
 	"tests/unit/module-evaluation-order.test.ts",
 	"tests/unit/pi-module-identity.test.ts",
 	"tests/unit/test-host.test.ts",
@@ -47,7 +40,7 @@ export const COMPAT_UNIT_FILES = [
 // lane passes. The unit project runs `tests/unit/**/*.test.ts`. The check compares the paths as
 // written, so each entry is a normalized path relative to the repository root, whatever the working
 // directory.
-export function assertCompatTestFiles(files) {
+function assertCompatTestFiles(files) {
 	const missing = files.filter((file) => !existsSync(join(ROOT, file)));
 	if (missing.length > 0) {
 		throw new Error(`The compat lane lists test files that do not exist: ${missing.join(", ")}`);
