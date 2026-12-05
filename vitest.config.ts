@@ -1,11 +1,11 @@
 import { defineConfig } from "vitest/config";
 import { canonicalFileUrl, PI_SHARED_PACKAGES, piManifestPath } from "./pi-packages.mjs";
 
-// pi's packages resolve from pi's manifest; see pi-packages.mjs for the rationale. Vitest
-// externalizes a path under node_modules to native import(), so the extension shares pi's copies.
-// The returned id is canonicalized (native realpath + drive-letter case) so the same URL string is
-// emitted everywhere: Node keys its ESM cache by the exact URL string, and on Windows two spellings
-// of one file would load two module instances.
+// pi's packages resolve from pi's manifest; see pi-packages.mjs for the rationale. The plugin
+// resolves each shared specifier to a canonical file URL (native realpath + drive-letter case) and
+// marks it external, so Node loads it natively through the same URL string everywhere: Node keys its
+// ESM cache by the exact URL string, and on Windows two spellings of one file would otherwise load
+// two module instances.
 export default defineConfig({
 	plugins: [
 		{
@@ -49,10 +49,10 @@ export default defineConfig({
 					include: ["tests/unit/**/*.test.ts"],
 					testTimeout: 30_000,
 					hookTimeout: 30_000,
-					// Inline the shared packages so Vite is the sole resolver and every import (including
-					// pi-coding-agent's internals) reaches them through this plugin's canonical URL. This
-					// makes a single module instance per package structural instead of a coincidence of
-					// path spelling, which Windows case/8.3 aliases would otherwise break.
+					// Inline the shared packages so Vite rewrites their imports to canonical file URLs, the
+					// spelling the plugin and the Node child loader both emit. This makes a single module
+					// instance per package structural instead of a coincidence of path spelling, which
+					// Windows case/8.3 aliases would otherwise break.
 					server: {
 						deps: {
 							inline: ["@earendil-works/pi-coding-agent", "@earendil-works/pi-ai", "@earendil-works/pi-tui", "typebox"],
