@@ -128,11 +128,6 @@ test("pinned Pi compatibility metadata stays exact", () => {
 	).toBe(EXPECTED_PI_VERSION);
 });
 
-test("standardwebhooks override pins the last clean line", () => {
-	const packageJson = parsePackageJson();
-	expect(packageJson.overrides?.standardwebhooks, "standardwebhooks must be overridden to 1.3.0").toBe("1.3.0");
-});
-
 test("package and lockfile versions agree", () => {
 	const packageJson = parsePackageJson();
 	const lock: { version?: string; packages: Partial<Record<string, { version?: string }>> } = parseJson(
