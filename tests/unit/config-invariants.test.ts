@@ -51,7 +51,7 @@ const EXPECTED_TYPEBOX_VERSION = "1.3.27";
 // Approved peer floors — must track the pinned devDependency versions above.
 const EXPECTED_PI_PEER = `>=${EXPECTED_PI_VERSION}`;
 const EXPECTED_TYPEBOX_PEER = `>=${EXPECTED_TYPEBOX_VERSION}`;
-// Empty by policy: the pinned Pi ${EXPECTED_PI_VERSION} host and the current dev tooling carry no
+// Empty by policy: the pinned Pi 1.8.0 host and the current dev tooling carry no
 // known moderate-or-higher advisories. Add an entry only for an unavoidable
 // advisory, with notes and an expiry, and keep this set in sync.
 const EXPECTED_ALLOWLIST_KEYS = new Set<string>([]);
@@ -182,7 +182,7 @@ test("repository text has one LF line-ending contract", () => {
 
 test("README names the current Pi floor", () => {
 	const readme = readText(README_PATH);
-	// The optional group matches the linked form, `[Pi](https://pi.dev) ${EXPECTED_PI_VERSION}`.
+	// The optional group matches the linked form, `[Pi](https://pi.dev) 1.8.0`.
 	const versions = new Set(Array.from(readme.matchAll(/Pi(?:\]\([^)]*\))? (\d+\.\d+\.\d+)/g), (match) => match[1]));
 	expect([...versions], "every Pi version mention in README must name the Pi floor").toStrictEqual([EXPECTED_PI_VERSION]);
 	expect(readme, "README still names the retired Pi floor").not.toMatch(/0\.99\.2/);
