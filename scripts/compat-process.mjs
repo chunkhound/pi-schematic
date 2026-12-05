@@ -3,6 +3,19 @@ import { existsSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * Bounded context: npm CLI adaptation.
+ *
+ * Ubiquitous language
+ *  - invocation: the command and arguments that run npm without a shell, including
+ *    Windows' npm.cmd installations.
+ *  - npm output shape: the JSON that npm prints. Shapes differ across npm majors, so
+ *    this context normalises them and the other contexts never parse npm stdout.
+ *  - installed graph: the tree that `npm ls --all --json` reports.
+ *
+ * This context talks to npm. It knows no Pi version and holds no policy.
+ */
+
 /** Resolve the repository root from a script under ./scripts. */
 export function repoRootFromScript(importMetaUrl) {
 	return resolve(dirname(fileURLToPath(importMetaUrl)), "..");
@@ -117,4 +130,45 @@ export async function runNpmWithRetry(cwd, args, options = {}, retryOptions = {}
 		}
 	}
 	throw lastError;
+}
+
+// `npm view --json` prints empty stdout and exits 0 for an undeclared field, and
+// npm 12 wraps a single value in a one-element array.
+export function parseNpmViewValue(stdout) {
+	if (!stdout.trim()) {
+		return undefined;
+	}
+	let value;
+	try {
+		value = JSON.parse(stdout);
+	} catch (cause) {
+		throw new Error(`Unexpected npm view --json output: ${JSON.stringify(stdout)}`, { cause });
+	}
+	return Array.isArray(value) && value.length === 1 ? value[0] : value;
+}
+
+// npm before 12 returns `npm pack --json` as an array; npm 12 as an object keyed by package name.
+export function packEntry(stdout) {
+	let packJson;
+	try {
+		packJson = JSON.parse(stdout);
+	} catch (cause) {
+		throw new Error(`Unexpected npm pack --json output: ${JSON.stringify(stdout)}`, { cause });
+	}
+	let entry;
+	if (Array.isArray(packJson) && packJson.length === 1) {
+		entry = packJson[0];
+	} else if (packJson && typeof packJson === "object" && Object.keys(packJson).length === 1) {
+		entry = Object.values(packJson)[0];
+	}
+	if (typeof entry?.filename !== "string" || !entry.filename) {
+		throw new Error(`Unexpected npm pack --json output: ${JSON.stringify(stdout)}`);
+	}
+	return entry;
+}
+
+/** Read the installed graph of a tree root through `npm ls --all --json`. */
+export async function readInstalledGraph(cwd) {
+	const { stdout } = await runNpmWithRetry(cwd, ["ls", "--all", "--json"], { capture: true });
+	return JSON.parse(stdout);
 }

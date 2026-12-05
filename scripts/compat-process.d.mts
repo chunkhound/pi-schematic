@@ -50,4 +50,13 @@ export declare function runNpmWithRetry(
 	retryOptions?: RetryOptions,
 ): Promise<SpawnSyncReturns<null>>;
 
+/** Parsed `npm view --json` output: undefined for empty output, a one-element array unwrapped. */
+export declare function parseNpmViewValue(stdout: string): unknown;
+
+/** The single entry of `npm pack --json` output, in the array or the object form. */
+export declare function packEntry(stdout: string): { filename: string; [key: string]: unknown };
+
+/** The installed graph of a tree root, from `npm ls --all --json`. */
+export declare function readInstalledGraph(cwd: string): Promise<unknown>;
+
 export {};

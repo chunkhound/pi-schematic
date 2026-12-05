@@ -1,20 +1,13 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-	applyStagedTree,
-	createCompatCopy,
-	installDerivedTree,
-	PI_SYNC_PACKAGES,
-	prepareCompatCopy,
-	readInstalledGraph,
-	resolvePinnedLatestPi,
-	stageCompatTree,
-	writeCompatArtifacts,
-	writeCompatDiagnostics,
-} from "./compat-fixture.mjs";
-import { repoRootFromScript } from "./compat-process.mjs";
-import { assertSynchronizedPackageVersions } from "./dependency-graph-assertions.mjs";
+import { createCompatCopy, prepareCompatCopy } from "./compat-environment.mjs";
+import { writeCompatArtifacts, writeCompatDiagnostics } from "./compat-evidence.mjs";
+import { readInstalledGraph, repoRootFromScript } from "./compat-process.mjs";
+import { assertSynchronizedPackageVersions, PI_SYNC_PACKAGES } from "./dependency-graph-assertions.mjs";
+import { installDerivedTree } from "./compat-tree-assembly.mjs";
+import { applyStagedTree, stageCompatTree } from "./compat-tree-transport.mjs";
+import { resolvePinnedLatestPi } from "./pi-release.mjs";
 
 const ROOT = repoRootFromScript(import.meta.url);
 

@@ -1,18 +1,12 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-	applyStagedTree,
-	createCompatCopy,
-	PI_SYNC_PACKAGES,
-	prepareCompatCopy,
-	readInstalledGraph,
-	resolvePinnedLatestPi,
-	writeCompatArtifacts,
-	writeCompatDiagnostics,
-} from "./compat-fixture.mjs";
-import { repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
-import { assertSynchronizedPackageVersions } from "./dependency-graph-assertions.mjs";
+import { createCompatCopy, prepareCompatCopy } from "./compat-environment.mjs";
+import { writeCompatArtifacts, writeCompatDiagnostics } from "./compat-evidence.mjs";
+import { readInstalledGraph, repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
+import { applyStagedTree } from "./compat-tree-transport.mjs";
+import { assertSynchronizedPackageVersions, PI_SYNC_PACKAGES } from "./dependency-graph-assertions.mjs";
+import { resolvePinnedLatestPi } from "./pi-release.mjs";
 
 const ROOT = repoRootFromScript(import.meta.url);
 
@@ -36,6 +30,10 @@ export const COMPAT_UNIT_FILES = [
 	"tests/unit/readonly-mode.test.ts",
 	"tests/unit/system-prompt.test.ts",
 	"tests/unit/compat-process.test.ts",
+	"tests/unit/compat-environment.test.ts",
+	"tests/unit/compat-evidence.test.ts",
+	"tests/unit/compat-tree-transport.test.ts",
+	"tests/unit/pi-release.test.ts",
 	"tests/unit/dependency-graph-assertions.test.ts",
 	"tests/unit/module-evaluation-order.test.ts",
 	"tests/unit/pi-module-identity.test.ts",

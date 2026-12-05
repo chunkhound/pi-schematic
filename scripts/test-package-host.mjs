@@ -1,16 +1,10 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-	createCompatCopy,
-	latestPiDependencies,
-	packEntry,
-	prepareCompatCopy,
-	resolvePinnedLatestPi,
-	writeCompatArtifacts,
-	writeCompatDiagnostics,
-} from "./compat-fixture.mjs";
-import { repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
+import { createCompatCopy, prepareCompatCopy } from "./compat-environment.mjs";
+import { writeCompatArtifacts, writeCompatDiagnostics } from "./compat-evidence.mjs";
+import { packEntry, repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
+import { latestPiDependencies, resolvePinnedLatestPi } from "./pi-release.mjs";
 
 const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
 

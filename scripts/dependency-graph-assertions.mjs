@@ -1,3 +1,19 @@
+/**
+ * Bounded context: graph verification.
+ *
+ * Ubiquitous language
+ *  - installed graph: the tree reported by `npm ls --all --json`, read by npm CLI adaptation.
+ *  - synchronized set: the package names that must resolve to one version at every depth.
+ *    The Pi set always includes pi-agent-core, which the coding agent pulls in transitively.
+ *  - occurrence: one appearance of a synchronized package at some path in the graph.
+ *
+ * This context judges a graph. It runs no package manager and reads no files, so it is a
+ * pure function of the graph and the synchronized set.
+ */
+
+/** The Pi packages whose installed versions must be synchronized to the resolved pin. */
+export const PI_SYNC_PACKAGES = ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
+
 function collectPackageOccurrences(graph, packageNames) {
 	const targets = new Set(packageNames);
 	const occurrences = new Map(packageNames.map((name) => [name, []]));

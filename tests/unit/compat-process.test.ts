@@ -3,7 +3,16 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test } from "vitest";
-import { isValidNpmExecpath, npmInvocation, repoRootFromScript, runChecked, runNpm, runNpmWithRetry } from "../../scripts/compat-process.mjs";
+import {
+	isValidNpmExecpath,
+	npmInvocation,
+	packEntry,
+	parseNpmViewValue,
+	repoRootFromScript,
+	runChecked,
+	runNpm,
+	runNpmWithRetry,
+} from "../../scripts/compat-process.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -191,4 +200,69 @@ test("compatibility scripts use native roots and the shared npm runner", () => {
 		expect(source).toMatch(/runNpm/);
 		expect(source).toMatch(/repoRootFromScript\(import\.meta\.url\)/);
 	}
+});
+
+const parseAccepted: [string, string, unknown][] = [
+	["a bare JSON string", '"1.2.0"', "1.2.0"],
+	["a one-element array, unwrapped", '["1.2.0"]', "1.2.0"],
+	["empty output, as undeclared", "", undefined],
+	["whitespace-only output, as undeclared", "  \n", undefined],
+	["an empty array, left as is", "[]", []],
+];
+
+for (const [shape, stdout, expected] of parseAccepted) {
+	test(`parseNpmViewValue accepts ${shape}`, () => {
+		expect(parseNpmViewValue(stdout)).toStrictEqual(expected);
+	});
+}
+
+test("parseNpmViewValue rejects non-JSON output, naming the command and keeping the parse error as cause", () => {
+	const stdout = "{not json";
+	expect(() => parseNpmViewValue(stdout)).toThrow(
+		expect.toSatisfy((error: Error) => {
+			expect(error.message).toMatch(/npm view --json/);
+			expect(error.message).toContain(JSON.stringify(stdout));
+			expect(error.cause).toBeInstanceOf(SyntaxError);
+			return true;
+		}),
+	);
+});
+
+const packEntryFixture = { filename: "chunkhound-pi-schematic-1.0.0.tgz" };
+
+const packEntryAccepted: [string, unknown][] = [
+	["a one-element array", [packEntryFixture]],
+	["an object keyed by package name", { "@chunkhound/pi-schematic": packEntryFixture }],
+];
+
+for (const [shape, packJson] of packEntryAccepted) {
+	test(`packEntry accepts ${shape}`, () => {
+		expect(packEntry(JSON.stringify(packJson))).toStrictEqual(packEntryFixture);
+	});
+}
+
+const packEntryRejected: [string, unknown][] = [
+	["a two-element array", [packEntryFixture, packEntryFixture]],
+	["an object with two keys", { a: packEntryFixture, b: packEntryFixture }],
+	["an entry with an empty filename", [{ filename: "" }]],
+	["an entry without a filename", [{ name: "no-filename" }]],
+	["a string", "x"],
+];
+
+for (const [shape, packJson] of packEntryRejected) {
+	test(`packEntry rejects ${shape}`, () => {
+		expect(() => packEntry(JSON.stringify(packJson))).toThrow(/Unexpected npm pack --json output/);
+	});
+}
+
+test("packEntry rejects non-JSON output, quoting it and keeping the parse error as cause", () => {
+	const stdout = "npm WARN not json";
+	expect(() => packEntry(stdout)).toThrow(
+		expect.toSatisfy((error: Error) => {
+			expect(error.message).toMatch(/Unexpected npm pack --json output/);
+			expect(error.message).toContain(JSON.stringify(stdout));
+			expect(error.cause).toBeInstanceOf(SyntaxError);
+			return true;
+		}),
+	);
 });

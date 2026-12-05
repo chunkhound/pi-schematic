@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { packEntry, parseNpmViewValue, resolveLatestPi, resolvePinnedLatestPi, writeCompatArtifacts } from "../../scripts/compat-fixture.mjs";
+import { latestPiDependencies, resolveLatestPi, resolvePinnedLatestPi } from "../../scripts/pi-release.mjs";
 
 // One line of the stub npm's call log: the arguments of one call, which must be strings.
 function parseCallArgs(line: string): string[] {
@@ -12,113 +12,6 @@ function parseCallArgs(line: string): string[] {
 	}
 	return args;
 }
-
-function withTempDir(prefix: string, run: (temp: string) => void): void {
-	const temp = mkdtempSync(join(tmpdir(), prefix));
-	try {
-		run(temp);
-	} finally {
-		rmSync(temp, { recursive: true, force: true });
-	}
-}
-
-test("writeCompatArtifacts does nothing when artifacts are disabled", () => {
-	withTempDir("compat-artifact-disabled-", (temp) => {
-		const artifactDir = join(temp, "artifacts");
-		writeCompatArtifacts(undefined, join(temp, "source"), { piVersion: "1.2.3", typeboxVersion: "4.5.6" });
-		expect(existsSync(artifactDir)).toBe(false);
-	});
-});
-
-test("writeCompatArtifacts writes reproducible successful compatibility artifacts", () => {
-	withTempDir("compat-artifact-success-", (temp) => {
-		const sourceDir = join(temp, "source");
-		const artifactDir = join(temp, "artifacts");
-		const packageLock = '{"lockfileVersion":3}\n';
-		mkdirSync(sourceDir);
-		writeFileSync(join(sourceDir, "package-lock.json"), packageLock);
-
-		writeCompatArtifacts(artifactDir, sourceDir, { piVersion: "1.2.3", typeboxVersion: "4.5.6" });
-
-		expect(readFileSync(join(artifactDir, "package-lock.json"), "utf8")).toBe(packageLock);
-		expect(readFileSync(join(artifactDir, "versions.txt"), "utf8")).toBe(`pi=1.2.3\ntypebox=4.5.6\nnode=${process.version}\n`);
-	});
-});
-
-test("writeCompatArtifacts rejects a successful artifact without its package lock", () => {
-	withTempDir("compat-artifact-missing-lock-", (temp) => {
-		const sourceDir = join(temp, "source");
-		mkdirSync(sourceDir);
-		expect(() => {
-			writeCompatArtifacts(join(temp, "artifacts"), sourceDir, { piVersion: "1.2.3", typeboxVersion: "4.5.6" });
-		}).toThrow(/Expected compatibility package lock/);
-	});
-});
-
-const parseAccepted: [string, string, unknown][] = [
-	["a bare JSON string", '"1.2.0"', "1.2.0"],
-	["a one-element array, unwrapped", '["1.2.0"]', "1.2.0"],
-	["empty output, as undeclared", "", undefined],
-	["whitespace-only output, as undeclared", "  \n", undefined],
-	["an empty array, left as is", "[]", []],
-];
-
-for (const [shape, stdout, expected] of parseAccepted) {
-	test(`parseNpmViewValue accepts ${shape}`, () => {
-		expect(parseNpmViewValue(stdout)).toStrictEqual(expected);
-	});
-}
-
-test("parseNpmViewValue rejects non-JSON output, naming the command and keeping the parse error as cause", () => {
-	const stdout = "{not json";
-	expect(() => parseNpmViewValue(stdout)).toThrow(
-		expect.toSatisfy((error: Error) => {
-			expect(error.message).toMatch(/npm view --json/);
-			expect(error.message).toContain(JSON.stringify(stdout));
-			expect(error.cause).toBeInstanceOf(SyntaxError);
-			return true;
-		}),
-	);
-});
-
-const packEntryFixture = { filename: "chunkhound-pi-schematic-1.0.0.tgz" };
-
-const packEntryAccepted: [string, unknown][] = [
-	["a one-element array", [packEntryFixture]],
-	["an object keyed by package name", { "@chunkhound/pi-schematic": packEntryFixture }],
-];
-
-for (const [shape, packJson] of packEntryAccepted) {
-	test(`packEntry accepts ${shape}`, () => {
-		expect(packEntry(JSON.stringify(packJson))).toStrictEqual(packEntryFixture);
-	});
-}
-
-const packEntryRejected: [string, unknown][] = [
-	["a two-element array", [packEntryFixture, packEntryFixture]],
-	["an object with two keys", { a: packEntryFixture, b: packEntryFixture }],
-	["an entry with an empty filename", [{ filename: "" }]],
-	["an entry without a filename", [{ name: "no-filename" }]],
-	["a string", "x"],
-];
-
-for (const [shape, packJson] of packEntryRejected) {
-	test(`packEntry rejects ${shape}`, () => {
-		expect(() => packEntry(JSON.stringify(packJson))).toThrow(/Unexpected npm pack --json output/);
-	});
-}
-
-test("packEntry rejects non-JSON output, quoting it and keeping the parse error as cause", () => {
-	const stdout = "npm WARN not json";
-	expect(() => packEntry(stdout)).toThrow(
-		expect.toSatisfy((error: Error) => {
-			expect(error.message).toMatch(/Unexpected npm pack --json output/);
-			expect(error.message).toContain(JSON.stringify(stdout));
-			expect(error.cause).toBeInstanceOf(SyntaxError);
-			return true;
-		}),
-	);
-});
 
 // resolveLatestPi reaches npm through the npm_execpath seam: a stub npm-cli.js answers each lookup.
 async function withStubNpm(
@@ -186,6 +79,15 @@ test("resolveLatestPi rejects when the resolved Pi version declares no TypeBox d
 test("resolveLatestPi resolves the Pi version and the TypeBox version it requires", async () => {
 	await withStubNpm('["1.2.0"]', '["1.3.27"]', async (temp, _calls, options) => {
 		expect(await resolveLatestPi(temp, options)).toStrictEqual({ piVersion: "1.2.0", typeboxVersion: "1.3.27" });
+	});
+});
+
+test("latestPiDependencies pins the three peers and TypeBox exactly", () => {
+	expect(latestPiDependencies({ piVersion: "1.2.0", typeboxVersion: "1.3.27" })).toStrictEqual({
+		"@earendil-works/pi-ai": "1.2.0",
+		"@earendil-works/pi-coding-agent": "1.2.0",
+		"@earendil-works/pi-tui": "1.2.0",
+		typebox: "1.3.27",
 	});
 });
 
