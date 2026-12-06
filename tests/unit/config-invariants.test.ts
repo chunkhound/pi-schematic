@@ -55,6 +55,10 @@ const EXPECTED_TYPEBOX_PEER = `>=${EXPECTED_TYPEBOX_VERSION}`;
 // known moderate-or-higher advisories. Add an entry only for an unavoidable
 // advisory, with notes and an expiry, and keep this set in sync.
 const EXPECTED_ALLOWLIST_KEYS = new Set<string>([]);
+// The one override reviewed with this floor: minimatch 11.0.10 moves transitive resolution past
+// patched lines. Assert it exactly so a later change or drop fails CI like the other dependency
+// decisions do.
+const EXPECTED_OVERRIDES = { minimatch: "11.0.10" } as const;
 
 function readText(url: URL): string {
 	return readFileSync(url, "utf8");
@@ -126,6 +130,7 @@ test("pinned Pi compatibility metadata stays exact", () => {
 		lock.packages["node_modules/@earendil-works/pi-agent-core"]?.version,
 		"pi-agent-core must stay on the pinned Pi version; its exact devDependency keeps it there",
 	).toBe(EXPECTED_PI_VERSION);
+	expect(packageJson.overrides, "overrides must stay exactly the reviewed override map").toStrictEqual(EXPECTED_OVERRIDES);
 });
 
 test("package and lockfile versions agree", () => {

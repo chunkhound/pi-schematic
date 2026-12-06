@@ -235,7 +235,7 @@
       "count": 1
     },
     "vitest/max-expects": {
-      "count": 7
+      "count": 8
     }
   },
   "tests/unit/frontmatter-cache.test.ts": {
