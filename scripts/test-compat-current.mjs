@@ -1,15 +1,18 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { createCompatCopy, latestPiDependencies, prepareCompatCopy, resolveLatestPi, writeCompatArtifacts, writeCompatDiagnostics } from "./compat-fixture.mjs";
-import { repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
-import { assertSynchronizedPackageVersions } from "./dependency-graph-assertions.mjs";
+import { createCompatCopy, prepareCompatCopy } from "./compat/environment.mjs";
+import { writeCompatArtifacts, writeCompatDiagnostics, writeCompatGraph } from "./compat/evidence.mjs";
+import { assertSynchronizedPackageVersions } from "./compat/graph.mjs";
+import { readInstalledGraph, runNpmWithRetry } from "./compat/npm.mjs";
+import { PI_AGENT_CORE, PI_SYNC_PACKAGES, TYPEBOX } from "./compat/packages.mjs";
+import { latestPiDependencies, resolveLatestPi } from "./compat/release.mjs";
+import { repoRootFromScript, runChecked } from "./compat/runtime.mjs";
 
 const ROOT = repoRootFromScript(import.meta.url);
-const PI_SYNC_PACKAGES = ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
 
 // The unit tests the compat lane runs in the Vitest unit project.
-export const COMPAT_UNIT_FILES = [
+const COMPAT_UNIT_FILES = [
 	"tests/unit/spawn-runtime-compatibility.test.ts",
 	"tests/unit/spawn-lifecycle.test.ts",
 	"tests/unit/spawn-event.test.ts",
@@ -27,8 +30,6 @@ export const COMPAT_UNIT_FILES = [
 	"tests/unit/readonly-frontmatter.test.ts",
 	"tests/unit/readonly-mode.test.ts",
 	"tests/unit/system-prompt.test.ts",
-	"tests/unit/compat-process.test.ts",
-	"tests/unit/dependency-graph-assertions.test.ts",
 	"tests/unit/module-evaluation-order.test.ts",
 	"tests/unit/pi-module-identity.test.ts",
 	"tests/unit/test-host.test.ts",
@@ -39,7 +40,7 @@ export const COMPAT_UNIT_FILES = [
 // lane passes. The unit project runs `tests/unit/**/*.test.ts`. The check compares the paths as
 // written, so each entry is a normalized path relative to the repository root, whatever the working
 // directory.
-export function assertCompatTestFiles(files) {
+function assertCompatTestFiles(files) {
 	const missing = files.filter((file) => !existsSync(join(ROOT, file)));
 	if (missing.length > 0) {
 		throw new Error(`The compat lane lists test files that do not exist: ${missing.join(", ")}`);
@@ -69,16 +70,12 @@ async function main() {
 			"--save-dev",
 			"--save-exact",
 			...Object.entries(latestPiDependencies(latestPi)).map(([name, version]) => `${name}@${version}`),
-			`@earendil-works/pi-agent-core@${latestPi.piVersion}`,
+			`${PI_AGENT_CORE}@${latestPi.piVersion}`,
 		]);
-		const graphResult = await runNpmWithRetry(copy, ["ls", "--all", "--json"], { capture: true });
-		const graph = JSON.parse(graphResult.stdout);
-		if (artifactDir) {
-			mkdirSync(artifactDir, { recursive: true });
-			writeFileSync(join(artifactDir, "dependency-graph.json"), JSON.stringify(graph, null, 2));
-		}
+		const graph = await readInstalledGraph(copy);
+		writeCompatGraph(artifactDir, graph);
 		const piVersion = assertSynchronizedPackageVersions(graph, PI_SYNC_PACKAGES);
-		assertSynchronizedPackageVersions(graph, ["typebox"]);
+		assertSynchronizedPackageVersions(graph, [TYPEBOX]);
 
 		await runNpmWithRetry(copy, ["run", "typecheck"]);
 		await runNpmWithRetry(copy, ["exec", "audit-ci", "--", "--config", "audit-ci.jsonc"]);

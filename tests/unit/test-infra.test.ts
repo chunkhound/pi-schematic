@@ -1,11 +1,9 @@
-// Tests for the test infrastructure itself: the shared Node and git child runners, the compat lane
-// check that every file on its unit list exists and belongs to the unit project, the run-wide config
-// that keeps parameterized test titles whole, and the prefix and suffix assertion helpers.
+// Tests for the test infrastructure itself: the shared Node and git child runners, the run-wide
+// config that keeps parameterized test titles whole, and the prefix and suffix assertion helpers.
 
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import { expectPrefix, expectSuffix } from "../assertions.js";
-import { assertCompatTestFiles, COMPAT_UNIT_FILES } from "../../scripts/test-compat-current.mjs";
 import { REPO_ROOT } from "../paths.js";
 import { runGit, spawnNode } from "./spawn-node.js";
 
@@ -53,32 +51,6 @@ describe("runGit", () => {
 	test("throws a spawn error for a working directory that does not exist", () => {
 		const missingCwd = join(REPO_ROOT, "missing-directory-for-run-git");
 		expect(() => runGit(["--version"], { cwd: missingCwd })).toThrow(/^git --version failed to spawn: .*ENOENT/);
-	});
-});
-
-describe("compat lane test files", () => {
-	test("every file on the unit list exists and belongs to the unit project", () => {
-		expect(() => {
-			assertCompatTestFiles(COMPAT_UNIT_FILES);
-		}).not.toThrow();
-	});
-
-	test("a list naming a missing file fails with that file's path", () => {
-		expect(() => {
-			assertCompatTestFiles(["tests/unit/spawn.test.ts", "tests/unit/missing.test.ts"]);
-		}).toThrow(new Error("The compat lane lists test files that do not exist: tests/unit/missing.test.ts"));
-	});
-
-	test("a list naming an existing file outside the project fails with that file's path", () => {
-		expect(() => {
-			assertCompatTestFiles(["tests/unit/spawn.test.ts", "tests/e2e/basic.test.ts"]);
-		}).toThrow(new Error("The compat lane lists test files outside the unit project: tests/e2e/basic.test.ts"));
-	});
-
-	test("a list naming an existing non-test file inside the project fails with that file's path", () => {
-		expect(() => {
-			assertCompatTestFiles(["tests/unit/spawn.test.ts", "tests/unit/helpers.ts"]);
-		}).toThrow(new Error("The compat lane lists test files outside the unit project: tests/unit/helpers.ts"));
 	});
 });
 

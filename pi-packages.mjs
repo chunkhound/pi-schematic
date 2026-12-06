@@ -9,11 +9,15 @@ import { findPackageJSON } from "node:module";
 
 const PI_PACKAGE = "@earendil-works/pi-coding-agent";
 
-/** Package.json of the installed pi-coding-agent; test module resolution uses its directory as the parent. */
-export const piManifestPath = findPackageJSON(PI_PACKAGE, import.meta.url);
-if (piManifestPath === undefined) {
+// The lookup returns undefined when pi is not installed; a module-level throw keeps the
+// exported path a string for every importer.
+const foundManifestPath = findPackageJSON(PI_PACKAGE, import.meta.url);
+if (foundManifestPath === undefined) {
 	throw new Error(`Cannot find the package.json of ${PI_PACKAGE}`);
 }
+
+/** Package.json of the installed pi-coding-agent; test module resolution uses its directory as the parent. */
+export const piManifestPath = foundManifestPath;
 
 /** Packages pi loads itself, so the extension must share pi's instances of them. */
 export const PI_SHARED_PACKAGES = /^(?:@earendil-works\/(?:pi-ai|pi-tui|pi-agent-core)|typebox)(?:\/.*)?$/;
