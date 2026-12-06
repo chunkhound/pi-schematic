@@ -17,8 +17,21 @@ if (piManifestPath === undefined) {
 	throw new Error(`Cannot find the package.json of ${PI_PACKAGE}`);
 }
 
-/** Packages pi loads itself, so the extension must share pi's instances of them. */
-export const PI_SHARED_PACKAGES = /^(?:@earendil-works\/(?:pi-ai|pi-tui|pi-agent-core)|typebox)(?:\/.*)?$/;
+/**
+ * Packages pi loads itself, so the extension must share pi's instances of them. This list is the
+ * single source of truth for the shared package names; the resolving regex and Vitest's inline list
+ * both derive from it so they cannot drift apart.
+ */
+export const PI_SHARED_PACKAGE_NAMES = [
+	"@earendil-works/pi-ai",
+	"@earendil-works/pi-tui",
+	"@earendil-works/pi-agent-core",
+	"@earendil-works/pi-schema",
+	"typebox",
+];
+
+/** Matches each shared package name and any subpath of it. */
+export const PI_SHARED_PACKAGES = new RegExp(`^(?:${PI_SHARED_PACKAGE_NAMES.join("|")})(?:/.*)?$`);
 
 /**
  * The canonical filesystem spelling of `path`. Uses the native realpath (which on

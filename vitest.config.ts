@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { canonicalFileUrl, PI_SHARED_PACKAGES, piManifestPath } from "./pi-packages.mjs";
+import { canonicalFileUrl, PI_SHARED_PACKAGE_NAMES, PI_SHARED_PACKAGES, piManifestPath } from "./pi-packages.mjs";
 
 // pi's packages resolve from pi's manifest; see pi-packages.mjs for the rationale. The plugin
 // resolves each shared specifier to a canonical file URL (native realpath + drive-letter case) and
@@ -55,7 +55,7 @@ export default defineConfig({
 					// Windows case/8.3 aliases would otherwise break.
 					server: {
 						deps: {
-							inline: ["@earendil-works/pi-coding-agent", "@earendil-works/pi-ai", "@earendil-works/pi-tui", "typebox"],
+							inline: ["@earendil-works/pi-coding-agent", ...PI_SHARED_PACKAGE_NAMES],
 						},
 					},
 				},
