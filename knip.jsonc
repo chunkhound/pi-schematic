@@ -10,9 +10,8 @@
     "scripts/coverage-comment.mjs",
     "test-loader.mjs",
     "tests/typecheck/*.ts",
-    // TypeScript reads these for the types of pi-packages.mjs and of the scripts the tests import.
-    "pi-packages.d.mts",
-    "scripts/*.d.mts"
+    // pi-packages.mjs locates pi's manifest for the shared-instance loader.
+    "pi-packages.mjs"
   ],
   // Platform sandbox binaries that os-sandbox.ts runs when the host has them.
   "ignoreBinaries": ["bwrap", "sandbox-exec"],

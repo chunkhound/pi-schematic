@@ -1,3 +1,14 @@
+/**
+ * Module: graph verification.
+ *
+ * - installed graph: the tree reported by `npm ls --all --json`, read by the npm adapter.
+ * - synchronized set: the package names that must resolve to one version at every depth.
+ * - occurrence: one appearance of a synchronized package at some path in the graph.
+ *
+ * This module judges a graph. It runs no package manager and reads no files, so it is a
+ * pure function of the graph and the synchronized set.
+ */
+
 function collectPackageOccurrences(graph, packageNames) {
 	const targets = new Set(packageNames);
 	const occurrences = new Map(packageNames.map((name) => [name, []]));

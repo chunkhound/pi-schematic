@@ -1,16 +1,13 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-	createCompatCopy,
-	latestPiDependencies,
-	packEntry,
-	prepareCompatCopy,
-	resolveLatestPi,
-	writeCompatArtifacts,
-	writeCompatDiagnostics,
-} from "./compat-fixture.mjs";
-import { repoRootFromScript, runChecked, runNpmWithRetry } from "./compat-process.mjs";
+import { createCompatCopy, prepareCompatCopy } from "./compat/environment.mjs";
+import { writeCompatArtifacts, writeCompatDiagnostics } from "./compat/evidence.mjs";
+import { assertNoNestedPeers, readHostGraph } from "./compat/host-contract.mjs";
+import { packEntry, runNpmWithRetry } from "./compat/npm.mjs";
+import { PI_PEER_PACKAGES, TYPEBOX } from "./compat/packages.mjs";
+import { latestPiDependencies, resolveLatestPi } from "./compat/release.mjs";
+import { repoRootFromScript, runChecked } from "./compat/runtime.mjs";
 
 const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? "").href;
 
@@ -19,6 +16,7 @@ async function main() {
 	const artifactDir = process.env.COMPAT_ARTIFACT_DIR;
 	const { temp, copy } = createCompatCopy(root, "pi-schematic-host-");
 	const host = join(temp, "host");
+	const hostPackages = [...PI_PEER_PACKAGES, TYPEBOX];
 	let tarball;
 
 	try {
@@ -45,25 +43,8 @@ async function main() {
 			)}\n`,
 		);
 		await runNpmWithRetry(host, ["install", "--ignore-scripts"]);
-		const graph = JSON.parse(
-			(
-				await runNpmWithRetry(
-					host,
-					["ls", "--json", "@chunkhound/pi-schematic", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "typebox"],
-					{ capture: true },
-				)
-			).stdout,
-		);
-		const extension = graph.dependencies?.["@chunkhound/pi-schematic"];
-		if (!extension) {
-			throw new Error("Packed extension is missing from host graph");
-		}
-		for (const name of ["@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "typebox"]) {
-			const nested = join(host, "node_modules", "@chunkhound", "pi-schematic", "node_modules", ...name.split("/"), "package.json");
-			if (existsSync(nested)) {
-				throw new Error(`Packed extension owns nested peer ${name}`);
-			}
-		}
+		await readHostGraph(host, hostPackages);
+		assertNoNestedPeers(host, hostPackages);
 
 		writeFileSync(
 			join(host, "smoke.mjs"),
