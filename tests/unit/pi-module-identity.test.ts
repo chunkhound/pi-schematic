@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test } from "vitest";
 import { Type } from "typebox";
-import { piManifestPath } from "../../pi-packages.mjs";
+import { canonicalFileUrl, piManifestPath } from "../../pi-packages.mjs";
 import { AGENT_DIR_ENV_KEY, REGISTER_LOADER_URL, REPO_ROOT } from "../paths.js";
 import { applySharedModuleProbe, PROBE_KEY, PROBE_SUMMARY, readSharedModuleProbe } from "./fixtures/shared-module-probe.js";
 import { spawnNode } from "./spawn-node.js";
@@ -43,7 +43,8 @@ const piTypeboxImport = ownMember(ownMember(ownMember(piTypeboxManifestJson, "ex
 if (typeof piTypeboxImport !== "string") {
 	throw new Error(`typebox's manifest ${piTypeboxManifest} has no string exports["."].import`);
 }
-const PI_TYPEBOX_URL = pathToFileURL(join(dirname(piTypeboxManifest), piTypeboxImport)).href;
+// Canonicalize the spelling so the comparison is immune to Windows path case / 8.3 aliases.
+const PI_TYPEBOX_URL = canonicalFileUrl(join(dirname(piTypeboxManifest), piTypeboxImport));
 
 test("pi-coding-agent sees the provider and keybindings set through the extension's pi-ai and pi-tui", async () => {
 	const probe = applySharedModuleProbe();

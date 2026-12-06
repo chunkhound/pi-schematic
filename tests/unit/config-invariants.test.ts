@@ -30,6 +30,7 @@ const PackageJson = Type.Object({
 	version: Type.String(),
 	peerDependencies: JsonRecord,
 	devDependencies: JsonRecord,
+	overrides: Type.Optional(JsonRecord),
 });
 type PackageJson = Static<typeof PackageJson>;
 
@@ -45,27 +46,19 @@ const GITATTRIBUTES_PATH = new URL(".gitattributes", REPO_ROOT_URL);
 const PINNED_PI_PACKAGES = ["@earendil-works/pi-ai", "@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"] as const;
 // Pinned versions verified against package.json + lockfile.
 // Update when Pi devDependencies are bumped.
-const EXPECTED_PI_VERSION = "1.2.0";
+const EXPECTED_PI_VERSION = "1.8.0";
 const EXPECTED_TYPEBOX_VERSION = "1.3.27";
 // Approved peer floors — must track the pinned devDependency versions above.
 const EXPECTED_PI_PEER = `>=${EXPECTED_PI_VERSION}`;
 const EXPECTED_TYPEBOX_PEER = `>=${EXPECTED_TYPEBOX_VERSION}`;
-// Transitive undici and minimatch advisories in the pinned test host
-// @earendil-works/pi-coding-agent@1.2.0 (devDependency), and the picomatch advisory
-// in the lint, test and dead-code tooling. Remove an entry when a patched version
-// is installed; the expiry forces periodic re-review.
-const EXPECTED_ALLOWLIST_KEYS = new Set<string>([
-	"GHSA-xjj6-f33q-929c",
-	"GHSA-4qv8-2p9j-2685",
-	"GHSA-f72v-6w45-q472",
-	"GHSA-2m5v-pch6-74hx",
-	"GHSA-4w7w-5xrc-9h26",
-	"GHSA-qrxm-fqhp-jwvm",
-	"GHSA-9fm3-97px-rjf6",
-	"GHSA-55wc-3pg8-jfw6",
-	"GHSA-g3hv-75wg-m249",
-	"GHSA-fc5q-39xc-vjpf",
-]);
+// Empty by policy: the pinned Pi 1.8.0 host and the current dev tooling carry no
+// known moderate-or-higher advisories. Add an entry only for an unavoidable
+// advisory, with notes and an expiry, and keep this set in sync.
+const EXPECTED_ALLOWLIST_KEYS = new Set<string>([]);
+// The one override reviewed with this floor: minimatch 11.0.10 moves transitive resolution past
+// patched lines. Assert it exactly so a later change or drop fails CI like the other dependency
+// decisions do.
+const EXPECTED_OVERRIDES = { minimatch: "11.0.10" } as const;
 
 function readText(url: URL): string {
 	return readFileSync(url, "utf8");
@@ -137,6 +130,7 @@ test("pinned Pi compatibility metadata stays exact", () => {
 		lock.packages["node_modules/@earendil-works/pi-agent-core"]?.version,
 		"pi-agent-core must stay on the pinned Pi version; its exact devDependency keeps it there",
 	).toBe(EXPECTED_PI_VERSION);
+	expect(packageJson.overrides, "overrides must stay exactly the reviewed override map").toStrictEqual(EXPECTED_OVERRIDES);
 });
 
 test("package and lockfile versions agree", () => {
@@ -188,7 +182,7 @@ test("repository text has one LF line-ending contract", () => {
 
 test("README names the current Pi floor", () => {
 	const readme = readText(README_PATH);
-	// The optional group matches the linked form, `[Pi](https://pi.dev) 1.2.0`.
+	// The optional group matches the linked form, `[Pi](https://pi.dev) 1.8.0`.
 	const versions = new Set(Array.from(readme.matchAll(/Pi(?:\]\([^)]*\))? (\d+\.\d+\.\d+)/g), (match) => match[1]));
 	expect([...versions], "every Pi version mention in README must name the Pi floor").toStrictEqual([EXPECTED_PI_VERSION]);
 	expect(readme, "README still names the retired Pi floor").not.toMatch(/0\.99\.2/);

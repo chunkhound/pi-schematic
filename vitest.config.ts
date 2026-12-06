@@ -1,8 +1,11 @@
 import { defineConfig } from "vitest/config";
-import { PI_SHARED_PACKAGES, piManifestPath } from "./pi-packages.mjs";
+import { canonicalFileUrl, PI_SHARED_PACKAGE_NAMES, PI_SHARED_PACKAGES, piManifestPath } from "./pi-packages.mjs";
 
-// pi's packages resolve from pi's manifest; see pi-packages.mjs for the rationale. Vitest
-// externalizes a path under node_modules to native import(), so the extension shares pi's copies.
+// pi's packages resolve from pi's manifest; see pi-packages.mjs for the rationale. The plugin
+// resolves each shared specifier to a canonical file URL (native realpath + drive-letter case) and
+// marks it external, so Node loads it natively through the same URL string everywhere: Node keys its
+// ESM cache by the exact URL string, and on Windows two spellings of one file would otherwise load
+// two module instances.
 export default defineConfig({
 	plugins: [
 		{
@@ -16,7 +19,9 @@ export default defineConfig({
 				if (resolved === null) {
 					throw new Error(`pi-shared-packages: cannot resolve ${JSON.stringify(source)} from pi's manifest ${piManifestPath}`);
 				}
-				return resolved;
+				// Return a canonical file URL, not a path: on Windows a forward-slash drive path
+				// ("D:/…") would be parsed as the URL scheme 'd:' by Node's ESM loader.
+				return { ...resolved, id: canonicalFileUrl(resolved.id), external: true };
 			},
 		},
 	],
@@ -44,6 +49,15 @@ export default defineConfig({
 					include: ["tests/unit/**/*.test.ts"],
 					testTimeout: 30_000,
 					hookTimeout: 30_000,
+					// Inline the shared packages so Vite rewrites their imports to canonical file URLs, the
+					// spelling the plugin and the Node child loader both emit. This makes a single module
+					// instance per package structural instead of a coincidence of path spelling, which
+					// Windows case/8.3 aliases would otherwise break.
+					server: {
+						deps: {
+							inline: ["@earendil-works/pi-coding-agent", ...PI_SHARED_PACKAGE_NAMES],
+						},
+					},
 				},
 			},
 			{
