@@ -212,7 +212,7 @@ const Tlines = { truncatedBy: "lines", totalLines: 2001, totalBytes: 4001, outpu
 const Tbytes = { truncatedBy: "bytes", totalLines: 2, totalBytes: 51201, outputLines: 1, outputBytes: 25600 } as const;
 const ReportLines = "TRUNCATED by lines: kept 2000 of 2001 lines (3999 of 4001 bytes); tail dropped. Split this page into smaller pages.";
 const ReportBytes = "TRUNCATED by bytes: kept 1 of 2 lines (25600 of 51201 bytes); tail dropped. Split this page into smaller pages.";
-const Notice = "Notice: This page was clipped at write time; its stored body is incomplete.";
+const Notice = "Notice: This page was truncated at write time; its stored body is incomplete.";
 const rejectMessage = (name: string) =>
 	`Notebook page "${name}" rejected: first line exceeds ${formatByteCap(DEFAULT_MAX_BYTES)}. Split it into shorter lines or smaller pages.`;
 const emptyHeadRejectMessage = (name: string) =>
@@ -1539,14 +1539,14 @@ test("rehydration uses only the active session branch", async () => {
 	expect(Array.from(state.notebookPages.entries())).toStrictEqual([["active", "kept"]]);
 });
 
-test("a discard after orphaned staged survivors uses a fresh epoch and does not resurrect them", async () => {
+test("a discard after uncommitted staged survivors uses a fresh epoch and does not resurrect them", async () => {
 	const { pi, state } = await notebookWithPages({ "page-a": "content-a", "page-b": "content-b", "page-c": "content-c" });
 	// An earlier pass discarding page-b staged survivors at epoch 2 and never closed that generation.
-	const orphanDrafts = buildNotebookDiscardDrafts(state, ["page-b"]).drafts.slice(0, -1);
+	const stagedDrafts = buildNotebookDiscardDrafts(state, ["page-b"]).drafts.slice(0, -1);
 
-	const restarted = restoredFrom(branchWith(pi, orphanDrafts));
+	const restarted = restoredFrom(branchWith(pi, stagedDrafts));
 	const retry = buildNotebookDiscardDrafts(restarted, ["page-a"]);
-	const restored = restoredFrom(branchWith(pi, [...orphanDrafts, ...retry.drafts]));
+	const restored = restoredFrom(branchWith(pi, [...stagedDrafts, ...retry.drafts]));
 
 	expect(retry.drafts.map((draft) => recordOf(draft.data, "the draft data").epoch)).toStrictEqual([1, 3, 3, 3]);
 	expect(Array.from(restored.notebookPages.entries()).sort()).toStrictEqual([
@@ -1558,12 +1558,12 @@ test("a discard after orphaned staged survivors uses a fresh epoch and does not 
 
 test("branch invalidation preserves the discard watermark until reconstruction derives a fresh one", async () => {
 	const { pi, state } = await notebookWithPages({ "page-a": "content-a", "page-b": "content-b" });
-	const orphan = branchWith(pi, buildNotebookDiscardDrafts(state, ["page-a"]).drafts.slice(0, -1));
-	reconstructNotebook(state, orphan);
+	const staged = branchWith(pi, buildNotebookDiscardDrafts(state, ["page-a"]).drafts.slice(0, -1));
+	reconstructNotebook(state, staged);
 	expect(state.discardEpochWatermark).toBe(2);
 
 	// Branch switch must not prematurely drop the watermark: a retry that reuses
-	// the staged epoch would resurrect orphaned survivors.
+	// the staged epoch would resurrect uncommitted survivors.
 	invalidateHandoffState(state);
 	expect(state.discardEpochWatermark, "invalidation alone must not reset the watermark").toBe(2);
 
