@@ -1,0 +1,94 @@
+{
+  "$comment": "Observer isolation over representative existing operations. Expected observations are the hand-captured pre-feature baseline of these operations; they must stay byte-identical in every observer mode.",
+  "id": "OBS-ISOLATION-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "Observers that record, throw, mutate, retain or stay pending, and a throwing transport, leave notebook, topic and readonly behavior unchanged",
+  "requirements": [
+    "EV-COMMON",
+    "OBS-BEHAVIOR",
+    "OBS-THROWER",
+    "OBS-MUTATOR",
+    "OBS-RETAINER",
+    "OBS-ASYNC",
+    "OBS-TRANSPORT",
+    "EV-FREEZE",
+    "EV-FRESH",
+    "EV-NO-CONTEXT-GROWTH"
+  ],
+  "requires": ["deterministic-core", "deterministic-clock", "in-process-evidence", "observer-behaviors", "fault-transport-throws"],
+  "given": { "sessionId": "session-obs-1", "clock": { "epochMs": 1767225600000, "monotonicMs": 1000 }, "idPrefix": "obs-id-" },
+  "observerModes": [
+    { "name": "baseline", "observers": [] },
+    { "name": "recorder", "observers": [{ "behavior": "recorder" }] },
+    { "name": "thrower-first", "observers": [{ "behavior": "thrower" }, { "behavior": "recorder" }] },
+    { "name": "mutator-first", "observers": [{ "behavior": "mutator" }, { "behavior": "recorder" }] },
+    { "name": "retainer", "observers": [{ "behavior": "retainer" }, { "behavior": "recorder" }] },
+    { "name": "async-gated", "observers": [{ "behavior": "async-gated" }, { "behavior": "recorder" }] },
+    { "name": "transport-throws", "observers": [{ "behavior": "recorder" }], "faults": ["transport-throws"] }
+  ],
+  "steps": [
+    { "act": "sessionStart", "reason": "startup" },
+    { "act": "tool", "name": "notebook_write", "callId": "call-w1", "args": { "name": "obs-page", "content": "Alpha line\nBeta line" } },
+    { "act": "tool", "name": "notebook_read", "callId": "call-r1", "args": { "name": "obs-page" } },
+    { "act": "tool", "name": "notebook_index", "callId": "call-i1", "args": {} },
+    { "act": "command", "name": "notebook", "args": "Release Notes" },
+    { "act": "command", "name": "readonly" }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "exactlyOne",
+    "allEvents": { "$partial": { "v": 1, "ts": { "$range": { "min": 1767225600000, "max": 1767225600000, "integer": true } }, "sessionId": "session-obs-1" } },
+    "observations": {
+      "tool.call-w1": {
+        "ok": true,
+        "value": {
+          "content": [{ "type": "text", "text": "Saved notebook page \"obs-page\".\nAlpha line\n\nNotebook Pages:\n  obs-page: Alpha line" }],
+          "details": { "entries": ["obs-page"], "preview": "Alpha line", "truncation": null, "clipped": false },
+          "terminate": null
+        }
+      },
+      "tool.call-r1": {
+        "ok": true,
+        "value": {
+          "content": [{ "type": "text", "text": "--- obs-page ---\nAlpha line\nBeta line\n---\nNotebook Pages:\n  obs-page: Alpha line" }],
+          "details": { "entries": ["obs-page"], "found": true, "body": "Alpha line\nBeta line", "clipped": false },
+          "terminate": null
+        }
+      },
+      "tool.call-i1": {
+        "ok": true,
+        "value": {
+          "content": [{ "type": "text", "text": "Notebook Pages:\n  obs-page: Alpha line" }],
+          "details": { "entries": ["obs-page"] },
+          "terminate": null
+        }
+      },
+      "command.notebook": { "ok": true, "value": null },
+      "command.readonly": { "ok": true, "value": null },
+      "host.appendedEntries": [
+        { "customType": "notebook-entry", "data": { "version": 1, "epoch": 1, "name": "obs-page", "content": "Alpha line\nBeta line", "clipped": false } },
+        { "customType": "pi-schematic-readonly", "data": { "enabled": true } }
+      ],
+      "host.sentMessages": [],
+      "host.sentUserMessages": [],
+      "host.notifications": [
+        { "message": "Active notebook topic: release-notes", "type": "info" },
+        {
+          "message": "[readonly] enabled — write/edit/powershell blocked; handoff needs explicit /handoff or an eligible human topic boundary; bash writes/deletions outside temp blocked",
+          "type": "info"
+        }
+      ]
+    },
+    "observerIsolation": {
+      "sameObservations": true,
+      "sameEvents": true,
+      "sameListenerViews": true,
+      "mutationsRejected": true,
+      "freshPayloads": true,
+      "deepFrozen": true,
+      "retainedUnchanged": true,
+      "asyncObserversNotAwaited": true
+    }
+  }
+}

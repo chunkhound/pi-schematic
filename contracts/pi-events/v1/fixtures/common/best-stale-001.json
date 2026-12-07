@@ -1,0 +1,29 @@
+{
+  "$comment": "Best effort: after the runtime is invalidated (session replacement or reload), operations keep their baseline outcome, emission failures never surface, and no success is invented for a write whose persistence failed.",
+  "id": "BEST-STALE-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "A stale runtime neither changes tool outcomes nor yields an invented write success",
+  "requirements": ["BEST-STALE"],
+  "requires": ["deterministic-core", "runtime-invalidation"],
+  "given": { "sessionId": "session-stale-1" },
+  "steps": [
+    { "act": "sessionStart", "reason": "startup" },
+    { "act": "invalidateRuntime" },
+    { "act": "tool", "name": "notebook_index", "callId": "call-i1", "args": {} },
+    { "act": "tool", "name": "notebook_write", "callId": "call-w1", "args": { "name": "late-page", "content": "late body" } }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "atMostOne",
+    "absent": ["event(schematic:notebook,write)"],
+    "observations": {
+      "tool.call-i1": {
+        "ok": true,
+        "value": { "content": [{ "type": "text", "text": "Notebook Pages:\n(empty)" }], "details": { "entries": [] }, "terminate": null }
+      },
+      "tool.call-w1": { "ok": false, "error": "conformance: runtime invalidated" },
+      "host.appendedEntries": []
+    }
+  }
+}

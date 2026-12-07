@@ -56,6 +56,75 @@ export const CHILD_USAGE: Usage = {
 /** File the probe appends its JSON records to; the harness reads and validates them. */
 export const PROBE_LOG_ENV_VAR = "PI_SCHEMATIC_E2E_PROBE_LOG";
 
+/** File the public-event observer (`real-host-events-observer.ts`) appends its JSON records to. */
+export const EVENTS_LOG_ENV_VAR = "PI_SCHEMATIC_E2E_EVENTS_LOG";
+
+/**
+ * The channels the observer subscribes to: the eleven `schematic:*` channels of contract
+ * pi-events/v1 (the e2e suite checks this list against the contract manifest), plus the probe's
+ * own bus-ping channel, which proves delivery across extensions on the real bus.
+ */
+export const OBSERVED_EVENT_CHANNELS = [
+	"schematic:handoff",
+	"schematic:handoff_request",
+	"schematic:watchdog",
+	"schematic:spawn_attempt_start",
+	"schematic:spawn_end",
+	"schematic:notebook",
+	"schematic:readonly",
+	"schematic:readonly_guard",
+	"schematic:model_groups_loaded",
+	"schematic:model_groups_changed",
+	"schematic:frontmatter",
+] as const;
+
+/** A channel outside the schematic namespace the probe emits on through `/e2e-events-ping`. */
+export const PROBE_PING_CHANNEL = "pi-schematic-e2e:bus-ping";
+
+/**
+ * Observer behaviors (conformance adapter protocol §6) the observer attaches after its transport
+ * recorder, as a JSON array of `ObserverBehaviorSpec`; unset or empty attaches none.
+ */
+export const EVENTS_OBSERVERS_ENV_VAR = "PI_SCHEMATIC_E2E_EVENTS_OBSERVERS";
+
+/** One observer behavior the real-host observer attaches. */
+export interface ObserverBehaviorSpec {
+	behavior: "recorder" | "thrower" | "mutator" | "retainer" | "async-gated";
+	/** Mutator only: JSON-pointer paths it tries to change ("" is the payload root). */
+	targets?: string[];
+}
+
+/** A persisted branch entry without content, as the observer reads it when an event is delivered. */
+export interface BranchEntryView {
+	type: string;
+	customType?: string;
+	/** `details.handoffId` of a handoff cut or successor. */
+	handoffId?: string;
+}
+
+/** Observer command names, without the leading slash. */
+export const EVENTS_COMMAND = {
+	/** Record the async gates still pending for events since the previous step end. */
+	stepEnd: "e2e-events-step-end",
+	/** Open every async gate, then record what each retainer still holds. */
+	release: "e2e-events-release",
+} as const;
+
+/**
+ * One line of the observer log: its subscription; per delivery, the transport recorder's `event`
+ * and `evidence`; per observer behavior, what it saw (`view`), its mutation attempts, async gates
+ * (`gated`), and after release what a retainer still holds (`retained`); and step-end reports.
+ */
+export type ObservedEventRecord =
+	| { kind: "subscribed"; channels: string[] }
+	| { kind: "event"; seq: number; channel: string; payload: JsonValue; deepFrozen: boolean }
+	| { kind: "evidence"; seq: number; identity: number; unfrozenPaths: string[]; branch: BranchEntryView[] | null }
+	| { kind: "view"; seq: number; observer: number; view: JsonValue }
+	| { kind: "mutation"; seq: number; observer: number; path: string; accepted: boolean }
+	| { kind: "gated"; seq: number }
+	| { kind: "retained"; seq: number; observer: number; view: JsonValue }
+	| { kind: "stepEnd"; through: number; pending: Record<string, number> };
+
 /** Status key the probe reports each `/e2e-barrier` outcome under, as a JSON `BarrierReport`. */
 export const PROBE_BARRIER_STATUS_KEY = "schematic-e2e-barrier";
 
@@ -71,15 +140,17 @@ export const PROBE_COMMAND = {
 	dropNotebookRewriteAtNextCut: "e2e-drop-notebook-rewrite-at-next-cut",
 	abortAfterHandoff: "e2e-abort-after-handoff",
 	tools: "e2e-tools",
+	eventsPing: "e2e-events-ping",
 } as const;
 
 /** Heading the successor message opens with, read off the production builder. */
 export const NEXT_INSTRUCTION_PREFIX = buildNextUserMessage({ nextInstruction: "x" }).split("\n")[0];
 
-/** One scripted tool call. */
+/** One scripted tool call; `id` fixes its tool call ID (the probe assigns one otherwise). */
 export interface ScriptedCall {
 	name: string;
 	arguments: ToolCall["arguments"];
+	id?: string;
 }
 
 /** A provider error the model call ends with; pi retries it when retry is enabled and `error` matches a retryable pattern. */
@@ -178,17 +249,20 @@ function parseScriptedCall(value: unknown, fail: (reason: string) => never): Scr
 	if (!isJsonObject(value)) {
 		fail(`not an object: ${JSON.stringify(value)}`);
 	}
-	const { name, arguments: callArguments, ...rest } = value;
+	const { name, arguments: callArguments, id, ...rest } = value;
 	if (typeof name !== "string" || name === "") {
 		fail(`no name: ${JSON.stringify(value)}`);
 	}
 	if (!isJsonRecord(callArguments)) {
 		fail(`no arguments object: ${JSON.stringify(value)}`);
 	}
-	if (Object.keys(rest).length > 0) {
-		fail(`a call step takes only name and arguments: ${JSON.stringify(value)}`);
+	if (id !== undefined && (typeof id !== "string" || id === "")) {
+		fail(`id is not a non-empty string: ${JSON.stringify(value)}`);
 	}
-	return { name, arguments: callArguments };
+	if (Object.keys(rest).length > 0) {
+		fail(`a call step takes only name, arguments and id: ${JSON.stringify(value)}`);
+	}
+	return id === undefined ? { name, arguments: callArguments } : { name, arguments: callArguments, id };
 }
 
 /**
@@ -324,4 +398,85 @@ export function cutHandoffId(entry: { type: string; details?: unknown }): string
 	}
 	const handoffId = entry.details.handoffId;
 	return typeof handoffId === "string" ? handoffId : null;
+}
+
+function branchEntryOf(entry: Record<string, unknown>): BranchEntryView {
+	const { type, customType, handoffId } = entry;
+	return {
+		type: String(type),
+		...(typeof customType === "string" ? { customType } : {}),
+		...(typeof handoffId === "string" ? { handoffId } : {}),
+	};
+}
+
+/** Parse one line of the observer log; throws, quoting the line, on a malformed record. */
+export function parseObservedEventRecord(line: string): ObservedEventRecord {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(line);
+	} catch (error) {
+		const detail = error instanceof Error ? error.message : String(error);
+		throw new Error(`Observer log line is not JSON (${detail}): ${line}`, { cause: error });
+	}
+	if (!isJsonObject(parsed)) {
+		throw new Error(`Observer log line is not a record: ${line}`);
+	}
+	const fail = (): never => {
+		throw new Error(`Observer log line is not an observer record: ${line}`);
+	};
+	const integer = (field: string): number => {
+		const value = parsed[field];
+		return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fail();
+	};
+	const json = (field: string): JsonValue => {
+		const value = parsed[field];
+		return isJsonValue(value) ? value : fail();
+	};
+	switch (parsed.kind) {
+		case "subscribed":
+			return { kind: "subscribed", channels: requireStringArray(parsed, "channels", line) };
+		case "event":
+			return {
+				kind: "event",
+				seq: integer("seq"),
+				channel: requireString(parsed, "channel", line),
+				payload: json("payload"),
+				deepFrozen: requireBoolean(parsed, "deepFrozen", line),
+			};
+		case "evidence": {
+			const branch = parsed.branch;
+			if (branch !== null && !(Array.isArray(branch) && branch.every((entry) => isJsonObject(entry) && typeof entry.type === "string"))) {
+				return fail();
+			}
+			return {
+				kind: "evidence",
+				seq: integer("seq"),
+				identity: integer("identity"),
+				unfrozenPaths: requireStringArray(parsed, "unfrozenPaths", line),
+				branch: branch === null ? null : branch.map((entry: Record<string, unknown>) => branchEntryOf(entry)),
+			};
+		}
+		case "view":
+		case "retained":
+			return { kind: parsed.kind, seq: integer("seq"), observer: integer("observer"), view: json("view") };
+		case "mutation":
+			return {
+				kind: "mutation",
+				seq: integer("seq"),
+				observer: integer("observer"),
+				path: requireString(parsed, "path", line),
+				accepted: requireBoolean(parsed, "accepted", line),
+			};
+		case "gated":
+			return { kind: "gated", seq: integer("seq") };
+		case "stepEnd": {
+			const pending = parsed.pending;
+			if (!isJsonObject(pending) || !Object.values(pending).every((value) => typeof value === "number")) {
+				return fail();
+			}
+			return { kind: "stepEnd", through: integer("through"), pending: Object.fromEntries(Object.entries(pending).map(([key, value]) => [key, Number(value)])) };
+		}
+		default:
+			return fail();
+	}
 }

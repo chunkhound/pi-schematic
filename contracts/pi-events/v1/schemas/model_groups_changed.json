@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/model_groups_changed.json",
+  "title": "schematic:model_groups_changed",
+  "description": "A committed /model-groups change after its normal refresh.",
+  "oneOf": [
+    {
+      "title": "created, updated or renamed",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "change", "scope", "groupCount", "memberCount"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "change": {
+          "enum": ["created", "updated", "renamed"]
+        },
+        "scope": {
+          "enum": ["global", "project"]
+        },
+        "groupCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "memberCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "moved to global",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "change", "scope", "groupCount", "fromScope", "memberCount"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "change": {
+          "type": "string",
+          "const": "moved"
+        },
+        "scope": {
+          "type": "string",
+          "const": "global"
+        },
+        "groupCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fromScope": {
+          "type": "string",
+          "const": "project"
+        },
+        "memberCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "moved to project",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "change", "scope", "groupCount", "fromScope", "memberCount"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "change": {
+          "type": "string",
+          "const": "moved"
+        },
+        "scope": {
+          "type": "string",
+          "const": "project"
+        },
+        "groupCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fromScope": {
+          "type": "string",
+          "const": "global"
+        },
+        "memberCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    {
+      "title": "deleted",
+      "type": "object",
+      "required": ["v", "ts", "sessionId", "change", "scope", "groupCount"],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "change": {
+          "type": "string",
+          "const": "deleted"
+        },
+        "scope": {
+          "enum": ["global", "project"]
+        },
+        "groupCount": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

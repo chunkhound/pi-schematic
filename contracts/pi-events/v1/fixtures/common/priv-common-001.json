@@ -1,0 +1,62 @@
+{
+  "$comment": "Privacy sweep over operations reachable in the deterministic lane. Every user-content input carries a unique sentinel; no payload may contain one, as a value or a key. Family owners extend the sentinel inputs as their channels land.",
+  "id": "PRIV-COMMON-001",
+  "contract": "pi-events/v1",
+  "protocol": 1,
+  "title": "No sentinel from page names, bodies, topics, instructions, context, directions or shell commands reaches any payload",
+  "requirements": ["PRIV-SENTINEL", "PRIV-KEYS", "EV-COMMON"],
+  "requires": ["deterministic-core", "deterministic-clock"],
+  "given": {
+    "sessionId": "session-priv-1",
+    "clock": { "epochMs": 1767225600000, "monotonicMs": 5000 },
+    "contextUsage": { "tokens": 60000, "percent": 30, "contextWindow": 200000 }
+  },
+  "steps": [
+    { "act": "sessionStart", "reason": "startup" },
+    {
+      "act": "tool",
+      "name": "notebook_write",
+      "callId": "call-w1",
+      "args": { "name": "page-SENTINEL-NAME-7f3a", "content": "SENTINEL-BODY-7f3a ünïcødé ✓\nsecond" }
+    },
+    { "act": "tool", "name": "notebook_read", "callId": "call-r1", "args": { "name": "page-SENTINEL-NAME-7f3a" } },
+    { "act": "tool", "name": "notebook_read", "callId": "call-r2", "args": { "name": "missing-SENTINEL-MISS-7f3a" } },
+    { "act": "tool", "name": "notebook_index", "callId": "call-i1", "args": {} },
+    { "act": "tool", "name": "notebook_topic_set", "callId": "call-t1", "args": { "topic": "SENTINEL-TOPIC-7f3a" } },
+    { "act": "command", "name": "handoff", "args": "SENTINEL-DIRECTION-7f3a" },
+    { "act": "tool", "name": "handoff", "callId": "call-h1", "args": { "nextInstruction": "SENTINEL-INSTRUCTION-7f3a", "context": "SENTINEL-CONTEXT-7f3a" } },
+    { "act": "tool", "name": "handoff", "callId": "call-h2", "args": { "nextInstruction": "SENTINEL-SECOND-7f3a" } },
+    { "act": "command", "name": "readonly" },
+    {
+      "act": "hostEvent",
+      "event": "tool_call",
+      "payload": { "toolCallId": "call-b1", "toolName": "bash", "input": { "command": "echo SENTINEL-COMMAND-7f3a > /SENTINEL-PATH-7f3a" } }
+    },
+    { "act": "hostEvent", "event": "tool_call", "payload": { "toolCallId": "call-e1", "toolName": "edit", "input": { "path": "/SENTINEL-EDIT-7f3a" } } }
+  ],
+  "assert": {
+    "schema": true,
+    "terminals": "atMostOne",
+    "forbidPayloadText": [
+      "SENTINEL-NAME-7f3a",
+      "SENTINEL-BODY-7f3a",
+      "SENTINEL-MISS-7f3a",
+      "SENTINEL-TOPIC-7f3a",
+      "SENTINEL-DIRECTION-7f3a",
+      "SENTINEL-INSTRUCTION-7f3a",
+      "SENTINEL-CONTEXT-7f3a",
+      "SENTINEL-SECOND-7f3a",
+      "SENTINEL-COMMAND-7f3a",
+      "SENTINEL-PATH-7f3a",
+      "SENTINEL-EDIT-7f3a",
+      "ünïcødé",
+      "SENTINEL"
+    ],
+    "allEvents": { "$partial": { "v": 1, "ts": { "$any": "integer" }, "sessionId": "session-priv-1" } },
+    "observations": {
+      "tool.call-w1": { "$partial": { "ok": true } },
+      "tool.call-h1": { "$partial": { "ok": true } },
+      "tool.call-h2": { "ok": false, "error": "A handoff is already staged in this turn; wait for it to complete." }
+    }
+  }
+}

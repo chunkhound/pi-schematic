@@ -1,0 +1,163 @@
+{
+  "contract": "pi-events/v1",
+  "version": 1,
+  "status": "draft: amendments A1-A6 are pending upstream acceptance on issue #119",
+  "normativeDocument": "../../../docs/contracts/pi-events-v1.md",
+  "schemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "The package ships this manifest, schemas/ and the normative document. The conformance artifacts in repositoryOnly (fixture grammar, corpus, coverage, oracle and adapter documents) are paths in the source repository, repositoryBase, and are not in the installed package.",
+  "repositoryBase": "https://github.com/chunkhound/pi-schematic/tree/main/contracts/pi-events/v1/",
+  "repositoryOnly": ["fixture.schema.json", "fixtures", "coverage.json", "assertions.md", "adapter-protocol.md"],
+  "fixtureProtocol": 1,
+  "fixtureSchema": "fixture.schema.json",
+  "fixtureRoot": "fixtures",
+  "fixtureFamilies": ["common", "handoff", "handoff-request-watchdog", "spawn", "notebook", "readonly", "model-groups-frontmatter"],
+  "coverage": "coverage.json",
+  "channels": {
+    "schematic:handoff": {
+      "schema": "schemas/handoff.json",
+      "discriminator": "phase"
+    },
+    "schematic:handoff_request": {
+      "schema": "schemas/handoff_request.json",
+      "discriminator": "action"
+    },
+    "schematic:watchdog": {
+      "schema": "schemas/watchdog.json",
+      "discriminator": "kind"
+    },
+    "schematic:spawn_attempt_start": {
+      "schema": "schemas/spawn_attempt_start.json",
+      "discriminator": null
+    },
+    "schematic:spawn_end": {
+      "schema": "schemas/spawn_end.json",
+      "discriminator": "outcome"
+    },
+    "schematic:notebook": {
+      "schema": "schemas/notebook.json",
+      "discriminator": "op"
+    },
+    "schematic:readonly": {
+      "schema": "schemas/readonly.json",
+      "discriminator": "source"
+    },
+    "schematic:readonly_guard": {
+      "schema": "schemas/readonly_guard.json",
+      "discriminator": "decision"
+    },
+    "schematic:model_groups_loaded": {
+      "schema": "schemas/model_groups_loaded.json",
+      "discriminator": null
+    },
+    "schematic:model_groups_changed": {
+      "schema": "schemas/model_groups_changed.json",
+      "discriminator": "change"
+    },
+    "schematic:frontmatter": {
+      "schema": "schemas/frontmatter.json",
+      "discriminator": "outcome"
+    }
+  },
+  "lifecycles": [
+    {
+      "name": "handoff",
+      "description": "A staged handoff: staged opens it; completed, failed or abandoned closes it.",
+      "key": "handoffId",
+      "start": [
+        {
+          "channel": "schematic:handoff",
+          "values": ["staged"]
+        }
+      ],
+      "terminal": [
+        {
+          "channel": "schematic:handoff",
+          "values": ["completed", "failed", "abandoned"]
+        }
+      ]
+    },
+    {
+      "name": "handoff-call",
+      "description": "One handoff tool call ends in exactly one of refused, rejected or a staged lifecycle's terminal.",
+      "key": "toolCallId",
+      "start": [
+        {
+          "channel": "schematic:handoff",
+          "values": ["staged"]
+        }
+      ],
+      "terminal": [
+        {
+          "channel": "schematic:handoff",
+          "values": ["refused", "rejected", "completed", "failed", "abandoned"]
+        }
+      ]
+    },
+    {
+      "name": "handoff-request",
+      "description": "A required handoff request (A1: requestId).",
+      "key": "requestId",
+      "start": [
+        {
+          "channel": "schematic:handoff_request",
+          "values": ["requested", "promoted"]
+        }
+      ],
+      "terminal": [
+        {
+          "channel": "schematic:handoff_request",
+          "values": ["fulfilled", "cancelled", "cleared"]
+        }
+      ]
+    },
+    {
+      "name": "spawn",
+      "description": "One spawn invocation: zero or one attempt start (v1), then exactly one spawn_end.",
+      "key": "spawnId",
+      "start": [
+        {
+          "channel": "schematic:spawn_attempt_start",
+          "values": null
+        }
+      ],
+      "terminal": [
+        {
+          "channel": "schematic:spawn_end",
+          "values": null
+        }
+      ]
+    }
+  ],
+  "amendments": [
+    {
+      "id": "A1",
+      "status": "pending-upstream",
+      "summary": "requestId on every handoff_request; clearCause adds replaced and successor_not_persisted"
+    },
+    {
+      "id": "A2",
+      "status": "pending-upstream",
+      "summary": "notebook rebuildCause adds session_start and new"
+    },
+    {
+      "id": "A3",
+      "status": "pending-upstream",
+      "summary": "spawn errorKind unknown allowed with outcome rejected"
+    },
+    {
+      "id": "A4",
+      "status": "pending-upstream",
+      "summary": "frontmatter outcome ignored_headless removed; headless input emits nothing"
+    },
+    {
+      "id": "A5",
+      "status": "pending-upstream",
+      "summary": "handoff_request eligible is boolean or null"
+    },
+    {
+      "id": "A6",
+      "status": "pending-upstream",
+      "summary": "/new reports child invalidated only when the existing stale checkpoint selects it"
+    }
+  ]
+}

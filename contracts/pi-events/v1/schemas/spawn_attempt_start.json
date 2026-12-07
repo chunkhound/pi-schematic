@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/contracts/pi-events/v1/schemas/spawn_attempt_start.json",
+  "title": "schematic:spawn_attempt_start",
+  "description": "A child session became the live child (v1: one attempt per invocation).",
+  "oneOf": [
+    {
+      "title": "attempt start",
+      "type": "object",
+      "required": [
+        "v",
+        "ts",
+        "sessionId",
+        "spawnId",
+        "attempt",
+        "childSessionId",
+        "route",
+        "thinkingRequested",
+        "thinkingEffective",
+        "constraintKeys",
+        "promptBytes",
+        "toolCount",
+        "notebookPages",
+        "readonly",
+        "liveChildren"
+      ],
+      "properties": {
+        "v": {
+          "type": "number",
+          "const": 1
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "spawnId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attempt": {
+          "type": "number",
+          "const": 1
+        },
+        "childSessionId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "route": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["status"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "inherited"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "group", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "routed"
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["status", "requestedGroup", "provider", "modelId"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "const": "unknown-fallback"
+                },
+                "requestedGroup": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "modelId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "thinkingRequested": {
+          "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        },
+        "thinkingEffective": {
+          "enum": ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+        },
+        "constraintKeys": {
+          "type": "array",
+          "items": {
+            "enum": ["modalities"]
+          },
+          "uniqueItems": true
+        },
+        "promptBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notebookPages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readonly": {
+          "type": "boolean"
+        },
+        "liveChildren": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

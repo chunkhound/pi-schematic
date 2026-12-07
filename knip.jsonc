@@ -1,12 +1,13 @@
 {
+  // index.ts (pi.extensions, the "." export) and event-types.ts (the "./events" types export)
+  // are entries through package.json already.
   "entry": [
-    // pi loads the extension through package.json `pi.extensions`.
-    "index.ts",
     // Started by path: the e2e harnesses spawn these, CI imports the coverage script,
     // register-loader.mjs registers the test loader, and tsc type-checks the typecheck files.
     "tests/e2e/test-host.ts",
     "tests/e2e/real-host-probe.ts",
     "tests/e2e/real-host-child-probe.ts",
+    "tests/e2e/real-host-events-observer.ts",
     "scripts/coverage-comment.mjs",
     "test-loader.mjs",
     "tests/typecheck/*.ts",

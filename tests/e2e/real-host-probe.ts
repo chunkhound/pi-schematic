@@ -25,6 +25,7 @@ import {
 	PROBE_COMMAND,
 	PROBE_LOG_ENV_VAR,
 	PROBE_MODEL_FIELDS,
+	PROBE_PING_CHANNEL,
 	PROBE_PROVIDER,
 	PROBE_PROVIDER_FIELDS,
 	ZERO_COST,
@@ -480,6 +481,14 @@ export default function realHostProbe(pi: ExtensionAPI): void {
 		handler: () =>
 			asPromise(() => {
 				abortAfterHandoff = true;
+			}),
+	});
+
+	pi.registerCommand(PROBE_COMMAND.eventsPing, {
+		description: "Emit one frozen ping on the probe's bus-ping channel, to prove delivery across extensions",
+		handler: (args) =>
+			asPromise(() => {
+				pi.events.emit(PROBE_PING_CHANNEL, Object.freeze({ ping: args.trim(), nested: Object.freeze({ ok: true }) }));
 			}),
 	});
 
