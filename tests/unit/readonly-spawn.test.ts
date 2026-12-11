@@ -84,6 +84,16 @@ test("buildChildToolNames excludes spawn and handoff from inherited tools", () =
 	expect(result).toContain("write");
 });
 
+test("spawn_status is parent-only with and without a registry", () => {
+	const names = ["read", "bash", "spawn", "handoff", "spawn_status", "notebook_read"];
+	for (const available of [
+		undefined,
+		names.map((name) => ({ name, sourceInfo: { path: "test", source: "test", scope: "temporary" as const, origin: "top-level" as const } })),
+	]) {
+		expect(buildChildToolNames(names, [], available)).toStrictEqual(["read", "bash", "notebook_read"]);
+	}
+});
+
 // ── Readonly prompt constants ────────────────────────────────────────
 
 test("readonly child authority note communicates readonly inheritance", () => {

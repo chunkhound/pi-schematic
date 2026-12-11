@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Spawn progress and warning-only silence detection**: phase/tool/retry progress, configurable `--spawn-stale-ms` (five-minute default, `0` disables warnings), immediate `/spawn-status`, and parent-only `spawn_status`. Warnings clear on activity and never abort, restart, reroute, or mark a quiet child failed.
+
 ### Breaking Changes
 
 - **Pi 1.8.0 minimum**: the `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` peers now require 1.8.0 or later, up from 0.99.2 (the floor was briefly raised to 1.2.0 on `main` but never released). The `typebox` peer minimum stays 1.3.27.

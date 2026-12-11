@@ -56,6 +56,21 @@ test("real child completes through inherited/default thinking", async () => {
 	expect(proof.outboundFetches, "offline real-child fixture attempted an outbound fetch").toStrictEqual([]);
 });
 
+test("real session events publish model and tool progress and clean up monitoring", async () => {
+	const proof = await runRealChildInvocation({ prompt: "Use the agentic_e2e_probe tool and return AGENTIC_E2E_PROBE_OK." });
+	const phases = proof.updates.map((update) => {
+		if (!isRecord(update) || !isRecord(update.details) || !isRecord(update.details.progress)) {
+			throw new Error("Expected progress details");
+		}
+		return update.details.progress.phase;
+	});
+	expect(phases).toContain("starting");
+	expect(phases).toContain("model");
+	expect(phases).toContain("tool");
+	expect(proof.state.childProgress.size).toBe(0);
+	expect(proof.outboundFetches).toStrictEqual([]);
+});
+
 test("real child preserves selected identity and reports effective thinking", async () => {
 	const proof = await runRealChildInvocation({
 		prompt: "Use the agentic_e2e_probe tool and return AGENTIC_E2E_PROBE_OK.",
@@ -104,6 +119,7 @@ test("real child reset during its running update invalidates the session", async
 		resetOnRunningUpdate: true,
 	});
 	assertErrorResult(proof.result, "Spawn invalidated by reset.", EMPTY_CHILD_USAGE);
+	expect(proof.state.childProgress.size).toBe(0);
 });
 
 test("concurrent real children both complete", async () => {
