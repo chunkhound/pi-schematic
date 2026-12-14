@@ -334,7 +334,8 @@ export function createReadonlyChildBashTool(cwd: string) {
 
 const SPAWN_DESCRIPTION =
 	"Spawn an isolated child agent for a focused subtask. " +
-	"Child inherits parent model and thinking level unless an optional Model Group routes them; cwd, active registered tools executable in the child session, and readonly posture carry over; notebook tools are built child-locally over shared state, so each child gets child-local notebook tools. Children cannot spawn or handoff. " +
+	"Child defaults to the parent's model and thinking level; the thinking parameter can override the thinking level, and an optional Model Group routes the model and can supply its own thinking level. " +
+	"cwd, active registered tools executable in the child session, and readonly posture carry over; notebook tools are built child-locally over shared state, so each child gets child-local notebook tools. Children cannot spawn or handoff. " +
 	"Reference notebook pages by name — child will notebook_read them on demand.";
 
 const SPAWN_PROMPT_SNIPPET = "Spawn a focused subtask agent";
