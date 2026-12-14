@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Pi 1.8.0 minimum**: the `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` peers now require 1.8.0 or later, up from 0.99.2 (the floor was briefly raised to 1.2.0 on `main` but never released). The `typebox` peer minimum stays 1.3.27.
 
+### Added
+
+- **Ubiquitous Language glossary** — new `docs/ubiquitous-language.md` defines the project's agreed vocabulary per bounded context (Handoff, Notebook, Spawn, Model Groups, Readonly, Advisory steering, Prompt/extension hosting), so code, docs, UI copy, and tests use the same term for the same concept; cross-context collisions are recorded as seams rather than silently tolerated.
+
+### Changed
+
+- **Notebook page previews converge on one implementation** — the `schematic_notebook` prompt listing now reuses the tool-facing `formatPagePreview`, so a first line over 80 units is shown as 77 units plus `...`, and the cut never splits a surrogate pair (an emoji-headed page no longer reaches the model as malformed text). The same preview backs the `/notebook` inline fallback.
+- **Agent-facing vocabulary aligned** — notebook, spawn, and topic-tool copy converge on the agreed terms: "subject" (retiring "thread"), "truncated at write time" (retiring "clipped" as the user-facing word), child agents and child-local notebook tools (retiring "sub-agents" and "shared notebook tools"), and a full statement of the topic-authority rule.
+
+### Fixed
+
+- **README frontmatter row renders again** — the `thinking` list is escaped so the table cell displays, and the skip rule now reads "headless sessions and extension-sourced input skip this preflight" to match actual behavior.
+
 ## [0.7.1] - 2026-11-08
 
 ### Changed
