@@ -9,6 +9,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { normalizeContextPercent } from "./handoff/eligibility.js";
 import { READONLY_HANDOFF_TRIGGER } from "./notifications.js";
 import type { SchematicState } from "./state.js";
+import { toggleFeatures, toggleStatusKey, type ToggleFeature } from "./toggle-features.js";
 
 // ── TUI status / widget keys ─────────────────────────────────────────
 
@@ -33,11 +34,8 @@ export const STATUS_KEY_NOTEBOOK = "pi-schematic-notebook";
 /** Status bar key for the active notebook topic. */
 export const STATUS_KEY_TOPIC = "pi-schematic-topic";
 
-/** Status bar key for the readonly mode indicator. */
-export const STATUS_KEY_READONLY = "pi-schematic-readonly";
-
 /** Update TUI indicators: context usage, notebook count, topic, warning widget. */
-export function updateIndicators(ctx: ExtensionContext, state: SchematicState): void {
+export function updateIndicators(ctx: ExtensionContext, state: SchematicState, features: readonly ToggleFeature[] = toggleFeatures): void {
 	if (!ctx.hasUI) {
 		return;
 	}
@@ -59,8 +57,10 @@ export function updateIndicators(ctx: ExtensionContext, state: SchematicState): 
 	const count = state.notebookPages.size;
 	ctx.ui.setStatus(STATUS_KEY_NOTEBOOK, count > 0 ? `\u{1F4D2} ${count}` : theme.fg("dim", "\u{1F4D2} 0"));
 
-	// Readonly mode indicator
-	ctx.ui.setStatus(STATUS_KEY_READONLY, state.readonlyEnabled ? theme.fg("warning", "\u{1F512} readonly") : undefined);
+	// Toggle indicators
+	for (const f of features) {
+		ctx.ui.setStatus(toggleStatusKey(f.id), f.isEnabled(state) ? theme.fg("warning", f.labels.status) : undefined);
+	}
 
 	// Active notebook topic — show a dim placeholder when unset so the frame is discoverable
 	ctx.ui.setStatus(

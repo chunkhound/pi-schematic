@@ -122,12 +122,12 @@ function assertResetClears(state: SchematicState): void {
 	expect(state.modelGroups.groups, "modelGroups.groups must be empty after reset").toHaveLength(0);
 	expect(state.modelGroups.validation, "modelGroups.validation must be null after reset").toBeNull();
 	expect(state.readonlyEnabled, "readonlyEnabled must be false after reset").toBe(false);
-	expect(state.readonlyNudgePending, "readonlyNudgePending must be false after reset").toBe(false);
+	expect(state.toggleNudgesPending.size, "toggleNudgesPending must be empty after reset").toBe(0);
 	expect(state.frontmatterSkillCache.size, "frontmatterSkillCache must be empty after reset").toBe(0);
 	expect(state.frontmatterPromptCache.size, "frontmatterPromptCache must be empty after reset").toBe(0);
 	expect(state.frontmatterSkillIssues.size, "frontmatterSkillIssues must be empty after reset").toBe(0);
 	expect(state.frontmatterPromptIssues.size, "frontmatterPromptIssues must be empty after reset").toBe(0);
-	expect(state.pendingReadonlyCommands, "pendingReadonlyCommands must be empty after reset").toHaveLength(0);
+	expect(state.pendingToggleCommands, "pendingToggleCommands must be empty after reset").toHaveLength(0);
 	expect(state.lastWatchdogBand, "lastWatchdogBand must be null after reset").toBeNull();
 	expect(state.sandboxedBashCallIds.size, "sandboxedBashCallIds must be empty after reset").toBe(0);
 }
@@ -260,9 +260,9 @@ test("Property 4: Reset clears all state fields", async () => {
 				setActiveNotebookTopic(s2, "test-topic", "agent");
 				await saveNotebookPage(mockPi, s2, "my-page", "some content");
 				s2.readonlyEnabled = true;
-				s2.readonlyNudgePending = true;
+				s2.toggleNudgesPending.add("readonly");
 				s2.frontmatterSkillCache.set("skill-a", {
-					readonly: true,
+					toggles: { readonly: true },
 					modelGroup: null,
 					explicitModel: null,
 					explicitThinking: null,
@@ -270,16 +270,16 @@ test("Property 4: Reset clears all state fields", async () => {
 					filePath: "/tmp/skill-a.md",
 				});
 				s2.frontmatterPromptCache.set("prompt-a", {
-					readonly: false,
+					toggles: { readonly: false },
 					modelGroup: null,
 					explicitModel: null,
 					explicitThinking: null,
 					mtimeMs: 1,
 					filePath: "/tmp/prompt-a.md",
 				});
-				s2.frontmatterSkillIssues.set("skill-b", { kind: "invalid-readonly-value", filePath: "/tmp/skill-b.md" });
+				s2.frontmatterSkillIssues.set("skill-b", { kind: "invalid-toggle-value", featureId: "readonly", filePath: "/tmp/skill-b.md" });
 				s2.frontmatterPromptIssues.set("prompt-b", { kind: "unreadable-file", filePath: "/tmp/prompt-b.md" });
-				s2.pendingReadonlyCommands.push({ type: "skill", name: "skill-a" });
+				s2.pendingToggleCommands.push({ type: "skill", name: "skill-a" });
 				s2.sandboxedBashCallIds.add("bash-call-1");
 				s2.modelGroups.groups = [
 					{
@@ -397,12 +397,12 @@ test("invalidateHandoffState clears the staged handoff, the refusals and the pen
 	expect(state.pendingTopicBoundaryHint).toBeNull();
 });
 
-test("reset clears deferred readonly frontmatter commands", () => {
+test("reset clears deferred toggle frontmatter commands", () => {
 	const state = createState();
-	state.pendingReadonlyCommands.push({ type: "skill", name: "a" });
+	state.pendingToggleCommands.push({ type: "skill", name: "a" });
 
 	resetState(state);
-	expect(state.pendingReadonlyCommands, "readonly queue cleared").toHaveLength(0);
+	expect(state.pendingToggleCommands, "toggle queue cleared").toHaveLength(0);
 });
 
 test("clipped page flags stay contained and reset clears them", async () => {

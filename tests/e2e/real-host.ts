@@ -128,6 +128,7 @@ interface RealHostSettings {
 
 export interface RealHostOptions {
 	settings?: RealHostSettings;
+	promptTemplates?: Record<string, string>;
 }
 
 function pathEnv(): Record<string, string> {
@@ -267,6 +268,10 @@ export class RealHost {
 					mkdirSync(dir);
 				}
 				writeFileSync(logPath, "");
+				mkdirSync(join(agentDir, "prompts"), { recursive: true });
+				Object.entries(options.promptTemplates ?? {}).forEach(([name, body]) => {
+					writeFileSync(join(agentDir, "prompts", `${name}.md`), body);
+				});
 				// Spawned child sessions discover extensions in the agent directory; the parent
 				// runs with --no-extensions and loads only the -e entries below.
 				mkdirSync(join(agentDir, "extensions"));
@@ -281,7 +286,7 @@ export class RealHost {
 				const args = [
 					"--no-extensions",
 					"--no-skills",
-					"--no-prompt-templates",
+					...(options.promptTemplates ? [] : ["--no-prompt-templates"]),
 					"--no-themes",
 					"--no-context-files",
 					"--no-approve",
@@ -377,6 +382,10 @@ export class RealHost {
 	/** Wait for outstanding work; a step that starts `runs` runs. */
 	async settle(runs: number): Promise<void> {
 		await this.step(this.events.length, "settle", runs);
+	}
+	/** Settle a run a raw prompt started at `mark`, before any step counted it. */
+	async settleSince(mark: number, runs: number): Promise<void> {
+		await this.step(mark, "busy run", runs);
 	}
 
 	async entries(): Promise<{ entries: SessionEntry[]; leafId: string | null }> {

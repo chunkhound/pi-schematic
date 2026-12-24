@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createState } from "../../state.js";
-import { updateIndicators, STATUS_KEY_TOPIC, STATUS_KEY_READONLY } from "../../tui.js";
+import { toggleStatusKey } from "../../toggle-features.js";
+import { updateIndicators, STATUS_KEY_TOPIC } from "../../tui.js";
 import { makeTUICtx } from "./helpers.js";
 import { assertPresent } from "../assertions.js";
 
@@ -112,7 +113,7 @@ test("updateIndicators shows readonly indicator when enabled", () => {
 	const ctx = makeTUICtx({ percent: null, record });
 
 	updateIndicators(ctx, state);
-	const s = record.statuses.get(STATUS_KEY_READONLY);
+	const s = record.statuses.get(toggleStatusKey("readonly"));
 	expect(s, "readonly indicator should show lock emoji when enabled").toContain("\u{1F512}");
 	expect(s, "readonly indicator should show 'readonly' text when enabled").toContain("readonly");
 });
@@ -124,7 +125,7 @@ test("updateIndicators hides readonly indicator when disabled", () => {
 	const ctx = makeTUICtx({ percent: null, record });
 
 	updateIndicators(ctx, state);
-	expect(record.statuses.get(STATUS_KEY_READONLY), "readonly indicator should be undefined when disabled").toBeUndefined();
+	expect(record.statuses.get(toggleStatusKey("readonly")), "readonly indicator should be undefined when disabled").toBeUndefined();
 });
 
 test("updateIndicators shows readonly-specific warning widget at 70%+ context", () => {

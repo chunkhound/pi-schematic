@@ -148,11 +148,6 @@
       "count": 1
     }
   },
-  "readonly-rehydration.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "register-loader.mjs": {
     "n/no-unsupported-features/node-builtins": {
       "count": 1
@@ -240,7 +235,7 @@
   },
   "tests/unit/frontmatter-cache.test.ts": {
     "vitest/max-expects": {
-      "count": 112
+      "count": 114
     }
   },
   "tests/unit/handoff-boundary-session.test.ts": {
@@ -472,6 +467,14 @@
       "count": 3
     }
   },
+  "tests/unit/toggle-lifecycle.test.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "vitest/max-expects": {
+      "count": 7
+    }
+  },
   "tests/unit/topic.test.ts": {
     "vitest/max-expects": {
       "count": 3
@@ -487,6 +490,11 @@
   },
   "thinking-levels.ts": {
     "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "tests/unit/test-host.test.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 1
     }
   }

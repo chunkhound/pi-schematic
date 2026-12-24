@@ -9,6 +9,8 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { ModelGroupsBootValidation, ResolvedModelGroup } from "./model-groups/types.js";
 import type { FrontmatterEntry, FrontmatterIssue } from "./frontmatter-cache.js";
 import type { NotebookTopicBoundaryHint } from "./notebook/topic.js";
+import { toggleFeatures } from "./toggle-features.js";
+import type { ToggleFeature } from "./toggle-features.js";
 
 /** A handoff accepted by the tool, kept until its turn_end boundary is confirmed or failed. */
 export interface StagedHandoff {
@@ -138,15 +140,18 @@ export interface SchematicState {
 	/** Whether readonly mode is active — write/edit/powershell blocked; handoff needs explicit /handoff or a human topic boundary; bash writes limited to temp. */
 	readonlyEnabled: boolean;
 
-	/** One-shot flag: deliver a readonly ON or OFF nudge via context hook, then clear. */
-	readonlyNudgePending: boolean;
+	/** Toggle ids with a one-shot nudge owed via the context hook; spent in registration order, then cleared. */
+	toggleNudgesPending: Set<string>;
 
 	/**
-	 * Re-arm `readonlyNudgePending` when the run settles. Set when a handoff that
-	 * lost its successor aborts the run at turn_start: the aborted turn still runs
-	 * the context hook, which spends the nudge on a request that is never sent.
+	 * Toggle ids to re-arm into `toggleNudgesPending` when the run settles. Set when a
+	 * handoff that lost its successor aborts the run at turn_start: the aborted turn
+	 * still runs the context hook, which spends the nudge on a request never sent.
 	 */
-	readonlyNudgeRearmAtSettle: boolean;
+	toggleNudgesRearmAtSettle: Set<string>;
+
+	/** Whether an invalid toggle setting was already warned about this session (warn once). */
+	settingsWarned: boolean;
 
 	/** Session-owned frontmatter cache for loaded skills. */
 	frontmatterSkillCache: Map<string, FrontmatterEntry>;
@@ -166,11 +171,12 @@ export interface SchematicState {
 	 * Empty = no pending toggle.
 	 *
 	 * `type` preserves `/skill:name` vs generic `/name` so lookup can target the
-	 * correct readonly source without conflating skills and prompt templates.
+	 * correct toggle source without conflating skills and prompt templates.
+	 * The toggle feature is resolved at consume time from the frontmatter keys.
 	 * Enqueued in `input`, drained in `before_agent_start` until the first real
-	 * readonly decision, cleared on session reset.
+	 * toggle decision, cleared on session reset.
 	 */
-	pendingReadonlyCommands: { type: "skill" | "command"; name: string }[];
+	pendingToggleCommands: { type: "skill" | "command"; name: string }[];
 
 	/**
 	 * Last context-percentage band at which the watchdog nudge was delivered.
@@ -213,13 +219,14 @@ export function createState(): SchematicState {
 		childSessionEpoch: 0,
 		childAbortPromises: new WeakMap(),
 		readonlyEnabled: false,
-		readonlyNudgePending: false,
-		readonlyNudgeRearmAtSettle: false,
+		toggleNudgesPending: new Set(),
+		toggleNudgesRearmAtSettle: new Set(),
+		settingsWarned: false,
 		frontmatterSkillCache,
 		frontmatterPromptCache,
 		frontmatterSkillIssues,
 		frontmatterPromptIssues,
-		pendingReadonlyCommands: [],
+		pendingToggleCommands: [],
 		lastWatchdogBand: null,
 		sandboxedBashCallIds: new Set(),
 	};
@@ -245,8 +252,8 @@ export function createState(): SchematicState {
 	return state;
 }
 
-/** Reset all state. Used on /new or session reset. */
-export function resetState(state: SchematicState): void {
+/** Reset all state. Used on /new or session reset. Toggle features default to their `defaultEnabled`. */
+export function resetState(state: SchematicState, features: readonly ToggleFeature[] = toggleFeatures): void {
 	state.childSessionEpoch++;
 	state.notebookPages.clear();
 	state.clippedPages.clear();
@@ -260,13 +267,16 @@ export function resetState(state: SchematicState): void {
 	invalidateHandoffState(state);
 	state.modelGroups.groups = [];
 	state.modelGroups.validation = null;
-	state.readonlyEnabled = false;
-	state.readonlyNudgePending = false;
+	for (const feature of features) {
+		feature.setEnabled(state, feature.defaultEnabled);
+	}
+	state.toggleNudgesPending.clear();
+	state.settingsWarned = false;
 	state.frontmatterSkillCache.clear();
 	state.frontmatterPromptCache.clear();
 	state.frontmatterSkillIssues.clear();
 	state.frontmatterPromptIssues.clear();
-	state.pendingReadonlyCommands.length = 0;
+	state.pendingToggleCommands.length = 0;
 	state.sandboxedBashCallIds.clear();
 	abortAndClearChildSessions(state);
 }
@@ -276,7 +286,7 @@ export function invalidateHandoffState(state: SchematicState): void {
 	state.stagedHandoff = null;
 	state.handoffRefusals.clear();
 	state.handoffFailedInRun = false;
-	state.readonlyNudgeRearmAtSettle = false;
+	state.toggleNudgesRearmAtSettle.clear();
 	// The discard watermark is deliberately NOT reset here. A branch change is
 	// immediately followed by reconstruction, which derives the watermark from
 	// the newly active branch (staged survivor epochs included). Resetting early

@@ -1,0 +1,532 @@
+/**
+ * Generic toggle lifecycle for non-readonly features (#255 phase C2).
+ *
+ * Drives a second, inverse-polarity feature through the same host paths as
+ * readonly: pure resolution, settings rehydration, command/nudge, frontmatter,
+ * and the lost-successor rearm shared with readonly.
+ */
+
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { SessionManager, type ContextUsage, type ExtensionAPI, type ExtensionContext, type InputEvent } from "@earendil-works/pi-coding-agent";
+import registerSchematic from "../../index.js";
+import {
+	findBranchToggleValue,
+	readToggleSetting,
+	resolveToggleEnabled,
+	toggleEntryCustomType,
+	toggleStatusKey,
+	readonlyFeature,
+	type ToggleFeature,
+} from "../../toggle-features.js";
+import type { SchematicState } from "../../state.js";
+import { REASON_SUCCESSOR_NOT_PERSISTED } from "../../handoff/copy.js";
+import {
+	callHandlers,
+	createCommandContext,
+	createExtensionContext,
+	createToolContext,
+	createUIContext,
+	emitAll,
+	handoffToolResult,
+	recordOf,
+	testWithDir,
+	tmpDir,
+	turnEndEvent,
+} from "./helpers.js";
+import { createBeforeAgentStartEvent, createTestHost, getCommand, getHostRecords, getOnlyHandler, getTool, type TestPI } from "./test-host.js";
+import { assertPresent, assertString, isRecord } from "../assertions.js";
+
+// ── Feature fixture ────────────────────────────────────────────────
+
+interface TestToggleState extends SchematicState {
+	testToggleEnabled?: boolean;
+}
+
+const testFeature: ToggleFeature = {
+	id: "testtoggle",
+	flagName: "disable-testtoggle",
+	flagEnabledValue: false,
+	flagDescription: "Disable testtoggle",
+	commandName: "testtoggle-toggle",
+	commandDescription: "Toggle testtoggle",
+	settingsKey: "testtoggle",
+	frontmatterKey: "testtoggle",
+	defaultEnabled: true,
+	isEnabled: (s) => (s as TestToggleState).testToggleEnabled === true,
+	setEnabled: (s, v) => {
+		(s as unknown as TestToggleState).testToggleEnabled = v;
+	},
+	labels: { enabled: "[testtoggle] enabled", disabled: "[testtoggle] disabled", status: "testtoggle" },
+	nudge: () => "TESTTOGGLE_NUDGE",
+	rehydrateNudge: (s) => (s as TestToggleState).testToggleEnabled !== true,
+};
+
+const bothFactory = (pi: ExtensionAPI) => {
+	registerSchematic(pi, [readonlyFeature, testFeature]);
+};
+const testOnlyFactory = (pi: ExtensionAPI) => {
+	registerSchematic(pi, [testFeature]);
+};
+
+function makeHost(settings?: Record<string, unknown>): Promise<TestPI> {
+	return createTestHost(bothFactory, settings === undefined ? {} : { settings });
+}
+
+// ── Context helpers ────────────────────────────────────────────────
+
+interface RecordedNotification {
+	message: string;
+	level: string | undefined;
+}
+
+function recordingUI(notifications: RecordedNotification[]) {
+	return createUIContext({
+		notify: (message, level) => {
+			notifications.push({ message, level });
+		},
+		setStatus: vi.fn(),
+		setWidget: vi.fn(),
+		addAutocompleteProvider: vi.fn(),
+	});
+}
+
+function ctxBase(notifications: RecordedNotification[], overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void } = {}) {
+	return {
+		hasUI: true,
+		ui: recordingUI(notifications),
+		getContextUsage: () => overrides.usage,
+		modelRegistry: undefined,
+		isIdle: () => true,
+		isProjectTrusted: () => true,
+		sessionManager: overrides.sessionManager ?? SessionManager.inMemory(process.cwd()),
+		...(overrides.abort === undefined ? {} : { abort: overrides.abort }),
+	};
+}
+
+function makeCtx(notifications: RecordedNotification[] = [], overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void } = {}) {
+	return createCommandContext(ctxBase(notifications, overrides));
+}
+
+async function startSession(pi: TestPI, ctx: ExtensionContext): Promise<void> {
+	await emitAll(pi, "session_start", { type: "session_start", reason: "resume" }, ctx);
+}
+
+async function writeBlocked(pi: TestPI): Promise<boolean> {
+	const results = await callHandlers(pi, "tool_call", { type: "tool_call", toolName: "write", toolCallId: "w1", input: { path: "/tmp/x", content: "x" } }, {});
+	return results.some((result) => isRecord(result) && result.block === true);
+}
+
+async function contextMessages(pi: TestPI, ctx: unknown): Promise<Record<string, unknown>[]> {
+	const [result] = await callHandlers(pi, "context", { messages: [] }, ctx);
+	if (result === undefined) {
+		return [];
+	}
+	if (!isRecord(result) || !Array.isArray(result.messages) || !result.messages.every(isRecord)) {
+		throw new Error("The context handler returned no messages.");
+	}
+	return result.messages;
+}
+
+function toggleNudges(messages: readonly Record<string, unknown>[]): Record<string, unknown>[] {
+	return messages.filter((message) => typeof message.customType === "string" && message.customType.endsWith("-nudge"));
+}
+
+function toggleNudgeTypes(messages: readonly Record<string, unknown>[]): unknown[] {
+	return toggleNudges(messages).map((message) => message.customType);
+}
+
+function invalidSettingsWarnings(notifications: readonly RecordedNotification[]): RecordedNotification[] {
+	return notifications.filter((n) => n.message.includes("Invalid pi-schematic settings"));
+}
+
+function appendedData(pi: TestPI, customType: string): unknown[] {
+	return getHostRecords(pi)
+		.appendedEntries.filter((entry) => entry.customType === customType)
+		.map((entry) => entry.data);
+}
+
+// ── A. Pure resolver ───────────────────────────────────────────────
+
+const entry = (id: string, enabled: unknown) => ({ type: "custom", customType: `pi-schematic-${id}`, data: { enabled } });
+
+function resolveWith(feature: ToggleFeature, branch: readonly unknown[], flag: unknown, settings: boolean | undefined): boolean {
+	return resolveToggleEnabled(
+		feature,
+		branch,
+		() => flag,
+		() => settings,
+	);
+}
+
+test("A1 branch entry beats flag for readonly", () => {
+	expect(resolveWith(readonlyFeature, [entry("readonly", false)], true, true)).toBe(false);
+});
+
+test("A1 latest branch entry wins for readonly", () => {
+	expect(resolveWith(readonlyFeature, [entry("readonly", true), entry("readonly", false)], undefined, undefined)).toBe(false);
+});
+
+test("A1 malformed branch entries resolve false without consulting flag or settings", () => {
+	for (const data of [null, { enabled: "yes" }]) {
+		const getFlag = vi.fn(() => true);
+		const getSettings = vi.fn(() => true);
+		const branch = [{ type: "custom", customType: "pi-schematic-readonly", data }];
+		expect(resolveToggleEnabled(readonlyFeature, branch, getFlag, getSettings)).toBe(false);
+		expect(getFlag).not.toHaveBeenCalled();
+		expect(getSettings).not.toHaveBeenCalled();
+	}
+});
+
+test("A1 wrong customType falls through to flag", () => {
+	expect(resolveWith(readonlyFeature, [{ type: "custom", customType: "pi-schematic-other", data: { enabled: false } }], true, undefined)).toBe(true);
+});
+
+test("A2 flag undefined and settings true enables readonly", () => {
+	expect(resolveWith(readonlyFeature, [], undefined, true)).toBe(true);
+});
+
+test("A2 flag true beats settings false for readonly", () => {
+	expect(resolveWith(readonlyFeature, [], true, false)).toBe(true);
+});
+
+test("A2 flag false beats settings true for readonly", () => {
+	expect(resolveWith(readonlyFeature, [], false, true)).toBe(false);
+});
+
+test("A2 flag and settings absent falls back to readonly default false", () => {
+	expect(resolveWith(readonlyFeature, [], undefined, undefined)).toBe(false);
+});
+
+test("A3 inverse feature defaults from settings then default", () => {
+	expect(resolveWith(testFeature, [], undefined, undefined)).toBe(true);
+	expect(resolveWith(testFeature, [], undefined, false)).toBe(false);
+});
+
+test("A3 inverse flag values invert", () => {
+	expect(resolveWith(testFeature, [], false, undefined)).toBe(true);
+	expect(resolveWith(testFeature, [], true, undefined)).toBe(false);
+});
+
+test("A3 branch false beats inverse flag false", () => {
+	expect(resolveWith(testFeature, [entry("testtoggle", false)], false, undefined)).toBe(false);
+});
+
+test("A4 readToggleSetting valid, absent and invalid shapes", () => {
+	expect(readToggleSetting({ "pi-schematic": { readonly: true } }, readonlyFeature)).toStrictEqual({ kind: "valid", value: true });
+	expect(readToggleSetting({}, readonlyFeature)).toStrictEqual({ kind: "absent" });
+	expect(readToggleSetting({ "pi-schematic": {} }, readonlyFeature)).toStrictEqual({ kind: "absent" });
+	expect(readToggleSetting({ "pi-schematic": true }, readonlyFeature)).toStrictEqual({ kind: "invalid" });
+	expect(readToggleSetting({ "pi-schematic": { readonly: "yes" } }, readonlyFeature)).toStrictEqual({ kind: "invalid" });
+});
+
+test("A4 readToggleSetting leaves other keys unaffected", () => {
+	expect(readToggleSetting({ "pi-schematic": { readonly: true } }, testFeature)).toStrictEqual({ kind: "absent" });
+	expect(readToggleSetting(true, readonlyFeature)).toStrictEqual({ kind: "invalid" });
+});
+
+test("A5 readonly feature config sanity", () => {
+	expect(toggleEntryCustomType("readonly")).toBe("pi-schematic-readonly");
+	expect(readonlyFeature.labels.status).toContain("readonly");
+	expect(findBranchToggleValue([entry("readonly", true)], "readonly")).toBe(true);
+	expect(findBranchToggleValue([entry("readonly", false)], "testtoggle")).toBeUndefined();
+});
+
+// ── B. Host settings ───────────────────────────────────────────────
+
+test("B settings readonly true activates readonly at session_start", async () => {
+	const pi = await makeHost({ "pi-schematic": { readonly: true } });
+	await startSession(pi, makeCtx());
+	expect(await writeBlocked(pi)).toBe(true);
+	const messages = await contextMessages(pi, { getContextUsage: () => ({ percent: 40 }) });
+	expect(toggleNudgeTypes(messages)).toContain("pi-schematic-readonly-nudge");
+});
+
+test("B settings testtoggle false resolves disabled before the command flips it", async () => {
+	const pi = await makeHost({ "pi-schematic": { testtoggle: false } });
+	const notifications: RecordedNotification[] = [];
+	const ctx = makeCtx(notifications);
+	await startSession(pi, ctx);
+	await getCommand(pi, "testtoggle-toggle").handler("", ctx);
+	expect(notifications).toContainEqual({ message: "[testtoggle] enabled", level: "info" });
+});
+
+// ── C. Invalid settings warnings ───────────────────────────────────
+
+test("C invalid namespace warns once across repeated rehydration", async () => {
+	const pi = await makeHost({ "pi-schematic": true });
+	const notifications: RecordedNotification[] = [];
+	const ctx = makeCtx(notifications);
+	await startSession(pi, ctx);
+	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
+	await startSession(pi, ctx);
+	await emitAll(pi, "session_tree", { type: "session_tree" }, ctx);
+	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
+});
+
+test("C invalid namespace falls back to defaults", async () => {
+	const pi = await makeHost({ "pi-schematic": true });
+	const notifications: RecordedNotification[] = [];
+	const ctx = makeCtx(notifications);
+	await startSession(pi, ctx);
+	await getCommand(pi, "testtoggle-toggle").handler("", ctx);
+	expect(notifications).toContainEqual({ message: "[testtoggle] disabled", level: "info" });
+	expect(await writeBlocked(pi)).toBe(false);
+});
+
+test("C per-key invalid warns once and the valid key still applies", async () => {
+	const pi = await makeHost({ "pi-schematic": { testtoggle: "yes", readonly: true } });
+	const notifications: RecordedNotification[] = [];
+	const ctx = makeCtx(notifications);
+	await startSession(pi, ctx);
+	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
+	expect(await writeBlocked(pi)).toBe(true);
+	await getCommand(pi, "testtoggle-toggle").handler("", ctx);
+	expect(notifications).toContainEqual({ message: "[testtoggle] disabled", level: "info" });
+});
+
+test("C shadowed invalid settings never warn", async () => {
+	const sessionManager = SessionManager.inMemory(process.cwd());
+	sessionManager.appendCustomEntry("pi-schematic-readonly", { enabled: true });
+	sessionManager.appendCustomEntry("pi-schematic-testtoggle", { enabled: true });
+	const pi = await makeHost({ "pi-schematic": true });
+	const notifications: RecordedNotification[] = [];
+	await startSession(pi, makeCtx(notifications, { sessionManager }));
+	expect(invalidSettingsWarnings(notifications)).toHaveLength(0);
+	expect(await writeBlocked(pi)).toBe(true);
+});
+
+test("C headless invalid-absent settings apply without notify", async () => {
+	const pi = await makeHost({ "pi-schematic": { testtoggle: false } });
+	const headless = createExtensionContext({
+		modelRegistry: undefined,
+		sessionManager: SessionManager.inMemory(process.cwd()),
+		getContextUsage: () => undefined,
+		isProjectTrusted: () => false,
+	});
+	await startSession(pi, headless);
+	const messages = await contextMessages(pi, headless);
+	expect(toggleNudgeTypes(messages)).toStrictEqual(["pi-schematic-testtoggle-nudge"]);
+	expect(toggleNudges(messages)[0]?.content).toBe("TESTTOGGLE_NUDGE");
+});
+
+// ── D. Command/nudge lifecycle, test feature alone ─────────────────
+
+test("D testtoggle command flips, persists and nudges exactly once", async () => {
+	const pi = await createTestHost(testOnlyFactory);
+	const notifications: RecordedNotification[] = [];
+	const ctx = makeCtx(notifications);
+	await startSession(pi, ctx);
+	await getCommand(pi, "testtoggle-toggle").handler("", ctx);
+	expect(appendedData(pi, "pi-schematic-testtoggle")).toStrictEqual([{ enabled: false }]);
+	const first = await contextMessages(pi, { getContextUsage: () => undefined });
+	expect(toggleNudgeTypes(first)).toStrictEqual(["pi-schematic-testtoggle-nudge"]);
+	expect(toggleNudges(first)[0]?.content).toBe("TESTTOGGLE_NUDGE");
+	const second = await contextMessages(pi, { getContextUsage: () => undefined });
+	expect(toggleNudgeTypes(second)).toStrictEqual([]);
+});
+
+test("D headless testtoggle command is a no-op", async () => {
+	const pi = await createTestHost(testOnlyFactory);
+	await getCommand(pi, "testtoggle-toggle").handler("", createCommandContext({ getContextUsage: () => undefined }));
+	expect(getHostRecords(pi).appendedEntries).toHaveLength(0);
+	const ctx = makeCtx();
+	await getCommand(pi, "testtoggle-toggle").handler("", ctx);
+	expect(appendedData(pi, "pi-schematic-testtoggle")).toStrictEqual([{ enabled: true }]);
+});
+
+// ── E. Frontmatter ─────────────────────────────────────────────────
+
+let isolatedAgentDir: string;
+beforeAll(async () => {
+	isolatedAgentDir = await tmpDir();
+	return () => rm(isolatedAgentDir, { recursive: true, force: true });
+});
+beforeEach(() => {
+	vi.stubEnv("PI_CODING_AGENT_DIR", isolatedAgentDir);
+});
+
+function frontmatterHandlers(pi: TestPI) {
+	return {
+		inputHandler: (event: Omit<InputEvent, "type">, ctx: ExtensionContext) => getOnlyHandler(pi, "input")({ type: "input", ...event }, ctx),
+		beforeStartHandler: (event: ReturnType<typeof createBeforeAgentStartEvent>, ctx: ExtensionContext) => getOnlyHandler(pi, "before_agent_start")(event, ctx),
+	};
+}
+
+function makePromptCommand(name: string, filePath: string) {
+	return {
+		name,
+		source: "prompt" as const,
+		description: "Test prompt",
+		sourceInfo: { path: filePath, source: "test", scope: "temporary" as const, origin: "top-level" as const },
+	};
+}
+
+async function writeTogglePrompt(dir: string, name: string, frontmatter: string): Promise<string> {
+	const filePath = join(dir, `${name}.md`);
+	await writeFile(filePath, `---\n${frontmatter}\ndescription: "Test"\n---\n\nBody content.\n`);
+	return filePath;
+}
+
+function toggleEntries(pi: TestPI) {
+	return getHostRecords(pi)
+		.appendedEntries.filter((e) => e.customType === "pi-schematic-readonly" || e.customType === "pi-schematic-testtoggle")
+		.map((e) => ({ customType: e.customType, data: e.data }));
+}
+
+function issueEntries(pi: TestPI) {
+	return getHostRecords(pi).appendedEntries.filter((e) => e.customType === "pi-schematic-frontmatter-issue");
+}
+
+function issueOf(pi: TestPI): unknown {
+	const [first] = issueEntries(pi);
+	if (!isRecord(first.data)) {
+		throw new Error("The frontmatter issue entry has no object data.");
+	}
+	return first.data.issue;
+}
+
+async function startedFrontmatterHost(): Promise<{ pi: TestPI; ctx: ReturnType<typeof makeCtx>; notifications: RecordedNotification[] }> {
+	const pi = await makeHost();
+	const notifications: RecordedNotification[] = [];
+	const ctx = makeCtx(notifications);
+	await startSession(pi, ctx);
+	notifications.length = 0;
+	return { pi, ctx, notifications };
+}
+
+testWithDir("E both frontmatter toggles flip and nudge in registration order", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "both", "readonly: true\ntesttoggle: false");
+	const { pi, ctx } = await startedFrontmatterHost();
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("both", filePath)]);
+	await inputHandler({ text: "/both", source: "interactive" }, ctx);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(toggleEntries(pi)).toStrictEqual([
+		{ customType: "pi-schematic-readonly", data: { enabled: true } },
+		{ customType: "pi-schematic-testtoggle", data: { enabled: false } },
+	]);
+	const first = await contextMessages(pi, { getContextUsage: () => undefined });
+	expect(toggleNudgeTypes(first)).toStrictEqual(["pi-schematic-readonly-nudge", "pi-schematic-testtoggle-nudge"]);
+	const second = await contextMessages(pi, { getContextUsage: () => undefined });
+	expect(toggleNudgeTypes(second)).toStrictEqual([]);
+});
+
+testWithDir("E mixed invalid toggle reports once and the valid toggle applies", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "mixed", 'readonly: "yes"\ntesttoggle: false');
+	const { pi, ctx } = await startedFrontmatterHost();
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("mixed", filePath)]);
+	await inputHandler({ text: "/mixed", source: "interactive" }, ctx);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(issueEntries(pi)).toHaveLength(1);
+	expect(issueOf(pi)).toStrictEqual({ kind: "invalid-toggle-value", filePath, featureId: "readonly" });
+	expect(toggleEntries(pi)).toStrictEqual([{ customType: "pi-schematic-testtoggle", data: { enabled: false } }]);
+});
+
+testWithDir("E streaming toggle frontmatter is handled without flipping", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "streaming", "readonly: true\ntesttoggle: false");
+	const { pi, ctx } = await startedFrontmatterHost();
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("streaming", filePath)]);
+	const result = await inputHandler({ text: "/streaming", source: "interactive", streamingBehavior: "steer" }, ctx);
+	expect(result).toStrictEqual({ action: "handled" });
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(toggleEntries(pi)).toStrictEqual([]);
+	expect(await writeBlocked(pi)).toBe(false);
+});
+
+testWithDir("E unchanged frontmatter toggles append nothing and stay silent", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "unchanged", "readonly: false\ntesttoggle: true");
+	const { pi, ctx, notifications } = await startedFrontmatterHost();
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("unchanged", filePath)]);
+	await inputHandler({ text: "/unchanged", source: "interactive" }, ctx);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(toggleEntries(pi)).toStrictEqual([]);
+	expect(notifications).toHaveLength(0);
+});
+
+testWithDir("E queued bad file is discarded once and the good queued toggle applies", async ({ dir }) => {
+	const badPath = await writeTogglePrompt(dir, "bad-toggle", 'readonly: "yes"');
+	const goodPath = await writeTogglePrompt(dir, "good-toggle", "testtoggle: false");
+	const { pi, ctx } = await startedFrontmatterHost();
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("bad-toggle", badPath), makePromptCommand("good-toggle", goodPath)]);
+	await inputHandler({ text: "/bad-toggle", source: "interactive" }, ctx);
+	await inputHandler({ text: "/good-toggle", source: "interactive" }, ctx);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(issueEntries(pi)).toHaveLength(1);
+	expect(toggleEntries(pi)).toStrictEqual([{ customType: "pi-schematic-testtoggle", data: { enabled: false } }]);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(issueEntries(pi)).toHaveLength(1);
+});
+
+// ── F. Lost-successor rearm for both features ──────────────────────
+
+const ELIGIBLE_USAGE: ContextUsage = { tokens: 50_000, percent: 25, contextWindow: 200_000 };
+
+function boundaryDrafts(results: unknown[]): Record<string, unknown>[] {
+	for (const result of results) {
+		if (isRecord(result) && Array.isArray(result.entries)) {
+			return result.entries.filter(isRecord);
+		}
+	}
+	throw new Error("turn_end returned no boundary entries.");
+}
+
+test("F lost successor spends then rearms nudges for both features", async () => {
+	const sessionManager = SessionManager.inMemory(process.cwd());
+	const pi = await makeHost({ "pi-schematic": { readonly: true, testtoggle: false } });
+	const notifications: RecordedNotification[] = [];
+	const abort = vi.fn();
+	const ctx = createToolContext(ctxBase(notifications, { sessionManager, usage: ELIGIBLE_USAGE, abort }));
+	await startSession(pi, ctx);
+	// Spend the rehydration nudges so the lost-successor arm is the only pending source.
+	await contextMessages(pi, ctx);
+
+	await getTool(pi, "handoff").execute("call-1", { nextInstruction: "finish the report", context: "mid-task" }, undefined, undefined, ctx);
+	const drafts = boundaryDrafts(await callHandlers(pi, "turn_end", turnEndEvent({ toolResults: [handoffToolResult("call-1")] }), ctx));
+	const cut = drafts.find((draft) => draft.type === "compaction");
+	assertPresent(cut, "the boundary drafts carry the cut");
+	assertString(cut.summary);
+	const details = recordOf(cut.details, "the cut draft details");
+	assertString(details.handoffId);
+	// Persist the cut without its successor: the lost-successor shape.
+	sessionManager.appendCompaction(cut.summary, null, 0, { handoff: true, handoffId: details.handoffId });
+
+	await emitAll(pi, "turn_start", { type: "turn_start", turnIndex: 1, timestamp: 0 }, ctx);
+	expect(abort).toHaveBeenCalledTimes(1);
+	const failure = getHostRecords(pi).sentMessages.find((m) => m.message.customType === "pi-schematic-handoff-failed");
+	expect(failure?.message.content).toContain(REASON_SUCCESSOR_NOT_PERSISTED);
+
+	const abortedTurn = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(abortedTurn)).toStrictEqual(["pi-schematic-readonly-nudge", "pi-schematic-testtoggle-nudge"]);
+
+	await emitAll(pi, "agent_settled", { type: "agent_settled", aborted: true }, ctx);
+	const rearmed = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(rearmed)).toStrictEqual(["pi-schematic-readonly-nudge", "pi-schematic-testtoggle-nudge"]);
+	const following = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(following)).toStrictEqual([]);
+});
+
+test("G session_start new resets both toggles to defaults and clears toggle statuses", async () => {
+	const pi = await makeHost();
+	const notifications: RecordedNotification[] = [];
+	const setStatus = vi.fn();
+	const ui = { ...recordingUI(notifications), setStatus };
+	const ctx = createCommandContext({ ...ctxBase(notifications), ui });
+	await startSession(pi, ctx);
+	await getCommand(pi, "readonly").handler("", ctx);
+	await getCommand(pi, "testtoggle-toggle").handler("", ctx);
+	await contextMessages(pi, { getContextUsage: () => undefined });
+	setStatus.mockClear();
+	await emitAll(pi, "session_start", { type: "session_start", reason: "new" }, ctx);
+	expect(await writeBlocked(pi)).toBe(false);
+	expect(setStatus).toHaveBeenCalledWith(toggleStatusKey("testtoggle"), undefined);
+	const messages = await contextMessages(pi, { getContextUsage: () => undefined });
+	expect(toggleNudgeTypes(messages)).toStrictEqual([]);
+	await getCommand(pi, "testtoggle-toggle").handler("", ctx);
+	expect(notifications).toContainEqual({ message: "[testtoggle] disabled", level: "info" });
+});

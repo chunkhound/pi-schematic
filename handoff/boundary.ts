@@ -41,6 +41,7 @@ import {
 } from "./format.js";
 import { HANDOFF_TOOL_NAME } from "./tool.js";
 import { settleExhaustsHandoffBudget } from "../watchdog.js";
+import { toggleFeatures, type ToggleFeature } from "../toggle-features.js";
 
 /**
  * Drafts that write `staged` as one boundary: notebook discard, cut, successor,
@@ -127,16 +128,25 @@ function successorFollowsCut(branch: readonly SessionEntry[], cut: SessionEntry,
 }
 
 /** Settle the durable handoff state once the cut is confirmed on the branch. */
-function finalizeHandoffState(state: SchematicState): void {
+function finalizeHandoffState(state: SchematicState, features: readonly ToggleFeature[]): void {
 	state.pendingRequestedHandoff = null;
 	clearActiveNotebookTopic(state);
-	// Announce ON readonly on the first post-handoff request; rehydration covers other transitions.
-	if (state.readonlyEnabled) {
-		state.readonlyNudgePending = true;
+	// Arm each toggle's settlement nudge; rehydration covers other transitions.
+	for (const feature of features) {
+		if (feature.rehydrateNudge(state, feature.isEnabled(state))) {
+			state.toggleNudgesPending.add(feature.id);
+		}
 	}
 }
 
-function completeHandoff(state: SchematicState, ctx: ExtensionContext, staged: StagedHandoff, branch: readonly SessionEntry[], successorRan: boolean): void {
+function completeHandoff(
+	state: SchematicState,
+	ctx: ExtensionContext,
+	staged: StagedHandoff,
+	branch: readonly SessionEntry[],
+	successorRan: boolean,
+	features: readonly ToggleFeature[],
+): void {
 	// Pages, epoch and watermark follow what pi actually persisted.
 	reconstructNotebook(state, branch);
 	// A later turn_end handler can keep the cut but drop the notebook rewrite, and
@@ -145,7 +155,7 @@ function completeHandoff(state: SchematicState, ctx: ExtensionContext, staged: S
 	// so the check covers exactly that set: a page created later is neither counted
 	// as discarded nor warned about.
 	const notDiscarded = staged.discardedPages.filter((name) => state.notebookPages.has(name));
-	finalizeHandoffState(state);
+	finalizeHandoffState(state, features);
 	state.stagedHandoff = null;
 	if (!ctx.hasUI) {
 		return;
@@ -160,7 +170,7 @@ function completeHandoff(state: SchematicState, ctx: ExtensionContext, staged: S
 	if (notDiscarded.length > 0) {
 		ctx.ui.notify(formatDiscardNotPersisted(notDiscarded), "warning");
 	}
-	updateIndicators(ctx, state);
+	updateIndicators(ctx, state, features);
 }
 
 function notifyHandoffFailure(ctx: ExtensionContext, reason: string, pendingRequest: SchematicState["pendingRequestedHandoff"]): void {
@@ -201,7 +211,7 @@ function failStagedHandoff(pi: ExtensionAPI, state: SchematicState, ctx: Extensi
  * is already cut, so the request is settled as after a completed cut and not
  * retried; the failure message carries the instruction. At turn_start the run is
  * aborted, so the continuation turn never reaches the model without an instruction,
- * and a pending readonly nudge is re-armed when the run settles.
+ * and a pending toggle nudge is re-armed when the run settles.
  */
 function failLostSuccessor(
 	pi: ExtensionAPI,
@@ -210,9 +220,10 @@ function failLostSuccessor(
 	staged: StagedHandoff,
 	branch: readonly SessionEntry[],
 	at: "turn_start" | "agent_settled",
+	features: readonly ToggleFeature[],
 ): void {
 	reconstructNotebook(state, branch);
-	finalizeHandoffState(state);
+	finalizeHandoffState(state, features);
 	state.stagedHandoff = null;
 	state.handoffFailedInRun = true;
 	const successor = buildNextUserMessage({ nextInstruction: staged.nextInstruction, context: staged.context });
@@ -221,7 +232,7 @@ function failLostSuccessor(
 		{ triggerTurn: false },
 	);
 	if (at === "turn_start") {
-		state.readonlyNudgeRearmAtSettle = state.readonlyNudgePending;
+		state.toggleNudgesRearmAtSettle = new Set(state.toggleNudgesPending);
 		ctx.abort();
 	}
 	if (!ctx.hasUI) {
@@ -229,10 +240,16 @@ function failLostSuccessor(
 	}
 	ctx.ui.setStatus(STATUS_KEY_HANDOFF, undefined);
 	ctx.ui.notify(`Handoff failed: ${REASON_SUCCESSOR_NOT_PERSISTED}. The instruction is in the failure message.`, "error");
-	updateIndicators(ctx, state);
+	updateIndicators(ctx, state, features);
 }
 
-function resolveStagedHandoff(pi: ExtensionAPI, state: SchematicState, ctx: ExtensionContext, at: "turn_start" | "agent_settled"): void {
+function resolveStagedHandoff(
+	pi: ExtensionAPI,
+	state: SchematicState,
+	ctx: ExtensionContext,
+	at: "turn_start" | "agent_settled",
+	features: readonly ToggleFeature[],
+): void {
 	const staged = state.stagedHandoff;
 	if (!staged) {
 		return;
@@ -255,9 +272,9 @@ function resolveStagedHandoff(pi: ExtensionAPI, state: SchematicState, ctx: Exte
 			const branch = ctx.sessionManager.getBranch();
 			const cut = findHandoffCut(branch, staged.handoffId);
 			if (cut && successorFollowsCut(branch, cut, staged.handoffId)) {
-				completeHandoff(state, ctx, staged, branch, at === "turn_start");
+				completeHandoff(state, ctx, staged, branch, at === "turn_start", features);
 			} else if (cut) {
-				failLostSuccessor(pi, state, ctx, staged, branch, at);
+				failLostSuccessor(pi, state, ctx, staged, branch, at, features);
 			} else {
 				// A later turn_end handler can drop the cut but keep the notebook drafts.
 				reconstructNotebook(state, branch);
@@ -288,7 +305,7 @@ function declineReason(event: TurnEndEvent, ctx: ExtensionContext, staged: Stage
  * `toolCalled`) and before index.ts's readonly tool_call handler (a handoff
  * refusal wins over a readonly block).
  */
-export function registerHandoffBoundary(pi: ExtensionAPI, state: SchematicState): void {
+export function registerHandoffBoundary(pi: ExtensionAPI, state: SchematicState, features: readonly ToggleFeature[] = toggleFeatures): void {
 	pi.on("message_end", (event) => {
 		if (event.message.role !== "assistant") {
 			return;
@@ -339,17 +356,17 @@ export function registerHandoffBoundary(pi: ExtensionAPI, state: SchematicState)
 	});
 
 	// First handler point after the commit and before the successor's context
-	// event, so request, topic and readonly nudge are settled for its first request.
+	// event, so request, topic and toggle nudges are settled for its first request.
 	pi.on("turn_start", (_event, ctx) => {
-		resolveStagedHandoff(pi, state, ctx, "turn_start");
+		resolveStagedHandoff(pi, state, ctx, "turn_start", features);
 	});
 
 	pi.on("agent_settled", (_event, ctx) => {
-		resolveStagedHandoff(pi, state, ctx, "agent_settled");
+		resolveStagedHandoff(pi, state, ctx, "agent_settled", features);
 		state.handoffFailedInRun = false;
-		if (state.readonlyNudgeRearmAtSettle) {
-			state.readonlyNudgeRearmAtSettle = false;
-			state.readonlyNudgePending = true;
+		for (const id of state.toggleNudgesRearmAtSettle) {
+			state.toggleNudgesPending.add(id);
 		}
+		state.toggleNudgesRearmAtSettle.clear();
 	});
 }

@@ -172,6 +172,7 @@ export function buildStreamingModelSelectionBlockedNotification(commandRef: stri
 	return `Cannot execute \`${commandRef}\` during streaming: model-selection frontmatter requires an idle agent.`;
 }
 
-export function buildStreamingReadonlyFrontmatterBlockedNotification(commandRef: string): string {
-	return `Cannot execute \`${commandRef}\` during streaming: readonly frontmatter requires an idle agent.`;
+/** Streaming-block notice for a toggle applied via frontmatter; names the driving frontmatter key. */
+export function buildStreamingToggleFrontmatterBlockedNotification(commandRef: string, frontmatterKey: string): string {
+	return `Cannot execute \`${commandRef}\` during streaming: ${frontmatterKey} frontmatter requires an idle agent.`;
 }

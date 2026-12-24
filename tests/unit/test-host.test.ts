@@ -299,6 +299,12 @@ test("host actions after the load report seeded state", async () => {
 	expect(pi.getActiveTools()).toStrictEqual(["read", "bash"]);
 });
 
+test("host actions after the load report seeded settings", async () => {
+	const pi = await createTestHost(vi.fn(), { settings: { "pi-schematic": { readonly: true } } });
+
+	expect((pi.getSettings() as Record<string, unknown>)["pi-schematic"]).toStrictEqual({ readonly: true });
+});
+
 test("host actions after the load record side effects", async () => {
 	const pi = await createTestHost(vi.fn());
 
