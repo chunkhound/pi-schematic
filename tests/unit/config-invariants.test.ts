@@ -51,10 +51,11 @@ const EXPECTED_TYPEBOX_VERSION = "1.3.27";
 // Approved peer floors — must track the pinned devDependency versions above.
 const EXPECTED_PI_PEER = `>=${EXPECTED_PI_VERSION}`;
 const EXPECTED_TYPEBOX_PEER = `>=${EXPECTED_TYPEBOX_VERSION}`;
-// Empty by policy: the pinned Pi 1.8.0 host and the current dev tooling carry no
-// known moderate-or-higher advisories. Add an entry only for an unavoidable
-// advisory, with notes and an expiry, and keep this set in sync.
-const EXPECTED_ALLOWLIST_KEYS = new Set<string>([]);
+// One temporary entry while the Pi host pins the vulnerable semver: semver
+// 7.8.5 (<7.8.6) is pinned exactly by @earendil-works/pi-coding-agent, and every
+// published pi-coding-agent pins the same version, so no upstream fix exists.
+// Remove when a pi-coding-agent release ships semver ≥7.8.6.
+const EXPECTED_ALLOWLIST_KEYS = new Set<string>(["GHSA-rfgr-cjwv-66j6|@earendil-works/pi-coding-agent>semver"]);
 // The one override reviewed with this floor: minimatch 11.0.10 moves transitive resolution past
 // patched lines. Assert it exactly so a later change or drop fails CI like the other dependency
 // decisions do.
