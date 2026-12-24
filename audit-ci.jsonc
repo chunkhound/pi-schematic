@@ -1,12 +1,21 @@
 {
   "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
   "moderate": true,
-  // Empty by policy. One historical advisory is documented but not allowlisted:
+  // One temporary allowlist entry while the Pi host pins the vulnerable semver.
   //
-  // - @stablelib/ed25519 GHSA-x3ff-w252-2g7j (<=2.0.2, medium, no patched
-  //   release) is absent from the tree because @anthropic-ai/sdk's ^1.0.0
-  //   resolves to standardwebhooks 1.4.2, which has no dependencies. Earlier
-  //   1.4.x releases depend on @stablelib/ed25519 ^1.0.3 and would fail the
-  //   audit; the lockfile records the clean 1.4.2 resolution.
-  "allowlist": []
+  // - semver 7.8.5 is pinned exactly by @earendil-works/pi-coding-agent (the
+  //   host under test); every published pi-coding-agent (to 1.11.0) pins the
+  //   same vulnerable version, so no upstream fix exists. Remove when a
+  //   pi-coding-agent release ships semver ≥7.8.6.
+  // - @stablelib/ed25519 GHSA-x3ff-w252-2g7j (<=2.0.2) is absent from the tree
+  //   (documented historically, never allowlisted).
+  "allowlist": [
+    {
+      "GHSA-rfgr-cjwv-66j6|@earendil-works/pi-coding-agent>semver": {
+        "active": true,
+        "expiry": "2027-03-01",
+        "notes": "semver 7.8.5 (<7.8.6) ReDoS in range parsing; pinned exact 7.8.5 by @earendil-works/pi-coding-agent (host under test); no upstream fix released — remove when pi-coding-agent ships semver ≥7.8.6"
+      }
+    }
+  ]
 }
