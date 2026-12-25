@@ -217,13 +217,17 @@ test("A4 readToggleSetting valid, absent and invalid shapes", () => {
 	expect(readToggleSetting({ "pi-schematic": { readonly: true } }, readonlyFeature)).toStrictEqual({ kind: "valid", value: true });
 	expect(readToggleSetting({}, readonlyFeature)).toStrictEqual({ kind: "absent" });
 	expect(readToggleSetting({ "pi-schematic": {} }, readonlyFeature)).toStrictEqual({ kind: "absent" });
-	expect(readToggleSetting({ "pi-schematic": true }, readonlyFeature)).toStrictEqual({ kind: "invalid" });
-	expect(readToggleSetting({ "pi-schematic": { readonly: "yes" } }, readonlyFeature)).toStrictEqual({ kind: "invalid" });
+	expect(readToggleSetting({ "pi-schematic": true }, readonlyFeature)).toStrictEqual({ kind: "invalid", invalidKind: "namespace" });
+	expect(readToggleSetting({ "pi-schematic": { readonly: "yes" } }, readonlyFeature)).toStrictEqual({
+		kind: "invalid",
+		invalidKind: "value",
+		settingsKey: "readonly",
+	});
 });
 
 test("A4 readToggleSetting leaves other keys unaffected", () => {
 	expect(readToggleSetting({ "pi-schematic": { readonly: true } }, testFeature)).toStrictEqual({ kind: "absent" });
-	expect(readToggleSetting(true, readonlyFeature)).toStrictEqual({ kind: "invalid" });
+	expect(readToggleSetting(true, readonlyFeature)).toStrictEqual({ kind: "invalid", invalidKind: "namespace" });
 });
 
 test("A5 readonly feature config sanity", () => {
@@ -281,6 +285,7 @@ test("C per-key invalid warns once and the valid key still applies", async () =>
 	const ctx = makeCtx(notifications);
 	await startSession(pi, ctx);
 	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
+	expect(invalidSettingsWarnings(notifications)[0]?.message).toContain("pi-schematic.testtoggle");
 	expect(await writeBlocked(pi)).toBe(true);
 	await getCommand(pi, "testtoggle-toggle").handler("", ctx);
 	expect(notifications).toContainEqual({ message: "[testtoggle] disabled", level: "info" });
