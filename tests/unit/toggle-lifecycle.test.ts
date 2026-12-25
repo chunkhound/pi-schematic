@@ -297,7 +297,22 @@ test("C shadowed invalid settings never warn", async () => {
 	expect(await writeBlocked(pi)).toBe(true);
 });
 
-test("C headless invalid-absent settings apply without notify", async () => {
+test("C headless invalid settings fall back to defaults without notify", async () => {
+	const pi = await makeHost({ "pi-schematic": true });
+	const headless = createExtensionContext({
+		modelRegistry: undefined,
+		sessionManager: SessionManager.inMemory(process.cwd()),
+		getContextUsage: () => undefined,
+		isProjectTrusted: () => false,
+	});
+	// notify is unstubbed in this ctx: any warn attempt throws, proving the hasUI guard.
+	await startSession(pi, headless);
+	const messages = await contextMessages(pi, headless);
+	expect(toggleNudgeTypes(messages)).toStrictEqual([]);
+	expect(await writeBlocked(pi)).toBe(false);
+});
+
+test("C headless valid settings apply without notify", async () => {
 	const pi = await makeHost({ "pi-schematic": { testtoggle: false } });
 	const headless = createExtensionContext({
 		modelRegistry: undefined,
