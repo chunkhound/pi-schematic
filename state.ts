@@ -173,8 +173,8 @@ export interface SchematicState {
 	 * `type` preserves `/skill:name` vs generic `/name` so lookup can target the
 	 * correct toggle source without conflating skills and prompt templates.
 	 * The toggle feature is resolved at consume time from the frontmatter keys.
-	 * Enqueued in `input`, drained in `before_agent_start` until the first real
-	 * toggle decision, cleared on session reset.
+	 * Enqueued in `input`; the first `before_agent_start` drains the whole queue,
+	 * first non-null intent per feature wins. Cleared on session reset.
 	 */
 	pendingToggleCommands: { type: "skill" | "command"; name: string }[];
 
