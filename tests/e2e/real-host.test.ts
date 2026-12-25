@@ -827,6 +827,33 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 			{ promptTemplates: { disallow: '---\nreadonly: false\ndescription: "t"\n---\n\nGo.\n' } },
 		));
 
+	it("busy mixed toggle+thinking /disallow without streamingBehavior is rejected and never applied", async (t) =>
+		withRealHost(
+			t,
+			async (host) => {
+				await host.command("/readonly");
+				const release = join(host.projectDir, "release");
+				const hold = `const fs=require("fs");while(!fs.existsSync(${JSON.stringify(release)}))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);`;
+				await host.arm([{ name: "bash", arguments: { command: `${quoteShellArgument(process.execPath)} -e ${quoteShellArgument(hold)}` } }]);
+				const mark = host.events.length;
+				expect(await host.client.prompt("go")).toBe("started");
+				expect(await host.client.prompt("/disallow")).toBe("handled");
+				writeFileSync(release, "");
+				await host.settleSince(mark, 1);
+				await host.say("ordinary prompt", 1);
+				expect(host.notifications.map((n) => n.message).filter((m) => m.includes("/disallow"))).toStrictEqual([
+					"Cannot execute `/disallow` during streaming: readonly frontmatter requires an idle agent.",
+				]);
+				const { entries } = await host.entries();
+				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(
+					false,
+				);
+				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-thinking-change")).toBe(false);
+				expect(host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText).toBe("\u{1F512} readonly");
+			},
+			{ promptTemplates: { disallow: '---\nreadonly: false\nthinking: low\ndescription: "t"\n---\n\nGo.\n' } },
+		));
+
 	it.skipIf(!canUseOsSandbox())("readonly sandboxed bash write outside temp fails with the readonly block notice", async (t) => {
 		// The harness HOME and project live under the OS temp dir, which the sandbox lets writes into,
 		// so the target sits under the real home directory of the test process instead. The name is

@@ -214,7 +214,7 @@
       "count": 1
     },
     "vitest/max-expects": {
-      "count": 31
+      "count": 32
     }
   },
   "tests/e2e/real-host.ts": {

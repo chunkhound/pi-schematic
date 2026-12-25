@@ -415,6 +415,10 @@ function handleThinkingOnlyFrontmatter(
 	return false;
 }
 
+function findToggleFrontmatterFeature(state: SchematicState, pending: PendingCommand, features: readonly ToggleFeature[]): ToggleFeature | undefined {
+	return features.find((feature) => cacheLookupToggle(state, pending.type, pending.name, feature.id) !== null);
+}
+
 function blockStreamingFrontmatter(
 	ctx: ExtensionContext,
 	state: SchematicState,
@@ -423,21 +427,31 @@ function blockStreamingFrontmatter(
 	streamingBehavior: "steer" | "followUp" | undefined,
 	features: readonly ToggleFeature[],
 ): boolean {
-	if (!streamingBehavior && (ctx.isIdle() || hasModelSelection(selection))) {
-		return false;
+	// Without streamingBehavior the host throws after input handlers when the
+	// agent is busy, so a queued toggle would leak into the next prompt. Block
+	// any valid toggle here, before model preflight can also queue it; model-only
+	// prompts keep their existing preflight behavior.
+	if (!streamingBehavior) {
+		if (ctx.isIdle()) {
+			return false;
+		}
+		const busyToggle = findToggleFrontmatterFeature(state, pending, features);
+		if (!busyToggle) {
+			return false;
+		}
+		ctx.ui.notify(buildStreamingToggleFrontmatterBlockedNotification(formatCommandRef(pending), busyToggle.frontmatterKey), "warning");
+		return true;
 	}
 	if (hasModelSelection(selection)) {
 		ctx.ui.notify(buildStreamingModelSelectionBlockedNotification(formatCommandRef(pending)), "warning");
 		return true;
 	}
-	for (const feature of features) {
-		if (cacheLookupToggle(state, pending.type, pending.name, feature.id) === null) {
-			continue;
-		}
-		ctx.ui.notify(buildStreamingToggleFrontmatterBlockedNotification(formatCommandRef(pending), feature.frontmatterKey), "warning");
-		return true;
+	const toggle = findToggleFrontmatterFeature(state, pending, features);
+	if (!toggle) {
+		return false;
 	}
-	return false;
+	ctx.ui.notify(buildStreamingToggleFrontmatterBlockedNotification(formatCommandRef(pending), toggle.frontmatterKey), "warning");
+	return true;
 }
 
 function refreshModelGroupsState(state: SchematicState, ctx: ExtensionContext) {
