@@ -173,6 +173,22 @@ function isToggleFrontmatterIssue(issue: FrontmatterIssue): boolean {
 	return issue.kind === "invalid-toggle-value" || issue.kind === "malformed-frontmatter" || issue.kind === "unreadable-file";
 }
 
+// Single changed-toggle operation: state, feature hook, nudge arming, persistence.
+// Source-specific notices and indicator timing stay in callers.
+function applyToggleChange(
+	state: SchematicState,
+	ctx: ExtensionContext,
+	pi: ExtensionAPI,
+	feature: ToggleFeature,
+	enabled: boolean,
+	source: "manual" | "frontmatter",
+): void {
+	feature.setEnabled(state, enabled);
+	feature.onToggle?.(ctx, state, enabled, source);
+	state.toggleNudgesPending.add(feature.id);
+	pi.appendEntry(toggleEntryCustomType(feature.id), { enabled });
+}
+
 function applyFeatureIntents(
 	state: SchematicState,
 	ctx: ExtensionContext,
@@ -193,10 +209,7 @@ function applyFeatureIntents(
 		if (intent === feature.isEnabled(state)) {
 			continue;
 		}
-		feature.setEnabled(state, intent);
-		feature.onToggle?.(ctx, state, intent, "frontmatter");
-		state.toggleNudgesPending.add(feature.id);
-		pi.appendEntry(toggleEntryCustomType(feature.id), { enabled: intent });
+		applyToggleChange(state, ctx, pi, feature, intent, "frontmatter");
 		if (feature.frontmatterNotification) {
 			ctx.ui.notify(feature.frontmatterNotification(intent, formatCommandRef(pendingCommand)), "info");
 		}
@@ -626,10 +639,7 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 			return;
 		} // Toggle is a UI-only command, no-op in headless.
 		const enabled = !feature.isEnabled(state);
-		feature.setEnabled(state, enabled);
-		feature.onToggle?.(ctx, state, enabled, "manual");
-		state.toggleNudgesPending.add(feature.id);
-		pi.appendEntry(toggleEntryCustomType(feature.id), { enabled });
+		applyToggleChange(state, ctx, pi, feature, enabled, "manual");
 		updateIndicators(ctx, state, features);
 		ctx.ui.notify(enabled ? feature.labels.enabled : feature.labels.disabled, "info");
 	}
