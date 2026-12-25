@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Shared toggle infrastructure** — readonly now runs on a generic toggle lifecycle; its command, shortcut, flag and frontmatter behavior are unchanged. New sessions also honor `"pi-schematic": {"readonly": false}` in `settings.json`, with precedence branch entry > flag > settings > default.
+- **Shared toggle infrastructure** — readonly now runs on a generic toggle lifecycle; its command, shortcut and flag behavior are unchanged. Two frontmatter behaviors change: a queued batch applies the first intent per toggle and discards later same-toggle intents in that batch, and toggle frontmatter is rejected while the agent is busy. New sessions also honor `"pi-schematic": {"readonly": false}` in `settings.json`, with precedence branch entry > flag > settings > default.
 
 ## [0.7.1] - 2026-11-08
 
