@@ -150,7 +150,6 @@ testWithDir("/name prompt lookup stays distinct from /skill:name lookup for the 
 
 	expect(cacheLookupToggle(state, "skill", "shared-name", "readonly")).toBe(false);
 	expect(cacheLookupToggle(state, "command", "shared-name", "readonly")).toBe(true);
-	expect(cacheLookupToggle(state, "command", "shared-name", "readonly")).toBe(true);
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs caches prompt commands", async ({ dir }) => {
@@ -192,7 +191,6 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs caches resolved prom
 		false,
 	);
 
-	expect(cacheLookupToggle(state, "command", "resolved-prompt", "readonly")).toBe(true);
 	expect(cacheLookupToggle(state, "command", "resolved-prompt", "readonly")).toBe(true);
 });
 
