@@ -472,7 +472,7 @@
       "count": 1
     },
     "vitest/max-expects": {
-      "count": 7
+      "count": 10
     }
   },
   "tests/unit/topic.test.ts": {

@@ -7,7 +7,7 @@
  */
 
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { rm, writeFile } from "node:fs/promises";
+import { rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SessionManager, type ContextUsage, type ExtensionAPI, type ExtensionContext, type InputEvent } from "@earendil-works/pi-coding-agent";
 import registerSchematic from "../../index.js";
@@ -389,6 +389,11 @@ async function writeTogglePrompt(dir: string, name: string, frontmatter: string)
 	return filePath;
 }
 
+// Fixed future mtime guarantees the cache re-reads an edited file.
+async function bumpMtimeForCacheReread(filePath: string): Promise<void> {
+	await utimes(filePath, new Date(0), new Date(4_102_444_800_000));
+}
+
 function toggleEntries(pi: TestPI) {
 	return getHostRecords(pi)
 		.appendedEntries.filter((e) => e.customType === "pi-schematic-readonly" || e.customType === "pi-schematic-testtoggle")
@@ -455,6 +460,20 @@ testWithDir("E streaming toggle frontmatter is handled without flipping", async 
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
 	expect(toggleEntries(pi)).toStrictEqual([]);
 	expect(await writeBlocked(pi)).toBe(false);
+});
+
+testWithDir("E idle input keeps late frontmatter resolution", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "late-idle", 'readonly: "yes"');
+	const { pi, ctx } = await startedFrontmatterHost();
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("late-idle", filePath)]);
+	const result = await inputHandler({ text: "/late-idle", source: "interactive" }, ctx);
+	expect(result).toStrictEqual({ action: "continue" });
+	await writeTogglePrompt(dir, "late-idle", "readonly: true");
+	await bumpMtimeForCacheReread(filePath);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(toggleEntries(pi)).toStrictEqual([{ customType: "pi-schematic-readonly", data: { enabled: true } }]);
+	expect(await writeBlocked(pi)).toBe(true);
 });
 
 testWithDir("E unchanged frontmatter toggles append nothing and stay silent", async ({ dir }) => {

@@ -5,7 +5,7 @@
  */
 
 import { ChildProcess } from "node:child_process";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi, type TestContext } from "vitest";
@@ -853,6 +853,28 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 				expect(host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText).toBe("\u{1F512} readonly");
 			},
 			{ promptTemplates: { disallow: '---\nreadonly: false\nthinking: low\ndescription: "t"\n---\n\nGo.\n' } },
+		));
+
+	it("busy /disallow invalid at input never applies a later-valid toggle", async (t) =>
+		withRealHost(
+			t,
+			async (host) => {
+				const release = await busyHold(host);
+				await expect(host.client.prompt("/disallow")).rejects.toThrow(
+					"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
+				);
+				const templatePath = join(host.projectDir, "..", "agent", "prompts", "disallow.md");
+				writeFileSync(templatePath, '---\nreadonly: false\ndescription: "t"\n---\n\nGo.\n');
+				// A distinct mtime forces the frontmatter cache to re-read the later-valid template.
+				utimesSync(templatePath, new Date(0), new Date(4_102_444_800_000));
+				await release();
+				const { entries } = await host.entries();
+				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(
+					false,
+				);
+				expect(host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText).toBe("\u{1F512} readonly");
+			},
+			{ promptTemplates: { disallow: '---\nreadonly: "yes"\ndescription: "t"\n---\n\nGo.\n' } },
 		));
 
 	it.skipIf(!canUseOsSandbox())("readonly sandboxed bash write outside temp fails with the readonly block notice", async (t) => {

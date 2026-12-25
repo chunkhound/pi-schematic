@@ -826,9 +826,13 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 			return { action: "handled" };
 		}
 
-		// Toggles intentionally remain deferred: their authority is resolved with
-		// Pi's final skill metadata in before_agent_start.
-		state.pendingToggleCommands.push(pending);
+		// Idle toggles remain deferred: authority resolves with Pi's final skill
+		// metadata in before_agent_start. Busy/streaming input must not defer:
+		// Pi may reject or steer it, and a name-only queue entry would resolve
+		// against frontmatter edited after this input.
+		if (event.streamingBehavior === undefined && ctx.isIdle()) {
+			state.pendingToggleCommands.push(pending);
+		}
 		return { action: "continue" };
 	});
 
