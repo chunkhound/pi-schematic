@@ -216,25 +216,10 @@ function applyFeatureIntents(
 	}
 }
 
-/**
- * Consume any deferred toggle intents recorded by the `input` handler.
- * Must be called after `populateFrontmatterCache` so the cache is populated.
- */
-function consumePendingToggleCommands(state: SchematicState, ctx: ExtensionContext, pi: ExtensionAPI, features: readonly ToggleFeature[]): void {
-	// Toggles are TUI-only features. Headless/RPC sessions must not inherit a
-	// queued slash-command intent from some earlier interactive input source, so
-	// drop any deferred intents here instead of letting them mutate headless runs.
-	if (!ctx.hasUI) {
-		state.pendingToggleCommands.length = 0;
-		return;
-	}
-
-	// Drain the whole queue: each entry resolves every feature, first non-null
-	// intent per feature wins this drain, and unchanged intents resolve silently.
-	// Prompt commands may exist only on disk in Pi's standard prompt dirs, so
-	// command lookups trust the populated prompt cache instead of re-gating on
-	// the live registry here. Known non-prompt commands stay blocked because the
-	// cache builder marks their names as shadowed and never loads fallback files.
+// Drain all deferred intents: first non-null intent per feature wins this drain.
+// Prompt intents trust the populated cache: standard-directory prompts are admitted,
+// names shadowed by non-prompts are excluded (frontmatter-cache.ts blockedNames/precedence).
+function drainToggleIntents(state: SchematicState, ctx: ExtensionContext, pi: ExtensionAPI, features: readonly ToggleFeature[]): void {
 	const resolved = new Set<string>();
 	const reportedIssueFiles = new Set<string>();
 	while (state.pendingToggleCommands.length > 0) {
@@ -249,6 +234,22 @@ function consumePendingToggleCommands(state: SchematicState, ctx: ExtensionConte
 		}
 		applyFeatureIntents(state, ctx, pi, pendingCommand, resolved, features);
 	}
+}
+
+/**
+ * Consume any deferred toggle intents recorded by the `input` handler.
+ * Must be called after `populateFrontmatterCache` so the cache is populated.
+ */
+function consumePendingToggleCommands(state: SchematicState, ctx: ExtensionContext, pi: ExtensionAPI, features: readonly ToggleFeature[]): void {
+	// Toggles are TUI-only features. Headless/RPC sessions must not inherit a
+	// queued slash-command intent from some earlier interactive input source, so
+	// drop any deferred intents here instead of letting them mutate headless runs.
+	if (!ctx.hasUI) {
+		state.pendingToggleCommands.length = 0;
+		return;
+	}
+
+	drainToggleIntents(state, ctx, pi, features);
 }
 
 async function safeSetModel(pi: ExtensionAPI, model: Model<Api>, onError: () => void): Promise<boolean> {
@@ -443,6 +444,24 @@ function findToggleFrontmatterFeature(state: SchematicState, pending: PendingCom
 	return features.find((feature) => cacheLookupToggle(state, pending.type, pending.name, feature.id) !== null);
 }
 
+function blockToggleFrontmatter(ctx: ExtensionContext, state: SchematicState, pending: PendingCommand, features: readonly ToggleFeature[]): boolean {
+	const toggle = findToggleFrontmatterFeature(state, pending, features);
+	if (!toggle) {
+		return false;
+	}
+	ctx.ui.notify(buildStreamingToggleFrontmatterBlockedNotification(formatCommandRef(pending), toggle.frontmatterKey), "warning");
+	return true;
+}
+
+// Without streamingBehavior the host throws after input handlers when busy,
+// so block any valid toggle here; model-only prompts keep preflight behavior.
+function blockBusyToggle(ctx: ExtensionContext, state: SchematicState, pending: PendingCommand, features: readonly ToggleFeature[]): boolean {
+	if (ctx.isIdle()) {
+		return false;
+	}
+	return blockToggleFrontmatter(ctx, state, pending, features);
+}
+
 function blockStreamingFrontmatter(
 	ctx: ExtensionContext,
 	state: SchematicState,
@@ -451,31 +470,14 @@ function blockStreamingFrontmatter(
 	streamingBehavior: "steer" | "followUp" | undefined,
 	features: readonly ToggleFeature[],
 ): boolean {
-	// Without streamingBehavior the host throws after input handlers when the
-	// agent is busy, so a queued toggle would leak into the next prompt. Block
-	// any valid toggle here, before model preflight can also queue it; model-only
-	// prompts keep their existing preflight behavior.
 	if (!streamingBehavior) {
-		if (ctx.isIdle()) {
-			return false;
-		}
-		const busyToggle = findToggleFrontmatterFeature(state, pending, features);
-		if (!busyToggle) {
-			return false;
-		}
-		ctx.ui.notify(buildStreamingToggleFrontmatterBlockedNotification(formatCommandRef(pending), busyToggle.frontmatterKey), "warning");
-		return true;
+		return blockBusyToggle(ctx, state, pending, features);
 	}
 	if (hasModelSelection(selection)) {
 		ctx.ui.notify(buildStreamingModelSelectionBlockedNotification(formatCommandRef(pending)), "warning");
 		return true;
 	}
-	const toggle = findToggleFrontmatterFeature(state, pending, features);
-	if (!toggle) {
-		return false;
-	}
-	ctx.ui.notify(buildStreamingToggleFrontmatterBlockedNotification(formatCommandRef(pending), toggle.frontmatterKey), "warning");
-	return true;
+	return blockToggleFrontmatter(ctx, state, pending, features);
 }
 
 function refreshModelGroupsState(state: SchematicState, ctx: ExtensionContext) {
@@ -680,12 +682,11 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		}
 	}
 
-	function rehydrateToggleStates(ctx: ExtensionContext): void {
-		const branch = ctx.sessionManager?.getBranch?.() ?? [];
-		// Settings are read lazily only when branch and flag are both absent.
+	// Settings read lazily once, only on fallthrough to settings for a feature.
+	function createToggleSettingsReader(ctx: ExtensionContext): (feature: ToggleFeature) => boolean | undefined {
 		let rawSettings: unknown;
 		let settingsRead = false;
-		const getSettingsValue = (feature: ToggleFeature): boolean | undefined => {
+		return (feature) => {
 			if (!settingsRead) {
 				settingsRead = true;
 				rawSettings = pi.getSettings();
@@ -697,6 +698,11 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 			}
 			return result.kind === "valid" ? result.value : undefined;
 		};
+	}
+
+	function rehydrateToggleStates(ctx: ExtensionContext): void {
+		const branch = ctx.sessionManager?.getBranch?.() ?? [];
+		const getSettingsValue = createToggleSettingsReader(ctx);
 		for (const feature of features) {
 			const wasEnabled = feature.isEnabled(state);
 			const value = resolveToggleEnabled(
