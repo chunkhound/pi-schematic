@@ -108,7 +108,10 @@ function recordingUI(notifications: RecordedNotification[]) {
 	});
 }
 
-function ctxBase(notifications: RecordedNotification[], overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void; isIdle?: () => boolean } = {}) {
+function ctxBase(
+	notifications: RecordedNotification[],
+	overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void; isIdle?: () => boolean } = {},
+) {
 	return {
 		hasUI: true,
 		ui: recordingUI(notifications),
@@ -121,7 +124,10 @@ function ctxBase(notifications: RecordedNotification[], overrides: { sessionMana
 	};
 }
 
-function makeCtx(notifications: RecordedNotification[] = [], overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void; isIdle?: () => boolean } = {}) {
+function makeCtx(
+	notifications: RecordedNotification[] = [],
+	overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void; isIdle?: () => boolean } = {},
+) {
 	return createCommandContext(ctxBase(notifications, overrides));
 }
 
@@ -435,7 +441,9 @@ function expectIssueReport(pi: TestPI, notifications: readonly RecordedNotificat
 	expect(notifications).toContainEqual({ message, level: "warning" });
 }
 
-async function startedFrontmatterHost(factory: (pi: ExtensionAPI) => void = bothFactory): Promise<{ pi: TestPI; ctx: ReturnType<typeof makeCtx>; notifications: RecordedNotification[] }> {
+async function startedFrontmatterHost(
+	factory: (pi: ExtensionAPI) => void = bothFactory,
+): Promise<{ pi: TestPI; ctx: ReturnType<typeof makeCtx>; notifications: RecordedNotification[] }> {
 	const pi = await makeHost(undefined, factory);
 	const notifications: RecordedNotification[] = [];
 	const ctx = makeCtx(notifications);
@@ -493,7 +501,12 @@ testWithDir("E streaming invalid toggle reports the issue without queueing", asy
 	pi.setCommands([makePromptCommand("streaming-bad", filePath)]);
 	const result = await inputHandler({ text: "/streaming-bad", source: "interactive", streamingBehavior: "steer" }, ctx);
 	expect(result).toStrictEqual({ action: "continue" });
-	expectIssueReport(pi, notifications, { kind: "invalid-toggle-value", filePath, featureId: "readonly" }, `Frontmatter ignored for \`/streaming-bad\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`);
+	expectIssueReport(
+		pi,
+		notifications,
+		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
+		`Frontmatter ignored for \`/streaming-bad\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
+	);
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
 	expect(issueEntries(pi)).toHaveLength(1);
 	expect(toggleEntries(pi)).toStrictEqual([]);
@@ -507,7 +520,12 @@ testWithDir("E busy invalid toggle reports the issue without queueing", async ({
 	pi.setCommands([makePromptCommand("busy-bad", filePath)]);
 	const result = await inputHandler({ text: "/busy-bad", source: "interactive" }, busyCtx);
 	expect(result).toStrictEqual({ action: "continue" });
-	expectIssueReport(pi, notifications, { kind: "invalid-toggle-value", filePath, featureId: "readonly" }, `Frontmatter ignored for \`/busy-bad\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`);
+	expectIssueReport(
+		pi,
+		notifications,
+		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
+		`Frontmatter ignored for \`/busy-bad\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
+	);
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
 	expect(issueEntries(pi)).toHaveLength(1);
 	expect(toggleEntries(pi)).toStrictEqual([]);
@@ -520,7 +538,12 @@ testWithDir("E streaming malformed frontmatter reports the issue without queuein
 	pi.setCommands([makePromptCommand("streaming-malformed", filePath)]);
 	const result = await inputHandler({ text: "/streaming-malformed", source: "interactive", streamingBehavior: "followUp" }, ctx);
 	expect(result).toStrictEqual({ action: "continue" });
-	expectIssueReport(pi, notifications, { kind: "malformed-frontmatter", filePath }, `Frontmatter ignored for \`/streaming-malformed\`: frontmatter could not be parsed at \`${filePath}\`.`);
+	expectIssueReport(
+		pi,
+		notifications,
+		{ kind: "malformed-frontmatter", filePath },
+		`Frontmatter ignored for \`/streaming-malformed\`: frontmatter could not be parsed at \`${filePath}\`.`,
+	);
 });
 
 testWithDir("E aliased feature invalid warning names the frontmatter key, not the feature id", async ({ dir }) => {

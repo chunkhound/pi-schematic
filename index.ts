@@ -162,7 +162,13 @@ function formatCommandRef(command: PendingCommand): string {
 	return command.type === "skill" ? `/skill:${command.name}` : `/${command.name}`;
 }
 
-function recordFrontmatterIssue(ctx: ExtensionContext, pi: ExtensionAPI, command: PendingCommand, issue: FrontmatterIssue, features: readonly ToggleFeature[] = toggleFeatures): void {
+function recordFrontmatterIssue(
+	ctx: ExtensionContext,
+	pi: ExtensionAPI,
+	command: PendingCommand,
+	issue: FrontmatterIssue,
+	features: readonly ToggleFeature[] = toggleFeatures,
+): void {
 	pi.appendEntry("pi-schematic-frontmatter-issue", { name: command.name, type: command.type, issue });
 	if (ctx.hasUI) {
 		ctx.ui.notify(formatFrontmatterIssue(formatCommandRef(command), issue, features), "warning");
