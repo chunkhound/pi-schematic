@@ -123,6 +123,8 @@ function assertResetClears(state: SchematicState): void {
 	expect(state.modelGroups.validation, "modelGroups.validation must be null after reset").toBeNull();
 	expect(state.readonlyEnabled, "readonlyEnabled must be false after reset").toBe(false);
 	expect(state.toggleNudgesPending.size, "toggleNudgesPending must be empty after reset").toBe(0);
+	expect(state.toggleNudgesRearmAtSettle.size, "toggleNudgesRearmAtSettle must be empty after reset").toBe(0);
+	expect(state.settingsWarned, "settingsWarned must be false after reset").toBe(false);
 	expect(state.frontmatterSkillCache.size, "frontmatterSkillCache must be empty after reset").toBe(0);
 	expect(state.frontmatterPromptCache.size, "frontmatterPromptCache must be empty after reset").toBe(0);
 	expect(state.frontmatterSkillIssues.size, "frontmatterSkillIssues must be empty after reset").toBe(0);
@@ -261,6 +263,8 @@ test("Property 4: Reset clears all state fields", async () => {
 				await saveNotebookPage(mockPi, s2, "my-page", "some content");
 				s2.readonlyEnabled = true;
 				s2.toggleNudgesPending.add("readonly");
+				s2.toggleNudgesRearmAtSettle.add("readonly");
+				s2.settingsWarned = true;
 				s2.frontmatterSkillCache.set("skill-a", {
 					toggles: { readonly: true },
 					modelGroup: null,

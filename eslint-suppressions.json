@@ -446,7 +446,7 @@
   },
   "tests/unit/state-invariants.test.ts": {
     "vitest/max-expects": {
-      "count": 24
+      "count": 26
     },
     "vitest/no-conditional-expect": {
       "count": 8
