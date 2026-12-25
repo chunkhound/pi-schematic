@@ -42,7 +42,6 @@ import {
 	buildModelFrontmatterSetModelErrorNotification,
 	buildModelFrontmatterAuthErrorNotification,
 	buildStreamingModelSelectionBlockedNotification,
-	buildStreamingToggleFrontmatterBlockedNotification,
 	buildReadonlyBashBlockReason,
 	buildReadonlyFrontmatterNotification,
 	buildReadonlyPackageManagerBlockReason,
@@ -170,7 +169,6 @@ test("shared readonly fragments keep copy aligned across contexts", () => {
 	expect(buildReadonlyFrontmatterNotification(true, "/review")).toBe("Readonly mode enabled via `/review` frontmatter");
 	expect(buildReadonlyFrontmatterNotification(false, "/review")).toBe("Readonly mode disabled via `/review` frontmatter");
 	expect(buildStreamingModelSelectionBlockedNotification("/review")).toMatch(/model-selection frontmatter requires an idle agent/i);
-	expect(buildStreamingToggleFrontmatterBlockedNotification("/review", "readonly")).toMatch(/readonly frontmatter requires an idle agent/i);
 	expect(buildReadonlyPackageManagerBlockReason("npm", "install")).toMatch(/blocked in readonly mode/i);
 	expect(buildReadonlySandboxPathError("/tmp/'bad")).toMatch(/cannot safely escape/i);
 });

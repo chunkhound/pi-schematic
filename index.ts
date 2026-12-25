@@ -43,7 +43,7 @@ import {
 	buildModelFrontmatterNotification,
 	buildModelFrontmatterSetModelErrorNotification,
 	buildStreamingModelSelectionBlockedNotification,
-	buildStreamingToggleFrontmatterBlockedNotification,
+	buildToggleFrontmatterBlockedNotification,
 	buildModelGroupErrorNotification,
 	buildModelGroupNotification,
 	buildModelGroupOverrideWarningNotification,
@@ -444,12 +444,18 @@ function findToggleFrontmatterFeature(state: SchematicState, pending: PendingCom
 	return features.find((feature) => cacheLookupToggle(state, pending.type, pending.name, feature.id) !== null);
 }
 
-function blockToggleFrontmatter(ctx: ExtensionContext, state: SchematicState, pending: PendingCommand, features: readonly ToggleFeature[]): boolean {
+function blockToggleFrontmatter(
+	ctx: ExtensionContext,
+	state: SchematicState,
+	pending: PendingCommand,
+	features: readonly ToggleFeature[],
+	context: "busy" | "streaming",
+): boolean {
 	const toggle = findToggleFrontmatterFeature(state, pending, features);
 	if (!toggle) {
 		return false;
 	}
-	ctx.ui.notify(buildStreamingToggleFrontmatterBlockedNotification(formatCommandRef(pending), toggle.frontmatterKey), "warning");
+	ctx.ui.notify(buildToggleFrontmatterBlockedNotification(formatCommandRef(pending), toggle.frontmatterKey, context), "warning");
 	return true;
 }
 
@@ -459,7 +465,7 @@ function blockBusyToggle(ctx: ExtensionContext, state: SchematicState, pending: 
 	if (ctx.isIdle()) {
 		return false;
 	}
-	return blockToggleFrontmatter(ctx, state, pending, features);
+	return blockToggleFrontmatter(ctx, state, pending, features, "busy");
 }
 
 function blockStreamingFrontmatter(
@@ -477,7 +483,7 @@ function blockStreamingFrontmatter(
 		ctx.ui.notify(buildStreamingModelSelectionBlockedNotification(formatCommandRef(pending)), "warning");
 		return true;
 	}
-	return blockToggleFrontmatter(ctx, state, pending, features);
+	return blockToggleFrontmatter(ctx, state, pending, features, "streaming");
 }
 
 function refreshModelGroupsState(state: SchematicState, ctx: ExtensionContext) {

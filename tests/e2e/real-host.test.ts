@@ -72,6 +72,21 @@ async function handoffCommand(host: RealHost, direction: string, args: ScriptedC
 	await host.turn(`/handoff ${direction}`, runs);
 }
 
+/** Arm a bash hold on a readonly host and start it; release settles the run and runs an ordinary prompt. */
+async function busyHold(host: RealHost): Promise<() => Promise<void>> {
+	await host.command("/readonly");
+	const releasePath = join(host.projectDir, "release");
+	const hold = `const fs=require("fs");while(!fs.existsSync(${JSON.stringify(releasePath)}))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);`;
+	await host.arm([{ name: "bash", arguments: { command: `${quoteShellArgument(process.execPath)} -e ${quoteShellArgument(hold)}` } }]);
+	const mark = host.events.length;
+	expect(await host.client.prompt("go")).toBe("started");
+	return async () => {
+		writeFileSync(releasePath, "");
+		await host.settleSince(mark, 1);
+		await host.say("ordinary prompt", 1);
+	};
+}
+
 function userText(entry: SessionEntry): string | null {
 	if (entry.type !== "message" || entry.message.role !== "user") {
 		return null;
@@ -805,18 +820,11 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 		withRealHost(
 			t,
 			async (host) => {
-				await host.command("/readonly");
-				const release = join(host.projectDir, "release");
-				const hold = `const fs=require("fs");while(!fs.existsSync(${JSON.stringify(release)}))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);`;
-				await host.arm([{ name: "bash", arguments: { command: `${quoteShellArgument(process.execPath)} -e ${quoteShellArgument(hold)}` } }]);
-				const mark = host.events.length;
-				expect(await host.client.prompt("go")).toBe("started");
+				const release = await busyHold(host);
 				expect(await host.client.prompt("/disallow")).toBe("handled");
-				writeFileSync(release, "");
-				await host.settleSince(mark, 1);
-				await host.say("ordinary prompt", 1);
+				await release();
 				expect(host.notifications.map((n) => n.message).filter((m) => m.includes("/disallow"))).toStrictEqual([
-					"Cannot execute `/disallow` during streaming: readonly frontmatter requires an idle agent.",
+					"Cannot execute `/disallow` while the agent is busy: readonly frontmatter requires an idle agent.",
 				]);
 				const { entries } = await host.entries();
 				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(
@@ -831,18 +839,11 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 		withRealHost(
 			t,
 			async (host) => {
-				await host.command("/readonly");
-				const release = join(host.projectDir, "release");
-				const hold = `const fs=require("fs");while(!fs.existsSync(${JSON.stringify(release)}))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);`;
-				await host.arm([{ name: "bash", arguments: { command: `${quoteShellArgument(process.execPath)} -e ${quoteShellArgument(hold)}` } }]);
-				const mark = host.events.length;
-				expect(await host.client.prompt("go")).toBe("started");
+				const release = await busyHold(host);
 				expect(await host.client.prompt("/disallow")).toBe("handled");
-				writeFileSync(release, "");
-				await host.settleSince(mark, 1);
-				await host.say("ordinary prompt", 1);
+				await release();
 				expect(host.notifications.map((n) => n.message).filter((m) => m.includes("/disallow"))).toStrictEqual([
-					"Cannot execute `/disallow` during streaming: readonly frontmatter requires an idle agent.",
+					"Cannot execute `/disallow` while the agent is busy: readonly frontmatter requires an idle agent.",
 				]);
 				const { entries } = await host.entries();
 				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(

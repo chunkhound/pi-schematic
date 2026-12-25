@@ -214,7 +214,7 @@
       "count": 1
     },
     "vitest/max-expects": {
-      "count": 32
+      "count": 31
     }
   },
   "tests/e2e/real-host.ts": {
@@ -341,7 +341,7 @@
   },
   "tests/unit/notifications.test.ts": {
     "vitest/max-expects": {
-      "count": 17
+      "count": 16
     },
     "vitest/no-conditional-expect": {
       "count": 2
