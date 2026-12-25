@@ -455,6 +455,8 @@ testWithDir("E queued bad file is discarded once and the good queued toggle appl
 	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
 	pi.setCommands([makePromptCommand("bad-toggle", badPath), makePromptCommand("good-toggle", goodPath)]);
 	await inputHandler({ text: "/bad-toggle", source: "interactive" }, ctx);
+	// Same invalid file queued again in the same drain: reported once per drain.
+	await inputHandler({ text: "/bad-toggle", source: "interactive" }, ctx);
 	await inputHandler({ text: "/good-toggle", source: "interactive" }, ctx);
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
 	expect(issueEntries(pi)).toHaveLength(1);

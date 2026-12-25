@@ -173,6 +173,36 @@ function isToggleFrontmatterIssue(issue: FrontmatterIssue): boolean {
 	return issue.kind === "invalid-toggle-value" || issue.kind === "malformed-frontmatter" || issue.kind === "unreadable-file";
 }
 
+function applyFeatureIntents(
+	state: SchematicState,
+	ctx: ExtensionContext,
+	pi: ExtensionAPI,
+	pendingCommand: PendingCommand,
+	resolved: Set<string>,
+	features: readonly ToggleFeature[],
+): void {
+	for (const feature of features) {
+		if (resolved.has(feature.id)) {
+			continue;
+		}
+		const intent = cacheLookupToggle(state, pendingCommand.type, pendingCommand.name, feature.id);
+		if (intent === null) {
+			continue;
+		}
+		resolved.add(feature.id);
+		if (intent === feature.isEnabled(state)) {
+			continue;
+		}
+		feature.setEnabled(state, intent);
+		feature.onToggle?.(ctx, state, intent, "frontmatter");
+		state.toggleNudgesPending.add(feature.id);
+		pi.appendEntry(toggleEntryCustomType(feature.id), { enabled: intent });
+		if (feature.frontmatterNotification) {
+			ctx.ui.notify(feature.frontmatterNotification(intent, formatCommandRef(pendingCommand)), "info");
+		}
+	}
+}
+
 /**
  * Consume any deferred toggle intents recorded by the `input` handler.
  * Must be called after `populateFrontmatterCache` so the cache is populated.
@@ -193,37 +223,18 @@ function consumePendingToggleCommands(state: SchematicState, ctx: ExtensionConte
 	// the live registry here. Known non-prompt commands stay blocked because the
 	// cache builder marks their names as shadowed and never loads fallback files.
 	const resolved = new Set<string>();
+	const reportedIssueFiles = new Set<string>();
 	while (state.pendingToggleCommands.length > 0) {
 		const pendingCommand = state.pendingToggleCommands.shift();
 		if (!pendingCommand) {
 			return;
 		}
-
 		const issue = pendingCommand.type === "skill" ? cacheLookupSkillIssue(state, pendingCommand.name) : cacheLookupCommandIssue(state, pendingCommand.name);
-		if (issue && isToggleFrontmatterIssue(issue)) {
+		if (issue && isToggleFrontmatterIssue(issue) && !reportedIssueFiles.has(issue.filePath)) {
+			reportedIssueFiles.add(issue.filePath);
 			recordFrontmatterIssue(ctx, pi, pendingCommand, issue);
 		}
-
-		for (const feature of features) {
-			if (resolved.has(feature.id)) {
-				continue;
-			}
-			const intent = cacheLookupToggle(state, pendingCommand.type, pendingCommand.name, feature.id);
-			if (intent === null) {
-				continue;
-			}
-			resolved.add(feature.id);
-			if (intent === feature.isEnabled(state)) {
-				continue;
-			}
-			feature.setEnabled(state, intent);
-			feature.onToggle?.(ctx, state, intent, "frontmatter");
-			state.toggleNudgesPending.add(feature.id);
-			pi.appendEntry(toggleEntryCustomType(feature.id), { enabled: intent });
-			if (feature.frontmatterNotification) {
-				ctx.ui.notify(feature.frontmatterNotification(intent, formatCommandRef(pendingCommand)), "info");
-			}
-		}
+		applyFeatureIntents(state, ctx, pi, pendingCommand, resolved, features);
 	}
 }
 
