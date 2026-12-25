@@ -63,15 +63,31 @@ const testFeature: ToggleFeature = {
 	rehydrateNudge: (s) => (s as TestToggleState).testToggleEnabled !== true,
 };
 
+// Feature whose id differs from its frontmatter key: warnings must name the key.
+const aliasedFeature: ToggleFeature = {
+	...testFeature,
+	id: "aliased",
+	flagName: "disable-aliased",
+	flagDescription: "Disable aliased",
+	commandName: "aliased-toggle",
+	commandDescription: "Toggle aliased",
+	settingsKey: "aliased",
+	frontmatterKey: "alias-key",
+	labels: { enabled: "[aliased] enabled", disabled: "[aliased] disabled", status: "aliased" },
+};
+
 const bothFactory = (pi: ExtensionAPI) => {
 	registerSchematic(pi, [readonlyFeature, testFeature]);
 };
 const testOnlyFactory = (pi: ExtensionAPI) => {
 	registerSchematic(pi, [testFeature]);
 };
+const aliasedFactory = (pi: ExtensionAPI) => {
+	registerSchematic(pi, [readonlyFeature, aliasedFeature]);
+};
 
-function makeHost(settings?: Record<string, unknown>): Promise<TestPI> {
-	return createTestHost(bothFactory, settings === undefined ? {} : { settings });
+function makeHost(settings?: Record<string, unknown>, factory: (pi: ExtensionAPI) => void = bothFactory): Promise<TestPI> {
+	return createTestHost(factory, settings === undefined ? {} : { settings });
 }
 
 // ── Context helpers ────────────────────────────────────────────────
@@ -92,20 +108,20 @@ function recordingUI(notifications: RecordedNotification[]) {
 	});
 }
 
-function ctxBase(notifications: RecordedNotification[], overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void } = {}) {
+function ctxBase(notifications: RecordedNotification[], overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void; isIdle?: () => boolean } = {}) {
 	return {
 		hasUI: true,
 		ui: recordingUI(notifications),
 		getContextUsage: () => overrides.usage,
 		modelRegistry: undefined,
-		isIdle: () => true,
+		isIdle: overrides.isIdle ?? (() => true),
 		isProjectTrusted: () => true,
 		sessionManager: overrides.sessionManager ?? SessionManager.inMemory(process.cwd()),
 		...(overrides.abort === undefined ? {} : { abort: overrides.abort }),
 	};
 }
 
-function makeCtx(notifications: RecordedNotification[] = [], overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void } = {}) {
+function makeCtx(notifications: RecordedNotification[] = [], overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void; isIdle?: () => boolean } = {}) {
 	return createCommandContext(ctxBase(notifications, overrides));
 }
 
@@ -412,8 +428,15 @@ function issueOf(pi: TestPI): unknown {
 	return first.data.issue;
 }
 
-async function startedFrontmatterHost(): Promise<{ pi: TestPI; ctx: ReturnType<typeof makeCtx>; notifications: RecordedNotification[] }> {
-	const pi = await makeHost();
+// One persisted issue entry plus one warning naming it: the one-report contract.
+function expectIssueReport(pi: TestPI, notifications: readonly RecordedNotification[], issue: unknown, message: string): void {
+	expect(issueEntries(pi)).toHaveLength(1);
+	expect(issueOf(pi)).toStrictEqual(issue);
+	expect(notifications).toContainEqual({ message, level: "warning" });
+}
+
+async function startedFrontmatterHost(factory: (pi: ExtensionAPI) => void = bothFactory): Promise<{ pi: TestPI; ctx: ReturnType<typeof makeCtx>; notifications: RecordedNotification[] }> {
+	const pi = await makeHost(undefined, factory);
 	const notifications: RecordedNotification[] = [];
 	const ctx = makeCtx(notifications);
 	await startSession(pi, ctx);
@@ -459,7 +482,58 @@ testWithDir("E streaming toggle frontmatter is handled without flipping", async 
 	expect(result).toStrictEqual({ action: "handled" });
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
 	expect(toggleEntries(pi)).toStrictEqual([]);
+	expect(issueEntries(pi)).toHaveLength(0);
 	expect(await writeBlocked(pi)).toBe(false);
+});
+
+testWithDir("E streaming invalid toggle reports the issue without queueing", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "streaming-bad", 'readonly: "yes"');
+	const { pi, ctx, notifications } = await startedFrontmatterHost();
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("streaming-bad", filePath)]);
+	const result = await inputHandler({ text: "/streaming-bad", source: "interactive", streamingBehavior: "steer" }, ctx);
+	expect(result).toStrictEqual({ action: "continue" });
+	expectIssueReport(pi, notifications, { kind: "invalid-toggle-value", filePath, featureId: "readonly" }, `Frontmatter ignored for \`/streaming-bad\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(issueEntries(pi)).toHaveLength(1);
+	expect(toggleEntries(pi)).toStrictEqual([]);
+});
+
+testWithDir("E busy invalid toggle reports the issue without queueing", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "busy-bad", 'readonly: "yes"');
+	const { pi, notifications } = await startedFrontmatterHost();
+	const busyCtx = makeCtx(notifications, { isIdle: () => false });
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("busy-bad", filePath)]);
+	const result = await inputHandler({ text: "/busy-bad", source: "interactive" }, busyCtx);
+	expect(result).toStrictEqual({ action: "continue" });
+	expectIssueReport(pi, notifications, { kind: "invalid-toggle-value", filePath, featureId: "readonly" }, `Frontmatter ignored for \`/busy-bad\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
+	expect(issueEntries(pi)).toHaveLength(1);
+	expect(toggleEntries(pi)).toStrictEqual([]);
+});
+
+testWithDir("E streaming malformed frontmatter reports the issue without queueing", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "streaming-malformed", "readonly: [");
+	const { pi, ctx, notifications } = await startedFrontmatterHost();
+	const { inputHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("streaming-malformed", filePath)]);
+	const result = await inputHandler({ text: "/streaming-malformed", source: "interactive", streamingBehavior: "followUp" }, ctx);
+	expect(result).toStrictEqual({ action: "continue" });
+	expectIssueReport(pi, notifications, { kind: "malformed-frontmatter", filePath }, `Frontmatter ignored for \`/streaming-malformed\`: frontmatter could not be parsed at \`${filePath}\`.`);
+});
+
+testWithDir("E aliased feature invalid warning names the frontmatter key, not the feature id", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "aliased-bad", 'alias-key: "yes"');
+	const { pi, ctx, notifications } = await startedFrontmatterHost(aliasedFactory);
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("aliased-bad", filePath)]);
+	await inputHandler({ text: "/aliased-bad", source: "interactive" }, ctx);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(issueOf(pi)).toStrictEqual({ kind: "invalid-toggle-value", filePath, featureId: "aliased" });
+	const warning = notifications.find((n) => n.level === "warning");
+	expect(warning?.message).toContain("`alias-key` frontmatter must be `true` or `false`");
+	expect(warning?.message).not.toContain("`aliased` frontmatter");
 });
 
 testWithDir("E idle input keeps late frontmatter resolution", async ({ dir }) => {

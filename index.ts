@@ -162,10 +162,10 @@ function formatCommandRef(command: PendingCommand): string {
 	return command.type === "skill" ? `/skill:${command.name}` : `/${command.name}`;
 }
 
-function recordFrontmatterIssue(ctx: ExtensionContext, pi: ExtensionAPI, command: PendingCommand, issue: FrontmatterIssue): void {
+function recordFrontmatterIssue(ctx: ExtensionContext, pi: ExtensionAPI, command: PendingCommand, issue: FrontmatterIssue, features: readonly ToggleFeature[] = toggleFeatures): void {
 	pi.appendEntry("pi-schematic-frontmatter-issue", { name: command.name, type: command.type, issue });
 	if (ctx.hasUI) {
-		ctx.ui.notify(formatFrontmatterIssue(formatCommandRef(command), issue), "warning");
+		ctx.ui.notify(formatFrontmatterIssue(formatCommandRef(command), issue, features), "warning");
 	}
 }
 
@@ -231,7 +231,7 @@ function drainToggleIntents(state: SchematicState, ctx: ExtensionContext, pi: Ex
 		const issue = pendingCommand.type === "skill" ? cacheLookupSkillIssue(state, pendingCommand.name) : cacheLookupCommandIssue(state, pendingCommand.name);
 		if (issue && isToggleFrontmatterIssue(issue) && !reportedIssueFiles.has(issue.filePath)) {
 			reportedIssueFiles.add(issue.filePath);
-			recordFrontmatterIssue(ctx, pi, pendingCommand, issue);
+			recordFrontmatterIssue(ctx, pi, pendingCommand, issue, features);
 		}
 		applyFeatureIntents(state, ctx, pi, pendingCommand, resolved, features);
 	}
@@ -829,9 +829,12 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		// Idle toggles remain deferred: authority resolves with Pi's final skill
 		// metadata in before_agent_start. Busy/streaming input must not defer:
 		// Pi may reject or steer it, and a name-only queue entry would resolve
-		// against frontmatter edited after this input.
+		// against frontmatter edited after this input. Preflight skips toggle
+		// issues and no drain runs on this path, so report them here.
 		if (event.streamingBehavior === undefined && ctx.isIdle()) {
 			state.pendingToggleCommands.push(pending);
+		} else if (selection.issue && isToggleFrontmatterIssue(selection.issue)) {
+			recordFrontmatterIssue(ctx, pi, pending, selection.issue, features);
 		}
 		return { action: "continue" };
 	});
