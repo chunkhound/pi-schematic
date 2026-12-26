@@ -12,17 +12,15 @@ import { join } from "node:path";
 import { assertPresent } from "../assertions.js";
 import { testWithDir, tmpDir, withTempAgentDir, withTempHome } from "./helpers.js";
 import {
-	cacheLookupCommand,
 	cacheLookupCommandExplicitModel,
 	cacheLookupCommandExplicitThinking,
 	cacheLookupCommandIssue,
 	cacheLookupCommandModelGroup,
-	cacheLookupPrompt,
-	cacheLookupSkill,
 	cacheLookupSkillExplicitModel,
 	cacheLookupSkillExplicitThinking,
 	cacheLookupSkillIssue,
 	cacheLookupSkillModelGroup,
+	cacheLookupToggle,
 	formatFrontmatterIssue,
 	populateFromSkills,
 	populatePromptCacheFromResolvedCommandsAndDirs,
@@ -72,8 +70,8 @@ function makeSkill(name: string, filePath: string): Skill {
 
 test("cache lookups return null for unknown names", () => {
 	const state = createState();
-	expect(cacheLookupSkill(state, "nonexistent-skill")).toBeNull();
-	expect(cacheLookupCommand(state, "nonexistent-command")).toBeNull();
+	expect(cacheLookupToggle(state, "skill", "nonexistent-skill", "readonly")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "nonexistent-command", "readonly")).toBeNull();
 });
 
 const skillReadonlyCases = [
@@ -88,16 +86,16 @@ for (const { title, name, fm, expected } of skillReadonlyCases) {
 		const filePath = await writeMd(dir, name, fm);
 		populateFromSkills(state, [makeSkill(name, filePath)]);
 
-		expect(cacheLookupSkill(state, name)).toBe(expected);
-		expect(cacheLookupCommand(state, name)).toBeNull();
+		expect(cacheLookupToggle(state, "skill", name, "readonly")).toBe(expected);
+		expect(cacheLookupToggle(state, "command", name, "readonly")).toBeNull();
 	});
 }
 
 test("populateFromSkills silently skips missing file", () => {
 	const state = createState();
 	populateFromSkills(state, [makeSkill("missing", "/nonexistent/path/skill.md")]);
-	expect(cacheLookupSkill(state, "missing")).toBeNull();
-	expect(cacheLookupCommand(state, "missing")).toBeNull();
+	expect(cacheLookupToggle(state, "skill", "missing", "readonly")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "missing", "readonly")).toBeNull();
 });
 
 testWithDir("populateFromSkills caches multiple skills", async ({ dir }) => {
@@ -107,9 +105,9 @@ testWithDir("populateFromSkills caches multiple skills", async ({ dir }) => {
 	const fp3 = await writeMd(dir, "gamma", { description: "C" });
 	populateFromSkills(state, [makeSkill("alpha", fp1), makeSkill("beta", fp2), makeSkill("gamma", fp3)]);
 
-	expect(cacheLookupSkill(state, "alpha")).toBe(true);
-	expect(cacheLookupSkill(state, "beta")).toBe(false);
-	expect(cacheLookupSkill(state, "gamma")).toBeNull();
+	expect(cacheLookupToggle(state, "skill", "alpha", "readonly")).toBe(true);
+	expect(cacheLookupToggle(state, "skill", "beta", "readonly")).toBe(false);
+	expect(cacheLookupToggle(state, "skill", "gamma", "readonly")).toBeNull();
 });
 
 testWithDir("populateFromSkills returns null for non-boolean readonly frontmatter", async ({ dir }) => {
@@ -119,12 +117,12 @@ testWithDir("populateFromSkills returns null for non-boolean readonly frontmatte
 	const fp3 = await writeMd(dir, "array-ro", { readonly: [true] });
 	populateFromSkills(state, [makeSkill("string-ro", fp1), makeSkill("number-ro", fp2), makeSkill("array-ro", fp3)]);
 
-	expect(cacheLookupSkill(state, "string-ro")).toBeNull();
-	expect(cacheLookupSkillIssue(state, "string-ro")?.kind).toBe("invalid-readonly-value");
-	expect(cacheLookupSkill(state, "number-ro")).toBeNull();
-	expect(cacheLookupSkillIssue(state, "number-ro")?.kind).toBe("invalid-readonly-value");
-	expect(cacheLookupSkill(state, "array-ro")).toBeNull();
-	expect(cacheLookupSkillIssue(state, "array-ro")?.kind).toBe("invalid-readonly-value");
+	expect(cacheLookupToggle(state, "skill", "string-ro", "readonly")).toBeNull();
+	expect(cacheLookupSkillIssue(state, "string-ro")?.kind).toBe("invalid-toggle-value");
+	expect(cacheLookupToggle(state, "skill", "number-ro", "readonly")).toBeNull();
+	expect(cacheLookupSkillIssue(state, "number-ro")?.kind).toBe("invalid-toggle-value");
+	expect(cacheLookupToggle(state, "skill", "array-ro", "readonly")).toBeNull();
+	expect(cacheLookupSkillIssue(state, "array-ro")?.kind).toBe("invalid-toggle-value");
 });
 
 testWithDir("cacheLookupCommand falls back to prompts when no skill is loaded", async ({ dir }) => {
@@ -136,8 +134,8 @@ testWithDir("cacheLookupCommand falls back to prompts when no skill is loaded", 
 	populateFromSkills(state, []);
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
 
-	expect(cacheLookupSkill(state, "prompt-only")).toBeNull();
-	expect(cacheLookupCommand(state, "prompt-only")).toBe(true);
+	expect(cacheLookupToggle(state, "skill", "prompt-only", "readonly")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "prompt-only", "readonly")).toBe(true);
 });
 
 testWithDir("/name prompt lookup stays distinct from /skill:name lookup for the same name", async ({ dir }) => {
@@ -150,9 +148,8 @@ testWithDir("/name prompt lookup stays distinct from /skill:name lookup for the 
 	populateFromSkills(state, [makeSkill("shared-name", skillPath)]);
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
 
-	expect(cacheLookupSkill(state, "shared-name")).toBe(false);
-	expect(cacheLookupPrompt(state, "shared-name")).toBe(true);
-	expect(cacheLookupCommand(state, "shared-name")).toBe(true);
+	expect(cacheLookupToggle(state, "skill", "shared-name", "readonly")).toBe(false);
+	expect(cacheLookupToggle(state, "command", "shared-name", "readonly")).toBe(true);
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs caches prompt commands", async ({ dir }) => {
@@ -173,7 +170,7 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs caches prompt comman
 		false,
 	);
 
-	expect(cacheLookupCommand(state, "command-prompt")).toBe(false);
+	expect(cacheLookupToggle(state, "command", "command-prompt", "readonly")).toBe(false);
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs caches resolved prompt template file paths", async ({ dir }) => {
@@ -194,8 +191,7 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs caches resolved prom
 		false,
 	);
 
-	expect(cacheLookupPrompt(state, "resolved-prompt")).toBe(true);
-	expect(cacheLookupCommand(state, "resolved-prompt")).toBe(true);
+	expect(cacheLookupToggle(state, "command", "resolved-prompt", "readonly")).toBe(true);
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs caches .md files from project dir", async ({ dir }) => {
@@ -206,7 +202,7 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs caches .md files fro
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
 
-	expect(cacheLookupCommand(state, "proj-prompt")).toBe(false);
+	expect(cacheLookupToggle(state, "command", "proj-prompt", "readonly")).toBe(false);
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs skips non-.md files", async ({ dir }) => {
@@ -218,14 +214,14 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs skips non-.md files"
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
 
-	expect(cacheLookupCommand(state, "real-prompt")).toBe(true);
-	expect(cacheLookupCommand(state, "readme")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "real-prompt", "readonly")).toBe(true);
+	expect(cacheLookupToggle(state, "command", "readme", "readonly")).toBeNull();
 });
 
 test("populatePromptCacheFromResolvedCommandsAndDirs skips nonexistent dir silently", () => {
 	const state = createState();
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], "/nonexistent/workspace", true);
-	expect(cacheLookupCommand(state, "anything")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "anything", "readonly")).toBeNull();
 });
 
 testWithDir("project prompt overrides global prompt for the same name", async ({ dir: workspace }) => {
@@ -239,7 +235,7 @@ testWithDir("project prompt overrides global prompt for the same name", async ({
 		await writeMd(projectDir, "shared", { readonly: true });
 
 		populatePromptCacheFromResolvedCommandsAndDirs(state, [], workspace, true);
-		expect(cacheLookupCommand(state, "shared")).toBe(true);
+		expect(cacheLookupToggle(state, "command", "shared", "readonly")).toBe(true);
 	});
 });
 
@@ -267,7 +263,7 @@ testWithDir("resolved prompt command stays authoritative over directory fallback
 			workspace,
 			true,
 		);
-		expect(cacheLookupCommand(state, "shared-resolved")).toBe(false);
+		expect(cacheLookupToggle(state, "command", "shared-resolved", "readonly")).toBe(false);
 	});
 });
 
@@ -290,7 +286,7 @@ testWithDir("resolved non-prompt command blocks prompt-dir fallback for the same
 		workspace,
 		true,
 	);
-	expect(cacheLookupCommand(state, "shared-owned")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "shared-owned", "readonly")).toBeNull();
 	expect(cacheLookupCommandIssue(state, "shared-owned")).toBeNull();
 });
 
@@ -312,7 +308,7 @@ testWithDir("resolved prompt command rebinding to a different file refreshes the
 		workspace,
 		false,
 	);
-	expect(cacheLookupCommand(state, "shared-rebound")).toBe(true);
+	expect(cacheLookupToggle(state, "command", "shared-rebound", "readonly")).toBe(true);
 
 	populatePromptCacheFromResolvedCommandsAndDirs(
 		state,
@@ -327,7 +323,7 @@ testWithDir("resolved prompt command rebinding to a different file refreshes the
 		workspace,
 		false,
 	);
-	expect(cacheLookupCommand(state, "shared-rebound")).toBe(false);
+	expect(cacheLookupToggle(state, "command", "shared-rebound", "readonly")).toBe(false);
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs does not scan project dir when projectTrusted is false", async ({ dir }) => {
@@ -338,7 +334,7 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs does not scan projec
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, false);
 
-	expect(cacheLookupCommand(state, "proj-only")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "proj-only", "readonly")).toBeNull();
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs evicts deleted prompt entries on rebuild", async ({ dir }) => {
@@ -348,11 +344,11 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs evicts deleted promp
 	const filePath = await writeMd(projectDir, "deleted-prompt", { readonly: true });
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
-	expect(cacheLookupCommand(state, "deleted-prompt")).toBe(true);
+	expect(cacheLookupToggle(state, "command", "deleted-prompt", "readonly")).toBe(true);
 
 	await rm(filePath, { force: true });
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
-	expect(cacheLookupCommand(state, "deleted-prompt")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "deleted-prompt", "readonly")).toBeNull();
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs records invalid readonly value issues", async ({ dir }) => {
@@ -362,8 +358,9 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs records invalid read
 	await writeMd(projectDir, "broken-prompt", { readonly: "yes" });
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
-	expect(cacheLookupCommand(state, "broken-prompt")).toBeNull();
-	expect(cacheLookupCommandIssue(state, "broken-prompt")?.kind).toBe("invalid-readonly-value");
+	expect(cacheLookupToggle(state, "command", "broken-prompt", "readonly")).toBeNull();
+	expect(cacheLookupCommandIssue(state, "broken-prompt")?.kind).toBe("invalid-toggle-value");
+	expect(cacheLookupCommandIssue(state, "broken-prompt")?.featureId).toBe("readonly");
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs records unreadable prompt issues", async ({ dir }) => {
@@ -373,7 +370,7 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs records unreadable p
 	await mkdir(join(projectDir, "dir-prompt.md"), { recursive: true });
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
-	expect(cacheLookupCommand(state, "dir-prompt")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "dir-prompt", "readonly")).toBeNull();
 	expect(cacheLookupCommandIssue(state, "dir-prompt")?.kind).toBe("unreadable-file");
 });
 
@@ -384,10 +381,10 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs evicts untrusted pro
 	await writeMd(projectDir, "trusted-only", { readonly: true });
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
-	expect(cacheLookupCommand(state, "trusted-only")).toBe(true);
+	expect(cacheLookupToggle(state, "command", "trusted-only", "readonly")).toBe(true);
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, false);
-	expect(cacheLookupCommand(state, "trusted-only")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "trusted-only", "readonly")).toBeNull();
 });
 
 testWithDir("project/global precedence rebinding refreshes the cache for the same prompt name", async ({ dir: workspace }) => {
@@ -401,10 +398,10 @@ testWithDir("project/global precedence rebinding refreshes the cache for the sam
 		await writeMd(projectDir, "shared-priority", { readonly: true });
 
 		populatePromptCacheFromResolvedCommandsAndDirs(state, [], workspace, true);
-		expect(cacheLookupCommand(state, "shared-priority")).toBe(true);
+		expect(cacheLookupToggle(state, "command", "shared-priority", "readonly")).toBe(true);
 
 		populatePromptCacheFromResolvedCommandsAndDirs(state, [], workspace, false);
-		expect(cacheLookupCommand(state, "shared-priority")).toBe(false);
+		expect(cacheLookupToggle(state, "command", "shared-priority", "readonly")).toBe(false);
 	});
 });
 
@@ -418,7 +415,7 @@ test("global prompts are read from PI_CODING_AGENT_DIR when it is set", async ()
 
 			populatePromptCacheFromResolvedCommandsAndDirs(state, [], "/nonexistent/workspace", false);
 
-			expect(cacheLookupCommand(state, "relocated-prompt")).toBe(true);
+			expect(cacheLookupToggle(state, "command", "relocated-prompt", "readonly")).toBe(true);
 		});
 	});
 });
@@ -433,7 +430,7 @@ test("global prompts under the home agent dir are ignored when PI_CODING_AGENT_D
 
 			populatePromptCacheFromResolvedCommandsAndDirs(state, [], "/nonexistent/workspace", false);
 
-			expect(cacheLookupCommand(state, "home-prompt")).toBeNull();
+			expect(cacheLookupToggle(state, "command", "home-prompt", "readonly")).toBeNull();
 		});
 	});
 });
@@ -454,8 +451,8 @@ test("global prompt scan follows a PI_CODING_AGENT_DIR change between rebuilds",
 	vi.stubEnv("PI_CODING_AGENT_DIR", secondAgentDir);
 	populatePromptCacheFromResolvedCommandsAndDirs(state, [], "/nonexistent/workspace", false);
 
-	expect(cacheLookupCommand(state, "first-dir-prompt")).toBeNull();
-	expect(cacheLookupCommand(state, "second-dir-prompt")).toBe(true);
+	expect(cacheLookupToggle(state, "command", "first-dir-prompt", "readonly")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "second-dir-prompt", "readonly")).toBe(true);
 });
 
 testWithDir("populateFromSkills reuses the cached entry while mtime is unchanged", async ({ dir }) => {
@@ -463,7 +460,7 @@ testWithDir("populateFromSkills reuses the cached entry while mtime is unchanged
 	const filePath = await writeMd(dir, "stable-skill", { readonly: true });
 	populateFromSkills(state, [makeSkill("stable-skill", filePath)]);
 	const firstEntry = state.frontmatterSkillCache.get("stable-skill");
-	expect(firstEntry?.readonly).toBe(true);
+	expect(firstEntry?.toggles.readonly).toBe(true);
 
 	populateFromSkills(state, [makeSkill("stable-skill", filePath)]);
 	const secondEntry = state.frontmatterSkillCache.get("stable-skill");
@@ -488,7 +485,7 @@ testWithDir("cache rebuild preserves unchanged frontmatter issues", async ({ dir
 	populateFromSkills(state, [makeSkill("broken-skill", skillPath)]);
 	populatePromptCacheFromResolvedCommandsAndDirs(state, commands, dir, false);
 
-	expect(cacheLookupSkillIssue(state, "broken-skill")?.kind).toBe("invalid-readonly-value");
+	expect(cacheLookupSkillIssue(state, "broken-skill")?.kind).toBe("invalid-toggle-value");
 	expect(cacheLookupCommandIssue(state, "broken-prompt")?.kind).toBe("invalid-thinking-value");
 });
 
@@ -498,7 +495,7 @@ testWithDir("populateFromSkills records malformed frontmatter issues", async ({ 
 	await writeFile(filePath, `---\nreadonly: [\n---\n\nBody content.\n`);
 	populateFromSkills(state, [makeSkill("broken-skill", filePath)]);
 
-	expect(cacheLookupSkill(state, "broken-skill")).toBeNull();
+	expect(cacheLookupToggle(state, "skill", "broken-skill", "readonly")).toBeNull();
 	expect(cacheLookupSkillIssue(state, "broken-skill")?.kind).toBe("malformed-frontmatter");
 });
 
@@ -506,27 +503,27 @@ testWithDir("populateFromSkills refreshes changed frontmatter when mtime changes
 	const state = createState();
 	const filePath = await writeMd(dir, "mutable-skill", { readonly: true });
 	populateFromSkills(state, [makeSkill("mutable-skill", filePath)]);
-	expect(cacheLookupSkill(state, "mutable-skill")).toBe(true);
+	expect(cacheLookupToggle(state, "skill", "mutable-skill", "readonly")).toBe(true);
 
 	await writeFile(filePath, `---\nreadonly: false\n---\n\nBody content.\n`);
 	await utimes(filePath, CHANGED_MTIME, CHANGED_MTIME);
 
 	populateFromSkills(state, [makeSkill("mutable-skill", filePath)]);
-	expect(cacheLookupSkill(state, "mutable-skill")).toBe(false);
-	expect(cacheLookupCommand(state, "mutable-skill")).toBeNull();
+	expect(cacheLookupToggle(state, "skill", "mutable-skill", "readonly")).toBe(false);
+	expect(cacheLookupToggle(state, "command", "mutable-skill", "readonly")).toBeNull();
 });
 
 testWithDir("populateFromSkills clears an invalid issue after the skill is fixed", async ({ dir }) => {
 	const state = createState();
 	const filePath = await writeMd(dir, "recover-skill", { readonly: "yes" });
 	populateFromSkills(state, [makeSkill("recover-skill", filePath)]);
-	expect(cacheLookupSkillIssue(state, "recover-skill")?.kind).toBe("invalid-readonly-value");
+	expect(cacheLookupSkillIssue(state, "recover-skill")?.kind).toBe("invalid-toggle-value");
 
 	await writeFile(filePath, `---\nreadonly: true\n---\n\nBody content.\n`);
 	await utimes(filePath, CHANGED_MTIME, CHANGED_MTIME);
 
 	populateFromSkills(state, [makeSkill("recover-skill", filePath)]);
-	expect(cacheLookupSkill(state, "recover-skill")).toBe(true);
+	expect(cacheLookupToggle(state, "skill", "recover-skill", "readonly")).toBe(true);
 	expect(cacheLookupSkillIssue(state, "recover-skill")).toBeNull();
 });
 
@@ -542,7 +539,7 @@ testWithDir("populateFromSkills clears an unreadable issue after the skill becom
 	await utimes(filePath, CHANGED_MTIME, CHANGED_MTIME);
 
 	populateFromSkills(state, [makeSkill("recover-readable-skill", filePath)]);
-	expect(cacheLookupSkill(state, "recover-readable-skill")).toBe(false);
+	expect(cacheLookupToggle(state, "skill", "recover-readable-skill", "readonly")).toBe(false);
 	expect(cacheLookupSkillIssue(state, "recover-readable-skill")).toBeNull();
 });
 
@@ -559,13 +556,13 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs refreshes a prompt w
 	];
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, commands, dir, false);
-	expect(cacheLookupCommand(state, "mutable-prompt")).toBe(true);
+	expect(cacheLookupToggle(state, "command", "mutable-prompt", "readonly")).toBe(true);
 
 	await writeFile(filePath, `---\nreadonly: false\n---\n\nBody content.\n`);
 	await utimes(filePath, CHANGED_MTIME, CHANGED_MTIME);
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, commands, dir, false);
-	expect(cacheLookupCommand(state, "mutable-prompt")).toBe(false);
+	expect(cacheLookupToggle(state, "command", "mutable-prompt", "readonly")).toBe(false);
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs clears an invalid issue after the prompt is fixed", async ({ dir }) => {
@@ -581,13 +578,13 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs clears an invalid is
 	];
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, commands, dir, false);
-	expect(cacheLookupCommandIssue(state, "recover-prompt")?.kind).toBe("invalid-readonly-value");
+	expect(cacheLookupCommandIssue(state, "recover-prompt")?.kind).toBe("invalid-toggle-value");
 
 	await writeFile(filePath, `---\nreadonly: true\n---\n\nBody content.\n`);
 	await utimes(filePath, CHANGED_MTIME, CHANGED_MTIME);
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, commands, dir, false);
-	expect(cacheLookupCommand(state, "recover-prompt")).toBe(true);
+	expect(cacheLookupToggle(state, "command", "recover-prompt", "readonly")).toBe(true);
 	expect(cacheLookupCommandIssue(state, "recover-prompt")).toBeNull();
 });
 
@@ -605,7 +602,7 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs records malformed fr
 	];
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, commands, dir, false);
-	expect(cacheLookupCommand(state, "broken-yaml")).toBeNull();
+	expect(cacheLookupToggle(state, "command", "broken-yaml", "readonly")).toBeNull();
 	expect(cacheLookupCommandIssue(state, "broken-yaml")?.kind).toBe("malformed-frontmatter");
 });
 
@@ -630,7 +627,7 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs clears an unreadable
 	await utimes(filePath, CHANGED_MTIME, CHANGED_MTIME);
 
 	populatePromptCacheFromResolvedCommandsAndDirs(state, commands, dir, false);
-	expect(cacheLookupCommand(state, "recover-readable")).toBe(false);
+	expect(cacheLookupToggle(state, "command", "recover-readable", "readonly")).toBe(false);
 	expect(cacheLookupCommandIssue(state, "recover-readable")).toBeNull();
 });
 
@@ -685,7 +682,7 @@ testWithDir("populateFromSkills preserves readonly alongside new fields", async 
 	});
 	populateFromSkills(state, [makeSkill("all-fields", filePath)]);
 
-	expect(cacheLookupSkill(state, "all-fields")).toBe(true);
+	expect(cacheLookupToggle(state, "skill", "all-fields", "readonly")).toBe(true);
 	expect(cacheLookupSkillModelGroup(state, "all-fields")).toBe("fast");
 	expect(cacheLookupSkillExplicitModel(state, "all-fields")).toBe("anthropic/claude-sonnet");
 	expect(cacheLookupSkillExplicitThinking(state, "all-fields")).toBe("low");
@@ -925,7 +922,7 @@ testWithDir("populateFromSkills caches all frontmatter fields together", async (
 	});
 	populateFromSkills(state, [makeSkill("all-fields", filePath)]);
 
-	expect(cacheLookupSkill(state, "all-fields")).toBe(true);
+	expect(cacheLookupToggle(state, "skill", "all-fields", "readonly")).toBe(true);
 	expect(cacheLookupSkillModelGroup(state, "all-fields")).toBe("reviewer");
 	expect(cacheLookupSkillExplicitModel(state, "all-fields")).toBe("openai/gpt-4o");
 	expect(cacheLookupSkillExplicitThinking(state, "all-fields")).toBe("high");
@@ -1029,7 +1026,8 @@ testWithDir("validation reports the first issue when every field is invalid", as
 
 	const issue = cacheLookupSkillIssue(state, "multi-invalid");
 	assertPresent(issue, "should have an issue");
-	expect(issue.kind, "should report the first issue").toBe("invalid-readonly-value");
+	expect(issue.kind, "should report the first issue").toBe("invalid-toggle-value");
+	expect(issue.featureId, "should name the first invalid toggle feature").toBe("readonly");
 	expect(cacheLookupSkillModelGroup(state, "multi-invalid")).toBeNull();
 	expect(cacheLookupSkillExplicitModel(state, "multi-invalid")).toBeNull();
 	expect(cacheLookupSkillExplicitThinking(state, "multi-invalid")).toBeNull();
@@ -1048,7 +1046,7 @@ testWithDir("invalid model-group does not suppress valid model and thinking", as
 	const issue = cacheLookupSkillIssue(state, "second-invalid");
 	assertPresent(issue, "should have an issue");
 	expect(issue.kind).toBe("invalid-model-group-value");
-	expect(cacheLookupSkill(state, "second-invalid")).toBe(true);
+	expect(cacheLookupToggle(state, "skill", "second-invalid", "readonly")).toBe(true);
 	expect(cacheLookupSkillExplicitModel(state, "second-invalid")).toBe("openai/gpt-4");
 	expect(cacheLookupSkillExplicitThinking(state, "second-invalid")).toBe("high");
 });

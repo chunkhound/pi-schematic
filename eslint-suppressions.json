@@ -148,11 +148,6 @@
       "count": 1
     }
   },
-  "readonly-rehydration.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
   "register-loader.mjs": {
     "n/no-unsupported-features/node-builtins": {
       "count": 1
@@ -346,7 +341,7 @@
   },
   "tests/unit/notifications.test.ts": {
     "vitest/max-expects": {
-      "count": 17
+      "count": 16
     },
     "vitest/no-conditional-expect": {
       "count": 2
@@ -451,7 +446,7 @@
   },
   "tests/unit/state-invariants.test.ts": {
     "vitest/max-expects": {
-      "count": 24
+      "count": 26
     },
     "vitest/no-conditional-expect": {
       "count": 8
@@ -462,6 +457,11 @@
       "count": 31
     }
   },
+  "tests/unit/test-host.test.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
   "tests/unit/test-host.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
@@ -470,6 +470,14 @@
   "tests/unit/time-format.test.ts": {
     "vitest/max-expects": {
       "count": 3
+    }
+  },
+  "tests/unit/toggle-lifecycle.test.ts": {
+    "@typescript-eslint/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "vitest/max-expects": {
+      "count": 14
     }
   },
   "tests/unit/topic.test.ts": {

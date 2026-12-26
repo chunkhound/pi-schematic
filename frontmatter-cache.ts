@@ -3,7 +3,7 @@
  *
  * Populated on-demand:
  *   - In the `input` handler from resolved commands (`pi.getCommands()`) for model preflight.
- *   - In `before_agent_start` from loaded skills (`systemPromptOptions.skills`) for readonly resolution.
+ *   - In `before_agent_start` from loaded skills (`systemPromptOptions.skills`) for toggle resolution.
  *   - Also from standard prompt directories as a partial fallback:
  *      `prompts/` under pi's agent directory (`getAgentDir()`) and, when the
  *      project is trusted, `prompts/` under `cwd/<CONFIG_DIR_NAME>/`.
@@ -23,9 +23,12 @@ import { CONFIG_DIR_NAME, getAgentDir, parseFrontmatter } from "@earendil-works/
 import type { Skill, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { isThinkingLevel, THINKING_LEVELS } from "./thinking-levels.js";
+import { toggleFeatures } from "./toggle-features.js";
+import type { ToggleFeature } from "./toggle-features.js";
 
 export interface FrontmatterEntry {
-	readonly: boolean | null;
+	/** Per-toggle frontmatter intent keyed by feature id; null = absent or invalid. */
+	toggles: Record<string, boolean | null>;
 	modelGroup: string | null;
 	explicitModel: string | null;
 	explicitThinking: ModelThinkingLevel | null;
@@ -33,16 +36,14 @@ export interface FrontmatterEntry {
 	filePath: string;
 }
 
-export interface FrontmatterIssue {
-	kind:
-		| "invalid-readonly-value"
-		| "invalid-model-group-value"
-		| "invalid-explicit-model-value"
-		| "invalid-thinking-value"
-		| "malformed-frontmatter"
-		| "unreadable-file";
-	filePath: string;
-}
+/** Discriminated by `kind`; only `invalid-toggle-value` carries a toggle `featureId`. */
+export type FrontmatterIssue =
+	| { kind: "invalid-toggle-value"; filePath: string; featureId: string }
+	| { kind: "invalid-model-group-value"; filePath: string; featureId?: undefined }
+	| { kind: "invalid-explicit-model-value"; filePath: string; featureId?: undefined }
+	| { kind: "invalid-thinking-value"; filePath: string; featureId?: undefined }
+	| { kind: "malformed-frontmatter"; filePath: string; featureId?: undefined }
+	| { kind: "unreadable-file"; filePath: string; featureId?: undefined };
 
 export interface FrontmatterCache {
 	frontmatterSkillCache: Map<string, FrontmatterEntry>;
@@ -77,7 +78,12 @@ function parseExplicitThinking(raw: unknown): ModelThinkingLevel | null {
 	return isThinkingLevel(trimmed) ? trimmed : null;
 }
 
-function readCacheEntry(filePath: string, previous?: FrontmatterEntry, previousIssue?: FrontmatterIssue): CacheReadResult {
+function readCacheEntry(
+	filePath: string,
+	previous?: FrontmatterEntry,
+	previousIssue?: FrontmatterIssue,
+	features: readonly ToggleFeature[] = toggleFeatures,
+): CacheReadResult {
 	let st;
 	try {
 		st = statSync(filePath);
@@ -99,35 +105,47 @@ function readCacheEntry(filePath: string, previous?: FrontmatterEntry, previousI
 
 	try {
 		const { frontmatter } = parseFrontmatter(content);
-		const readonly = frontmatter.readonly;
+		const toggles: Record<string, boolean | null> = {};
+		let invalidToggleFeatureId: string | undefined;
+		for (const feature of features) {
+			const value: unknown = frontmatter[feature.frontmatterKey];
+			if (typeof value === "boolean") {
+				toggles[feature.id] = value;
+			} else {
+				toggles[feature.id] = null;
+				if (value !== undefined && invalidToggleFeatureId === undefined) {
+					invalidToggleFeatureId = feature.id;
+				}
+			}
+		}
 		const modelGroupRaw = frontmatter["model-group"];
 		const modelRaw = frontmatter.model;
 		const thinkingRaw = frontmatter.thinking;
 
-		const validReadonly = readonly === undefined || typeof readonly === "boolean";
 		const validModelGroup = modelGroupRaw === undefined || (typeof modelGroupRaw === "string" && modelGroupRaw.trim().length > 0);
 		const explicitModel = modelRaw !== undefined ? parseExplicitModel(modelRaw) : null;
 		const explicitThinking = thinkingRaw !== undefined ? parseExplicitThinking(thinkingRaw) : null;
-		const issue = !validReadonly
-			? "invalid-readonly-value"
-			: !validModelGroup
-				? "invalid-model-group-value"
-				: modelRaw !== undefined && explicitModel === null
-					? "invalid-explicit-model-value"
-					: thinkingRaw !== undefined && explicitThinking === null
-						? "invalid-thinking-value"
-						: null;
+		let issue: FrontmatterIssue | null = null;
+		if (invalidToggleFeatureId !== undefined) {
+			issue = { kind: "invalid-toggle-value", filePath, featureId: invalidToggleFeatureId };
+		} else if (!validModelGroup) {
+			issue = { kind: "invalid-model-group-value", filePath };
+		} else if (modelRaw !== undefined && explicitModel === null) {
+			issue = { kind: "invalid-explicit-model-value", filePath };
+		} else if (thinkingRaw !== undefined && explicitThinking === null) {
+			issue = { kind: "invalid-thinking-value", filePath };
+		}
 
 		return {
 			entry: {
-				readonly: validReadonly ? (readonly ?? null) : null,
+				toggles,
 				modelGroup: validModelGroup && typeof modelGroupRaw === "string" ? modelGroupRaw.trim() : null,
 				explicitModel,
 				explicitThinking,
 				mtimeMs: st.mtimeMs,
 				filePath,
 			},
-			issue: issue ? { kind: issue, filePath } : null,
+			issue,
 		};
 	} catch {
 		return {
@@ -160,16 +178,9 @@ function setEntry(nextCache: Map<string, FrontmatterEntry>, nextIssues: Map<stri
 	}
 }
 
-export function cacheLookupSkill(store: FrontmatterCache, name: string): boolean | null {
-	return store.frontmatterSkillCache.get(name)?.readonly ?? null;
-}
-
-export function cacheLookupPrompt(store: FrontmatterCache, name: string): boolean | null {
-	return store.frontmatterPromptCache.get(name)?.readonly ?? null;
-}
-
-export function cacheLookupCommand(store: FrontmatterCache, name: string): boolean | null {
-	return cacheLookupPrompt(store, name);
+export function cacheLookupToggle(store: FrontmatterCache, kind: "skill" | "command", name: string, featureId: string): boolean | null {
+	const cache = kind === "skill" ? store.frontmatterSkillCache : store.frontmatterPromptCache;
+	return cache.get(name)?.toggles[featureId] ?? null;
 }
 
 export function cacheLookupSkillModelGroup(store: FrontmatterCache, name: string): string | null {
@@ -206,13 +217,13 @@ export function cacheLookupCommandIssue(store: FrontmatterCache, name: string): 
 
 /**
  * Format a user-facing warning message for a frontmatter issue.
- * Covers invalid `readonly`, `model-group`, `model`, `thinking`,
+ * Covers invalid toggle, `model-group`, `model`, `thinking`,
  * malformed YAML, and unreadable source files. Missing fields are normal no-ops.
  */
-export function formatFrontmatterIssue(commandRef: string, issue: FrontmatterIssue): string {
+export function formatFrontmatterIssue(commandRef: string, issue: FrontmatterIssue, features: readonly ToggleFeature[] = toggleFeatures): string {
 	const detail =
-		issue.kind === "invalid-readonly-value"
-			? "`readonly` frontmatter must be `true` or `false`"
+		issue.kind === "invalid-toggle-value"
+			? `\`${features.find((feature) => feature.id === issue.featureId)?.frontmatterKey ?? issue.featureId}\` frontmatter must be \`true\` or \`false\``
 			: issue.kind === "invalid-model-group-value"
 				? "`model-group` frontmatter must be a non-empty string"
 				: issue.kind === "invalid-explicit-model-value"
@@ -225,11 +236,15 @@ export function formatFrontmatterIssue(commandRef: string, issue: FrontmatterIss
 	return `Frontmatter ignored for \`${commandRef}\`: ${detail} at \`${issue.filePath}\`.`;
 }
 
-export function populateFromSkills(store: FrontmatterCache, skills: Pick<Skill, "name" | "filePath">[]): void {
+export function populateFromSkills(
+	store: FrontmatterCache,
+	skills: Pick<Skill, "name" | "filePath">[],
+	features: readonly ToggleFeature[] = toggleFeatures,
+): void {
 	const nextCache = new Map<string, FrontmatterEntry>();
 	const nextIssues = new Map<string, FrontmatterIssue>();
 	for (const skill of skills) {
-		const result = readCacheEntry(skill.filePath, store.frontmatterSkillCache.get(skill.name), store.frontmatterSkillIssues.get(skill.name));
+		const result = readCacheEntry(skill.filePath, store.frontmatterSkillCache.get(skill.name), store.frontmatterSkillIssues.get(skill.name), features);
 		setEntry(nextCache, nextIssues, skill.name, result);
 	}
 	replaceCache(store.frontmatterSkillCache, nextCache);
@@ -237,7 +252,11 @@ export function populateFromSkills(store: FrontmatterCache, skills: Pick<Skill, 
 }
 
 /** Populate skill frontmatter before command expansion from Pi's command registry. */
-export function populateSkillCacheFromResolvedCommands(store: FrontmatterCache, commands: SlashCommandInfo[]): void {
+export function populateSkillCacheFromResolvedCommands(
+	store: FrontmatterCache,
+	commands: SlashCommandInfo[],
+	features: readonly ToggleFeature[] = toggleFeatures,
+): void {
 	populateFromSkills(
 		store,
 		commands.flatMap((command) => {
@@ -246,6 +265,7 @@ export function populateSkillCacheFromResolvedCommands(store: FrontmatterCache, 
 			}
 			return [{ name: command.name.slice("skill:".length), filePath: command.sourceInfo.path }];
 		}),
+		features,
 	);
 }
 
@@ -255,6 +275,7 @@ function collectPromptFilesFromDir(
 	nextCache: Map<string, FrontmatterEntry>,
 	nextIssues: Map<string, FrontmatterIssue>,
 	blockedNames: Set<string>,
+	features: readonly ToggleFeature[],
 ): void {
 	let files: string[];
 	try {
@@ -270,7 +291,7 @@ function collectPromptFilesFromDir(
 		if (!name || blockedNames.has(name) || nextCache.has(name) || nextIssues.has(name)) {
 			continue;
 		}
-		const result = readCacheEntry(join(dir, file), store.frontmatterPromptCache.get(name), store.frontmatterPromptIssues.get(name));
+		const result = readCacheEntry(join(dir, file), store.frontmatterPromptCache.get(name), store.frontmatterPromptIssues.get(name), features);
 		setEntry(nextCache, nextIssues, name, result);
 	}
 }
@@ -292,6 +313,7 @@ export function populatePromptCacheFromResolvedCommandsAndDirs(
 	commands: SlashCommandInfo[],
 	cwd: string,
 	projectTrusted: boolean,
+	features: readonly ToggleFeature[] = toggleFeatures,
 ): void {
 	const nextCache = new Map<string, FrontmatterEntry>();
 	const nextIssues = new Map<string, FrontmatterIssue>();
@@ -308,14 +330,19 @@ export function populatePromptCacheFromResolvedCommandsAndDirs(
 		if (nextCache.has(command.name) || nextIssues.has(command.name)) {
 			continue;
 		}
-		const result = readCacheEntry(command.sourceInfo.path, store.frontmatterPromptCache.get(command.name), store.frontmatterPromptIssues.get(command.name));
+		const result = readCacheEntry(
+			command.sourceInfo.path,
+			store.frontmatterPromptCache.get(command.name),
+			store.frontmatterPromptIssues.get(command.name),
+			features,
+		);
 		setEntry(nextCache, nextIssues, command.name, result);
 	}
 
 	if (projectTrusted) {
-		collectPromptFilesFromDir(store, join(cwd, CONFIG_DIR_NAME, "prompts"), nextCache, nextIssues, blockedNames);
+		collectPromptFilesFromDir(store, join(cwd, CONFIG_DIR_NAME, "prompts"), nextCache, nextIssues, blockedNames, features);
 	}
-	collectPromptFilesFromDir(store, join(getAgentDir(), "prompts"), nextCache, nextIssues, blockedNames);
+	collectPromptFilesFromDir(store, join(getAgentDir(), "prompts"), nextCache, nextIssues, blockedNames, features);
 
 	replaceCache(store.frontmatterPromptCache, nextCache);
 	replaceIssues(store.frontmatterPromptIssues, nextIssues);

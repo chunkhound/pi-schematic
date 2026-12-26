@@ -5,7 +5,7 @@
  */
 
 import { ChildProcess } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi, type TestContext } from "vitest";
@@ -31,6 +31,7 @@ import { canUseOsSandbox, quoteShellArgument } from "../../os-sandbox.js";
 import { STATUS_KEY_HANDOFF } from "../../tui.js";
 import { buildNudge, MAX_HANDOFF_ATTEMPTS } from "../../watchdog.js";
 import { assertInstanceOf, assertPresent, assertString, expectPrefix, expectSuffix } from "../assertions.js";
+import { bumpMtimeForCacheRereadSync } from "../cache-reread.js";
 import {
 	cleanupOnFailure,
 	messageText,
@@ -70,6 +71,36 @@ async function handoff(host: RealHost, args: ScriptedCall["arguments"], runs: nu
 async function handoffCommand(host: RealHost, direction: string, args: ScriptedCall["arguments"], runs: number): Promise<void> {
 	await host.arm(handoffCall(args));
 	await host.turn(`/handoff ${direction}`, runs);
+}
+
+const BUSY_PROMPT_ERROR = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.";
+
+/** Arm a bash hold on a readonly host and start it; release settles the run and runs an ordinary prompt. */
+async function busyHold(host: RealHost): Promise<() => Promise<void>> {
+	await host.command("/readonly");
+	const releasePath = join(host.projectDir, "release");
+	// Finite deadline: a failed assertion must not leave the held run waiting forever.
+	const hold = `const fs=require("fs");const deadline=Date.now()+${REAL_HOST_TEST_TIMEOUT_MS};while(!fs.existsSync(${JSON.stringify(releasePath)})){if(Date.now()>deadline)process.exit(2);Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);}`;
+	await host.arm([{ name: "bash", arguments: { command: `${quoteShellArgument(process.execPath)} -e ${quoteShellArgument(hold)}` } }]);
+	const mark = host.events.length;
+	expect(await host.client.prompt("go")).toBe("started");
+	return async () => {
+		writeFileSync(releasePath, "");
+		await host.settleSince(mark, 1);
+		await host.say("ordinary prompt", 1);
+	};
+}
+
+/** Busy-toggle outcome: whether a readonly-off entry landed, plus the final readonly status text. */
+async function busyToggleOutcome(host: RealHost): Promise<{ entries: SessionEntry[]; readonlyOffLanded: boolean; status: string | undefined }> {
+	const { entries } = await host.entries();
+	return {
+		entries,
+		readonlyOffLanded: entries.some(
+			(e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'),
+		),
+		status: host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText,
+	};
 }
 
 function userText(entry: SessionEntry): string | null {
@@ -800,6 +831,78 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 			expect(write, "write stays blocked").toMatchObject({ isError: true, text: READONLY_WRITE_EDIT_BLOCK_REASON });
 			expect(existsSync(blocked), "blocked write left no file").toBe(false);
 		}));
+
+	it("busy /disallow without streamingBehavior is rejected and never applied", async (t) =>
+		withRealHost(
+			t,
+			async (host) => {
+				const release = await busyHold(host);
+				try {
+					await expect(host.client.prompt("/disallow")).rejects.toThrow(BUSY_PROMPT_ERROR);
+				} finally {
+					await release();
+				}
+				expect(await busyToggleOutcome(host)).toMatchObject({ readonlyOffLanded: false, status: "\u{1F512} readonly" });
+			},
+			{ promptTemplates: { disallow: '---\nreadonly: false\ndescription: "t"\n---\n\nGo.\n' } },
+		));
+
+	it("busy mixed toggle+thinking /disallow without streamingBehavior is rejected and never applied", async (t) =>
+		withRealHost(
+			t,
+			async (host) => {
+				const release = await busyHold(host);
+				try {
+					await expect(host.client.prompt("/disallow")).rejects.toThrow(BUSY_PROMPT_ERROR);
+				} finally {
+					await release();
+				}
+				const outcome = await busyToggleOutcome(host);
+				expect(outcome).toMatchObject({ readonlyOffLanded: false, status: "\u{1F512} readonly" });
+				expect(outcome.entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-thinking-change")).toBe(false);
+			},
+			{ promptTemplates: { disallow: '---\nreadonly: false\nthinking: low\ndescription: "t"\n---\n\nGo.\n' } },
+		));
+
+	it("busy /disallow invalid at input never applies a later-valid toggle", async (t) =>
+		withRealHost(
+			t,
+			async (host) => {
+				const release = await busyHold(host);
+				try {
+					await expect(host.client.prompt("/disallow")).rejects.toThrow(BUSY_PROMPT_ERROR);
+					const templatePath = join(host.projectDir, "..", "agent", "prompts", "disallow.md");
+					writeFileSync(templatePath, '---\nreadonly: false\ndescription: "t"\n---\n\nGo.\n');
+					// A distinct mtime forces the frontmatter cache to re-read the later-valid template.
+					bumpMtimeForCacheRereadSync(templatePath);
+				} finally {
+					await release();
+				}
+				expect(await busyToggleOutcome(host)).toMatchObject({ readonlyOffLanded: false, status: "\u{1F512} readonly" });
+			},
+			{ promptTemplates: { disallow: '---\nreadonly: "yes"\ndescription: "t"\n---\n\nGo.\n' } },
+		));
+
+	it("settings.json pi-schematic readonly starts readonly and blocks write", async (t) =>
+		withRealHost(
+			t,
+			async (host) => {
+				const target = join(host.projectDir, "settings-blocked.txt");
+				await host.script([{ name: "write", arguments: { path: target, content: "x" } }], 1);
+				const { entries } = await host.entries();
+				const write = onlyResult(toolResults(entries, "write"), "write");
+				expect({
+					writeBlocked: { isError: write.isError, text: write.text },
+					fileExists: existsSync(target),
+					status: host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText,
+				}).toStrictEqual({
+					writeBlocked: { isError: true, text: READONLY_WRITE_EDIT_BLOCK_REASON },
+					fileExists: false,
+					status: "\u{1F512} readonly",
+				});
+			},
+			{ settings: { "pi-schematic": { readonly: true } } },
+		));
 
 	it.skipIf(!canUseOsSandbox())("readonly sandboxed bash write outside temp fails with the readonly block notice", async (t) => {
 		// The harness HOME and project live under the OS temp dir, which the sandbox lets writes into,

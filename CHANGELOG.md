@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Pi 1.8.0 minimum**: the `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` peers now require 1.8.0 or later, up from 0.99.2 (the floor was briefly raised to 1.2.0 on `main` but never released). The `typebox` peer minimum stays 1.3.27.
 
+### Changed
+
+- **Shared toggle infrastructure** — readonly now runs on a generic toggle lifecycle; its command, shortcut and flag behavior are unchanged. One frontmatter behavior changes: a queued batch applies the first intent per toggle and discards later same-toggle intents in that batch. Busy input carrying toggle frontmatter is rejected with the input instead of applying at the next prompt. New sessions also honor `"pi-schematic": {"readonly": false}` in `settings.json`, with precedence branch entry > flag > settings > default.
+
 ## [0.7.1] - 2026-11-08
 
 ### Changed
