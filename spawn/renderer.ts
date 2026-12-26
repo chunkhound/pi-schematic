@@ -33,6 +33,7 @@ import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import type { Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { Container, Spacer, stripTerminalSequences, Text, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { TUI } from "@earendil-works/pi-tui";
+import { isRecord } from "../is-record.js";
 import { escapeDisplayLabel } from "../model-groups/display.js";
 import { isThinkingLevel } from "../thinking-levels.js";
 import { abortChildSession, type SchematicState } from "../state.js";
@@ -98,10 +99,6 @@ function asToolResult(value: unknown): ToolResultLike {
 // An object whose `content` is an array; the content blocks themselves are not checked.
 function isToolResultLike(value: unknown): value is ToolResultLike {
 	return isRecord(value) && Array.isArray(value.content);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function normalizeRoute(value: unknown): SpawnRouteDetails | undefined {

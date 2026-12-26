@@ -111,17 +111,16 @@ function recordingUI(notifications: RecordedNotification[]) {
 	});
 }
 
-function ctxBase(
-	notifications: RecordedNotification[],
-	overrides: {
-		sessionManager?: SessionManager;
-		usage?: ContextUsage;
-		abort?: () => void;
-		isIdle?: () => boolean;
-		model?: ExtensionContext["model"];
-		modelRegistry?: ExtensionContext["modelRegistry"];
-	} = {},
-) {
+interface CtxOverrides {
+	sessionManager?: SessionManager;
+	usage?: ContextUsage;
+	abort?: () => void;
+	isIdle?: () => boolean;
+	model?: ExtensionContext["model"];
+	modelRegistry?: ExtensionContext["modelRegistry"];
+}
+
+function ctxBase(notifications: RecordedNotification[], overrides: CtxOverrides = {}) {
 	return {
 		hasUI: true,
 		ui: recordingUI(notifications),
@@ -135,17 +134,7 @@ function ctxBase(
 	};
 }
 
-function makeCtx(
-	notifications: RecordedNotification[] = [],
-	overrides: {
-		sessionManager?: SessionManager;
-		usage?: ContextUsage;
-		abort?: () => void;
-		isIdle?: () => boolean;
-		model?: ExtensionContext["model"];
-		modelRegistry?: ExtensionContext["modelRegistry"];
-	} = {},
-) {
+function makeCtx(notifications: RecordedNotification[] = [], overrides: CtxOverrides = {}) {
 	return createCommandContext(ctxBase(notifications, overrides));
 }
 
@@ -313,83 +302,6 @@ test("C invalid namespace warns once across repeated rehydration", async () => {
 	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
 	await startSession(pi, ctx);
 	await emitAll(pi, "session_tree", { type: "session_tree" }, ctx);
-	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
-});
-
-test("C invalid settings warning survives reload recreation but not a new session", async () => {
-	const settings = { "pi-schematic": true };
-	const sessionManager = SessionManager.inMemory(process.cwd());
-	const pi = await makeHost(settings);
-	const notifications: RecordedNotification[] = [];
-	await startSession(pi, makeCtx(notifications, { sessionManager }));
-	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
-	// Real pi appendEntry persists to the session; the test host only records it, so mirror the marker into the shared session.
-	const [marker] = appendedData(pi, "pi-schematic-settings-warning");
-	expect(isRecord(marker) && marker.sessionId).toBe(sessionManager.getSessionId());
-	sessionManager.appendCustomEntry("pi-schematic-settings-warning", marker);
-	const reloaded = await makeHost(settings);
-	const reloadedNotifications: RecordedNotification[] = [];
-	await startSession(reloaded, makeCtx(reloadedNotifications, { sessionManager }));
-	expect(invalidSettingsWarnings(reloadedNotifications)).toHaveLength(0);
-	const fresh = await makeHost(settings);
-	const freshNotifications: RecordedNotification[] = [];
-	await startSession(fresh, makeCtx(freshNotifications));
-	expect(invalidSettingsWarnings(freshNotifications)).toHaveLength(1);
-});
-
-test("C settings warning repeats in a forked session carrying a copied marker", async () => {
-	const settings = { "pi-schematic": true };
-	const parent = SessionManager.inMemory(process.cwd());
-	const pi = await makeHost(settings);
-	const notifications: RecordedNotification[] = [];
-	await startSession(pi, makeCtx(notifications, { sessionManager: parent }));
-	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
-	const [marker] = appendedData(pi, "pi-schematic-settings-warning");
-	assertPresent(marker);
-	// A fork copies entries into a new session file under a new session ID.
-	const forked = SessionManager.inMemory(process.cwd());
-	forked.appendCustomEntry("pi-schematic-settings-warning", marker);
-	expect(forked.getSessionId()).not.toBe(parent.getSessionId());
-	const forkHost = await makeHost(settings);
-	const forkNotifications: RecordedNotification[] = [];
-	await startSession(forkHost, makeCtx(forkNotifications, { sessionManager: forked }));
-	expect(invalidSettingsWarnings(forkNotifications)).toHaveLength(1);
-});
-
-test("C settings warning stays suppressed when the marker is off the active branch", async () => {
-	const settings = { "pi-schematic": true };
-	const sessionManager = SessionManager.inMemory(process.cwd());
-	const anchorId = sessionManager.appendCustomEntry("pi-schematic-readonly", { enabled: true });
-	const pi = await makeHost(settings);
-	const notifications: RecordedNotification[] = [];
-	await startSession(pi, makeCtx(notifications, { sessionManager }));
-	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
-	const [marker] = appendedData(pi, "pi-schematic-settings-warning");
-	assertPresent(marker);
-	sessionManager.appendCustomEntry("pi-schematic-settings-warning", marker);
-	sessionManager.branch(anchorId);
-	const reloaded = await makeHost(settings);
-	const reloadedNotifications: RecordedNotification[] = [];
-	await startSession(reloaded, makeCtx(reloadedNotifications, { sessionManager }));
-	expect(invalidSettingsWarnings(reloadedNotifications)).toHaveLength(0);
-});
-
-test("C headless invalid settings record no marker, so interactive resume warns", async () => {
-	const settings = { "pi-schematic": true };
-	const sessionManager = SessionManager.inMemory(process.cwd());
-	const pi = await makeHost(settings);
-	const headless = createExtensionContext({
-		modelRegistry: undefined,
-		sessionManager,
-		getContextUsage: () => undefined,
-		isProjectTrusted: () => false,
-	});
-	// notify is unstubbed in this ctx: any warn attempt throws, proving the hasUI guard.
-	await startSession(pi, headless);
-	expect(appendedData(pi, "pi-schematic-settings-warning")).toStrictEqual([]);
-	const interactive = await makeHost(settings);
-	const notifications: RecordedNotification[] = [];
-	await startSession(interactive, makeCtx(notifications, { sessionManager }));
 	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
 });
 
@@ -591,20 +503,20 @@ testWithDir("E streaming toggle frontmatter is handled without flipping", async 
 	expect(await writeBlocked(pi)).toBe(false);
 });
 
-testWithDir("E streaming invalid toggle reports the issue without queueing", async ({ dir }) => {
+testWithDir("E streaming invalid toggle queues and reports once at the next drain", async ({ dir }) => {
 	const filePath = await writeTogglePrompt(dir, "streaming-bad", 'readonly: "yes"');
 	const { pi, ctx, notifications } = await startedFrontmatterHost();
 	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
 	pi.setCommands([makePromptCommand("streaming-bad", filePath)]);
 	const result = await inputHandler({ text: "/streaming-bad", source: "interactive", streamingBehavior: "steer" }, ctx);
 	expect(result).toStrictEqual({ action: "continue" });
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
 	expectIssueReport(
 		pi,
 		notifications,
 		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
 		`Frontmatter ignored for \`/streaming-bad\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
 	);
-	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
 	expect(issueEntries(pi)).toHaveLength(1);
 	expect(toggleEntries(pi)).toStrictEqual([]);
 });
@@ -699,13 +611,14 @@ testWithDir("E busy valid toggle with invalid thinking reports the non-toggle is
 	expect(applied).toStrictEqual([{ customType: "pi-schematic-readonly", data: { enabled: true } }]);
 });
 
-testWithDir("E streaming malformed frontmatter reports the issue without queueing", async ({ dir }) => {
+testWithDir("E streaming malformed frontmatter queues and reports once at the next drain", async ({ dir }) => {
 	const filePath = await writeTogglePrompt(dir, "streaming-malformed", "readonly: [");
 	const { pi, ctx, notifications } = await startedFrontmatterHost();
-	const { inputHandler } = frontmatterHandlers(pi);
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
 	pi.setCommands([makePromptCommand("streaming-malformed", filePath)]);
 	const result = await inputHandler({ text: "/streaming-malformed", source: "interactive", streamingBehavior: "followUp" }, ctx);
 	expect(result).toStrictEqual({ action: "continue" });
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
 	expectIssueReport(
 		pi,
 		notifications,

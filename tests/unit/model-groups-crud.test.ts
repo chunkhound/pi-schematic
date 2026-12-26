@@ -28,7 +28,7 @@ import { createConstraintRegistry } from "../../model-groups/constraints/registr
 import { testMinContext } from "./model-groups-constraints-fixture.js";
 import { createModelRegistry, recordOf, testModel, withTempAgentDir } from "./helpers.js";
 import { withTemp } from "./model-groups-helpers.js";
-import { assertPresent } from "../assertions.js";
+import { assertPresent, isRecord } from "../assertions.js";
 
 function access(cwd: string, policy: ModelGroupsAccess["policy"] = "global-project"): ModelGroupsAccess {
 	return { cwd, policy };
@@ -48,10 +48,6 @@ interface PersistedGroup {
 interface PersistedConfig {
 	groups: Record<string, PersistedGroup>;
 	[key: string]: unknown;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isPersistedGroup(value: unknown): value is PersistedGroup {

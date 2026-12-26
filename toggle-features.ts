@@ -21,6 +21,7 @@ import {
 	READONLY_PENDING_HANDOFF_READONLY_OFF_NOTIFICATION,
 	READONLY_PENDING_HANDOFF_READONLY_ON_NOTIFICATION,
 } from "./notifications.js";
+import { isRecord } from "./is-record.js";
 import type { SchematicState } from "./state.js";
 
 export interface ToggleFeature {
@@ -56,10 +57,6 @@ export function toggleNudgeCustomType(id: string): string {
 /** TUI status-bar key for a toggle. Derived, never stored on the feature. */
 export function toggleStatusKey(id: string): string {
 	return toggleEntryCustomType(id);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Reverse-scan the branch for the newest persisted entry of a toggle. */

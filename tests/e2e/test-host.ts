@@ -18,6 +18,7 @@
  */
 
 import { createInterface } from "node:readline";
+import { isRecord } from "../../is-record.js";
 import { createTestHost } from "../unit/test-host.js";
 
 // ── Real extension host ───────────────────────────────────────────
@@ -34,10 +35,6 @@ const tools: Map<string, unknown> = pi.tools;
 // pi's registrations reach this host untyped; each one is checked where it is called. A call may return a
 // promise or a plain value.
 type Callable = (...args: unknown[]) => unknown;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null;
-}
 
 function assertCallable(value: unknown, what: string): asserts value is Callable {
 	if (typeof value !== "function") {

@@ -180,34 +180,6 @@ function isToggleFrontmatterIssue(issue: FrontmatterIssue): boolean {
 	return issue.kind === "invalid-toggle-value" || issue.kind === "malformed-frontmatter" || issue.kind === "unreadable-file";
 }
 
-// Reload recreates factory state but not the session file, so the once-per-session settings warning marks the session.
-// The marker carries its session ID: forks copy entries into a new session and must warn again.
-const SETTINGS_WARNING_ENTRY_TYPE = "pi-schematic-settings-warning";
-
-function markerSessionId(data: unknown): unknown {
-	return typeof data === "object" && data !== null && "sessionId" in data ? data.sessionId : undefined;
-}
-
-function hasSettingsWarningEntry(ctx: ExtensionContext): boolean {
-	const sessionId = ctx.sessionManager.getSessionId();
-	return ctx.sessionManager
-		.getEntries()
-		.some((entry) => entry.type === "custom" && entry.customType === SETTINGS_WARNING_ENTRY_TYPE && markerSessionId(entry.data) === sessionId);
-}
-
-// Non-queued input never reaches the drain, so its toggle issue is reported at input time.
-function reportToggleFrontmatterIssue(
-	ctx: ExtensionContext,
-	pi: ExtensionAPI,
-	command: PendingCommand,
-	selection: Pick<ModelSelection, "issue">,
-	features: readonly ToggleFeature[],
-): void {
-	if (selection.issue && isToggleFrontmatterIssue(selection.issue)) {
-		recordFrontmatterIssue(ctx, pi, command, selection.issue, features);
-	}
-}
-
 // Single changed-toggle operation: state, feature hook, nudge arming, persistence.
 // Source-specific notices and indicator timing stay in callers.
 function applyToggleChange(
@@ -699,15 +671,11 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 	}
 
 	function warnToggleSettingsOnce(ctx: ExtensionContext, result: Extract<ToggleSettingsResult, { kind: "invalid" }>): void {
-		if (state.settingsWarned || hasSettingsWarningEntry(ctx)) {
-			state.settingsWarned = true;
+		if (state.settingsWarned) {
 			return;
 		}
 		state.settingsWarned = true;
-		// Persist only when the warning is actually shown: a headless pass records no marker,
-		// so a later interactive resume of this session still warns once.
 		if (ctx.hasUI) {
-			pi.appendEntry(SETTINGS_WARNING_ENTRY_TYPE, { invalidKind: result.invalidKind, sessionId: ctx.sessionManager.getSessionId() });
 			const detail = result.invalidKind === "value" ? `\`pi-schematic.${result.settingsKey}\` must be a boolean` : "expected an object with boolean values";
 			ctx.ui.notify(`Invalid pi-schematic settings ignored: ${detail}.`, "warning");
 		}
@@ -850,15 +818,8 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		}
 
 		// Toggles remain deferred: authority resolves with Pi's final skill
-		// metadata in before_agent_start. Streaming input must not defer: Pi
-		// may steer it and a name-only queue entry would resolve against
-		// frontmatter edited after this input. Preflight skips toggle issues
-		// and no drain runs on this path, so report them here.
-		if (event.streamingBehavior === undefined) {
-			state.pendingToggleCommands.push(pending);
-		} else {
-			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
-		}
+		// metadata in before_agent_start, where consume owns toggle issues.
+		state.pendingToggleCommands.push(pending);
 		return { action: "continue" };
 	});
 
