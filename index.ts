@@ -180,6 +180,13 @@ function isToggleFrontmatterIssue(issue: FrontmatterIssue): boolean {
 	return issue.kind === "invalid-toggle-value" || issue.kind === "malformed-frontmatter" || issue.kind === "unreadable-file";
 }
 
+// Reload recreates factory state but not the session branch, so the once-per-session settings warning marks the branch.
+const SETTINGS_WARNING_ENTRY_TYPE = "pi-schematic-settings-warning";
+
+function hasSettingsWarningEntry(ctx: ExtensionContext): boolean {
+	return ctx.sessionManager.getBranch().some((entry) => entry.type === "custom" && entry.customType === SETTINGS_WARNING_ENTRY_TYPE);
+}
+
 // Non-queued input never reaches the drain, so its toggle issue is reported at input time.
 function reportToggleFrontmatterIssue(
 	ctx: ExtensionContext,
@@ -685,10 +692,12 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 	}
 
 	function warnToggleSettingsOnce(ctx: ExtensionContext, result: Extract<ToggleSettingsResult, { kind: "invalid" }>): void {
-		if (state.settingsWarned) {
+		if (state.settingsWarned || hasSettingsWarningEntry(ctx)) {
+			state.settingsWarned = true;
 			return;
 		}
 		state.settingsWarned = true;
+		pi.appendEntry(SETTINGS_WARNING_ENTRY_TYPE, { invalidKind: result.invalidKind });
 		if (ctx.hasUI) {
 			const detail = result.invalidKind === "value" ? `\`pi-schematic.${result.settingsKey}\` must be a boolean` : "expected an object with boolean values";
 			ctx.ui.notify(`Invalid pi-schematic settings ignored: ${detail}.`, "warning");
@@ -828,14 +837,16 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		// valid toggle must not reach preflight or the queue; let Pi reject it.
 		if (event.streamingBehavior === undefined && !ctx.isIdle() && findToggleFrontmatterFeature(state, pending, features)) {
 			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
+			// Busy guard bypasses preflight, its sole non-toggle recorder; mirror it without applying model selection.
+			if (selection.issue && !isToggleFrontmatterIssue(selection.issue)) {
+				recordFrontmatterIssue(ctx, pi, pending, selection.issue, features);
+			}
 			return { action: "continue" };
 		}
 		if (blockStreamingFrontmatter(ctx, state, pending, selection, event.streamingBehavior, features)) {
-			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
 			return { action: "handled" };
 		}
 		if (await preflightModelSelection(state, ctx, pi, pending, selection)) {
-			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
 			return { action: "handled" };
 		}
 

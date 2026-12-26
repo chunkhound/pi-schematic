@@ -124,6 +124,7 @@ export interface ToolResult {
 interface RealHostSettings {
 	compaction?: Record<string, unknown>;
 	retry?: Record<string, unknown>;
+	"pi-schematic"?: Record<string, unknown>;
 }
 
 export interface RealHostOptions {
@@ -281,6 +282,7 @@ export class RealHost {
 					JSON.stringify({
 						compaction: { enabled: false, keepRecentTokens: 1, ...options.settings?.compaction },
 						retry: { enabled: false, ...options.settings?.retry },
+						...(options.settings?.["pi-schematic"] === undefined ? {} : { "pi-schematic": options.settings["pi-schematic"] }),
 					}),
 				);
 				const args = [

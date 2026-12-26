@@ -5,7 +5,7 @@
  */
 
 import { ChildProcess } from "node:child_process";
-import { existsSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it, vi, type TestContext } from "vitest";
@@ -31,6 +31,7 @@ import { canUseOsSandbox, quoteShellArgument } from "../../os-sandbox.js";
 import { STATUS_KEY_HANDOFF } from "../../tui.js";
 import { buildNudge, MAX_HANDOFF_ATTEMPTS } from "../../watchdog.js";
 import { assertInstanceOf, assertPresent, assertString, expectPrefix, expectSuffix } from "../assertions.js";
+import { bumpMtimeForCacheRereadSync } from "../cache-reread.js";
 import {
 	cleanupOnFailure,
 	messageText,
@@ -87,6 +88,18 @@ async function busyHold(host: RealHost): Promise<() => Promise<void>> {
 		writeFileSync(releasePath, "");
 		await host.settleSince(mark, 1);
 		await host.say("ordinary prompt", 1);
+	};
+}
+
+/** Busy-toggle outcome: whether a readonly-off entry landed, plus the final readonly status text. */
+async function busyToggleOutcome(host: RealHost): Promise<{ entries: SessionEntry[]; readonlyOffLanded: boolean; status: string | undefined }> {
+	const { entries } = await host.entries();
+	return {
+		entries,
+		readonlyOffLanded: entries.some(
+			(e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'),
+		),
+		status: host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText,
 	};
 }
 
@@ -829,11 +842,7 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 				} finally {
 					await release();
 				}
-				const { entries } = await host.entries();
-				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(
-					false,
-				);
-				expect(host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText).toBe("\u{1F512} readonly");
+				expect(await busyToggleOutcome(host)).toMatchObject({ readonlyOffLanded: false, status: "\u{1F512} readonly" });
 			},
 			{ promptTemplates: { disallow: '---\nreadonly: false\ndescription: "t"\n---\n\nGo.\n' } },
 		));
@@ -848,12 +857,9 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 				} finally {
 					await release();
 				}
-				const { entries } = await host.entries();
-				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(
-					false,
-				);
-				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-thinking-change")).toBe(false);
-				expect(host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText).toBe("\u{1F512} readonly");
+				const outcome = await busyToggleOutcome(host);
+				expect(outcome).toMatchObject({ readonlyOffLanded: false, status: "\u{1F512} readonly" });
+				expect(outcome.entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-thinking-change")).toBe(false);
 			},
 			{ promptTemplates: { disallow: '---\nreadonly: false\nthinking: low\ndescription: "t"\n---\n\nGo.\n' } },
 		));
@@ -868,17 +874,34 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 					const templatePath = join(host.projectDir, "..", "agent", "prompts", "disallow.md");
 					writeFileSync(templatePath, '---\nreadonly: false\ndescription: "t"\n---\n\nGo.\n');
 					// A distinct mtime forces the frontmatter cache to re-read the later-valid template.
-					utimesSync(templatePath, new Date(0), new Date(4_102_444_800_000));
+					bumpMtimeForCacheRereadSync(templatePath);
 				} finally {
 					await release();
 				}
-				const { entries } = await host.entries();
-				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(
-					false,
-				);
-				expect(host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText).toBe("\u{1F512} readonly");
+				expect(await busyToggleOutcome(host)).toMatchObject({ readonlyOffLanded: false, status: "\u{1F512} readonly" });
 			},
 			{ promptTemplates: { disallow: '---\nreadonly: "yes"\ndescription: "t"\n---\n\nGo.\n' } },
+		));
+
+	it("settings.json pi-schematic readonly starts readonly and blocks write", async (t) =>
+		withRealHost(
+			t,
+			async (host) => {
+				const target = join(host.projectDir, "settings-blocked.txt");
+				await host.script([{ name: "write", arguments: { path: target, content: "x" } }], 1);
+				const { entries } = await host.entries();
+				const write = onlyResult(toolResults(entries, "write"), "write");
+				expect({
+					writeBlocked: { isError: write.isError, text: write.text },
+					fileExists: existsSync(target),
+					status: host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText,
+				}).toStrictEqual({
+					writeBlocked: { isError: true, text: READONLY_WRITE_EDIT_BLOCK_REASON },
+					fileExists: false,
+					status: "\u{1F512} readonly",
+				});
+			},
+			{ settings: { "pi-schematic": { readonly: true } } },
 		));
 
 	it.skipIf(!canUseOsSandbox())("readonly sandboxed bash write outside temp fails with the readonly block notice", async (t) => {

@@ -36,18 +36,14 @@ export interface FrontmatterEntry {
 	filePath: string;
 }
 
-export interface FrontmatterIssue {
-	kind:
-		| "invalid-toggle-value"
-		| "invalid-model-group-value"
-		| "invalid-explicit-model-value"
-		| "invalid-thinking-value"
-		| "malformed-frontmatter"
-		| "unreadable-file";
-	filePath: string;
-	/** Toggle feature id for `invalid-toggle-value` issues. */
-	featureId?: string;
-}
+/** Discriminated by `kind`; only `invalid-toggle-value` carries a toggle `featureId`. */
+export type FrontmatterIssue =
+	| { kind: "invalid-toggle-value"; filePath: string; featureId: string }
+	| { kind: "invalid-model-group-value"; filePath: string; featureId?: undefined }
+	| { kind: "invalid-explicit-model-value"; filePath: string; featureId?: undefined }
+	| { kind: "invalid-thinking-value"; filePath: string; featureId?: undefined }
+	| { kind: "malformed-frontmatter"; filePath: string; featureId?: undefined }
+	| { kind: "unreadable-file"; filePath: string; featureId?: undefined };
 
 export interface FrontmatterCache {
 	frontmatterSkillCache: Map<string, FrontmatterEntry>;
@@ -225,10 +221,9 @@ export function cacheLookupCommandIssue(store: FrontmatterCache, name: string): 
  * malformed YAML, and unreadable source files. Missing fields are normal no-ops.
  */
 export function formatFrontmatterIssue(commandRef: string, issue: FrontmatterIssue, features: readonly ToggleFeature[] = toggleFeatures): string {
-	const toggleKey = features.find((feature) => feature.id === issue.featureId)?.frontmatterKey ?? issue.featureId ?? "toggle";
 	const detail =
 		issue.kind === "invalid-toggle-value"
-			? `\`${toggleKey}\` frontmatter must be \`true\` or \`false\``
+			? `\`${features.find((feature) => feature.id === issue.featureId)?.frontmatterKey ?? issue.featureId}\` frontmatter must be \`true\` or \`false\``
 			: issue.kind === "invalid-model-group-value"
 				? "`model-group` frontmatter must be a non-empty string"
 				: issue.kind === "invalid-explicit-model-value"
