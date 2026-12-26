@@ -219,6 +219,13 @@ test("A1 malformed branch entries resolve false without consulting flag or setti
 	}
 });
 
+test("A1 non-object branch entries fall through to flag then settings", () => {
+	const branch: unknown[] = [null, "string", 42];
+	expect(resolveWith(readonlyFeature, branch, true, undefined)).toBe(true);
+	expect(resolveWith(readonlyFeature, branch, undefined, true)).toBe(true);
+	expect(resolveWith(readonlyFeature, branch, undefined, undefined)).toBe(false);
+});
+
 test("A1 wrong customType falls through to flag", () => {
 	expect(resolveWith(readonlyFeature, [{ type: "custom", customType: "pi-schematic-other", data: { enabled: false } }], true, undefined)).toBe(true);
 });
@@ -316,9 +323,9 @@ test("C invalid settings warning survives reload recreation but not a new sessio
 	const notifications: RecordedNotification[] = [];
 	await startSession(pi, makeCtx(notifications, { sessionManager }));
 	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
-	// Real pi appendEntry persists to the branch; the test host only records it, so mirror the marker into the shared branch.
+	// Real pi appendEntry persists to the session; the test host only records it, so mirror the marker into the shared session.
 	const [marker] = appendedData(pi, "pi-schematic-settings-warning");
-	expect(marker).toStrictEqual({ invalidKind: "namespace" });
+	expect(isRecord(marker) && marker.sessionId).toBe(sessionManager.getSessionId());
 	sessionManager.appendCustomEntry("pi-schematic-settings-warning", marker);
 	const reloaded = await makeHost(settings);
 	const reloadedNotifications: RecordedNotification[] = [];
@@ -328,6 +335,62 @@ test("C invalid settings warning survives reload recreation but not a new sessio
 	const freshNotifications: RecordedNotification[] = [];
 	await startSession(fresh, makeCtx(freshNotifications));
 	expect(invalidSettingsWarnings(freshNotifications)).toHaveLength(1);
+});
+
+test("C settings warning repeats in a forked session carrying a copied marker", async () => {
+	const settings = { "pi-schematic": true };
+	const parent = SessionManager.inMemory(process.cwd());
+	const pi = await makeHost(settings);
+	const notifications: RecordedNotification[] = [];
+	await startSession(pi, makeCtx(notifications, { sessionManager: parent }));
+	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
+	const [marker] = appendedData(pi, "pi-schematic-settings-warning");
+	assertPresent(marker);
+	// A fork copies entries into a new session file under a new session ID.
+	const forked = SessionManager.inMemory(process.cwd());
+	forked.appendCustomEntry("pi-schematic-settings-warning", marker);
+	expect(forked.getSessionId()).not.toBe(parent.getSessionId());
+	const forkHost = await makeHost(settings);
+	const forkNotifications: RecordedNotification[] = [];
+	await startSession(forkHost, makeCtx(forkNotifications, { sessionManager: forked }));
+	expect(invalidSettingsWarnings(forkNotifications)).toHaveLength(1);
+});
+
+test("C settings warning stays suppressed when the marker is off the active branch", async () => {
+	const settings = { "pi-schematic": true };
+	const sessionManager = SessionManager.inMemory(process.cwd());
+	const anchorId = sessionManager.appendCustomEntry("pi-schematic-readonly", { enabled: true });
+	const pi = await makeHost(settings);
+	const notifications: RecordedNotification[] = [];
+	await startSession(pi, makeCtx(notifications, { sessionManager }));
+	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
+	const [marker] = appendedData(pi, "pi-schematic-settings-warning");
+	assertPresent(marker);
+	sessionManager.appendCustomEntry("pi-schematic-settings-warning", marker);
+	sessionManager.branch(anchorId);
+	const reloaded = await makeHost(settings);
+	const reloadedNotifications: RecordedNotification[] = [];
+	await startSession(reloaded, makeCtx(reloadedNotifications, { sessionManager }));
+	expect(invalidSettingsWarnings(reloadedNotifications)).toHaveLength(0);
+});
+
+test("C headless invalid settings record no marker, so interactive resume warns", async () => {
+	const settings = { "pi-schematic": true };
+	const sessionManager = SessionManager.inMemory(process.cwd());
+	const pi = await makeHost(settings);
+	const headless = createExtensionContext({
+		modelRegistry: undefined,
+		sessionManager,
+		getContextUsage: () => undefined,
+		isProjectTrusted: () => false,
+	});
+	// notify is unstubbed in this ctx: any warn attempt throws, proving the hasUI guard.
+	await startSession(pi, headless);
+	expect(appendedData(pi, "pi-schematic-settings-warning")).toStrictEqual([]);
+	const interactive = await makeHost(settings);
+	const notifications: RecordedNotification[] = [];
+	await startSession(interactive, makeCtx(notifications, { sessionManager }));
+	expect(invalidSettingsWarnings(notifications)).toHaveLength(1);
 });
 
 test("C invalid namespace falls back to defaults", async () => {
@@ -546,7 +609,7 @@ testWithDir("E streaming invalid toggle reports the issue without queueing", asy
 	expect(toggleEntries(pi)).toStrictEqual([]);
 });
 
-testWithDir("E busy invalid toggle reports the issue without queueing", async ({ dir }) => {
+testWithDir("E busy invalid toggle queues and reports once at the next drain", async ({ dir }) => {
 	const filePath = await writeTogglePrompt(dir, "busy-bad", 'readonly: "yes"');
 	const { pi, notifications } = await startedFrontmatterHost();
 	const busyCtx = makeCtx(notifications, { isIdle: () => false });
@@ -554,13 +617,13 @@ testWithDir("E busy invalid toggle reports the issue without queueing", async ({
 	pi.setCommands([makePromptCommand("busy-bad", filePath)]);
 	const result = await inputHandler({ text: "/busy-bad", source: "interactive" }, busyCtx);
 	expect(result).toStrictEqual({ action: "continue" });
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
 	expectIssueReport(
 		pi,
 		notifications,
 		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
 		`Frontmatter ignored for \`/busy-bad\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
 	);
-	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
 	expect(issueEntries(pi)).toHaveLength(1);
 	expect(toggleEntries(pi)).toStrictEqual([]);
 });
@@ -593,35 +656,38 @@ testWithDir("E failed model preflight handled without toggle issue or queueing",
 	expect(toggleEntries(pi)).toStrictEqual([]);
 });
 
-testWithDir("E busy mixed invalid and valid toggles report once and queue nothing", async ({ dir }) => {
+testWithDir("E busy mixed invalid and valid toggles report once and the valid toggle applies at the next drain", async ({ dir }) => {
 	const filePath = await writeTogglePrompt(dir, "busy-mixed", 'readonly: "yes"\ntesttoggle: false');
 	const { pi, notifications } = await startedFrontmatterHost();
 	const busyCtx = makeCtx(notifications, { isIdle: () => false });
 	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
 	pi.setCommands([makePromptCommand("busy-mixed", filePath)]);
 	const result = await inputHandler({ text: "/busy-mixed", source: "interactive" }, busyCtx);
-	// Pi rejects busy input without streamingBehavior; the extension only reports and must not queue.
 	expect(result).toStrictEqual({ action: "continue" });
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
 	expectIssueReport(
 		pi,
 		notifications,
 		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
 		`Frontmatter ignored for \`/busy-mixed\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
 	);
-	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
 	expect(issueEntries(pi)).toHaveLength(1);
-	expect(toggleEntries(pi)).toStrictEqual([]);
+	expect(toggleEntries(pi)).toStrictEqual([{ customType: "pi-schematic-testtoggle", data: { enabled: false } }]);
 });
 
-testWithDir("E busy valid toggle with invalid thinking reports the non-toggle issue without applying", async ({ dir }) => {
+testWithDir("E busy valid toggle with invalid thinking reports the non-toggle issue, applies no thinking, and queues the toggle", async ({ dir }) => {
 	const filePath = await writeTogglePrompt(dir, "busy-thinking", "readonly: true\nthinking: bogus");
 	const { pi, notifications } = await startedFrontmatterHost();
-	const busyCtx = makeCtx(notifications, { isIdle: () => false });
+	const busyCtx = makeCtx(notifications, {
+		isIdle: () => false,
+		model: testModel({ provider: "openai", id: "gpt-current", input: [], reasoning: true }),
+		modelRegistry: createModelRegistry({ find: () => undefined, hasConfiguredAuth: () => true }),
+	});
 	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
 	pi.setCommands([makePromptCommand("busy-thinking", filePath)]);
 	const result = await inputHandler({ text: "/busy-thinking", source: "interactive" }, busyCtx);
-	// Pi rejects busy input; preflight's non-toggle issue is still reported, but no model/thinking change applies.
 	expect(result).toStrictEqual({ action: "continue" });
+	// Preflight owns the non-toggle issue and reports it at input time.
 	expectIssueReport(
 		pi,
 		notifications,
@@ -629,7 +695,8 @@ testWithDir("E busy valid toggle with invalid thinking reports the non-toggle is
 		`Frontmatter ignored for \`/busy-thinking\`: \`thinking\` frontmatter must be one of: off, minimal, low, medium, high, xhigh, max at \`${filePath}\`.`,
 	);
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
-	expect([...toggleEntries(pi), ...getHostRecords(pi).appendedEntries.filter((e) => e.customType === "pi-schematic-thinking-change")]).toStrictEqual([]);
+	const applied = [...toggleEntries(pi), ...getHostRecords(pi).appendedEntries.filter((e) => e.customType === "pi-schematic-thinking-change")];
+	expect(applied).toStrictEqual([{ customType: "pi-schematic-readonly", data: { enabled: true } }]);
 });
 
 testWithDir("E streaming malformed frontmatter reports the issue without queueing", async ({ dir }) => {

@@ -180,11 +180,19 @@ function isToggleFrontmatterIssue(issue: FrontmatterIssue): boolean {
 	return issue.kind === "invalid-toggle-value" || issue.kind === "malformed-frontmatter" || issue.kind === "unreadable-file";
 }
 
-// Reload recreates factory state but not the session branch, so the once-per-session settings warning marks the branch.
+// Reload recreates factory state but not the session file, so the once-per-session settings warning marks the session.
+// The marker carries its session ID: forks copy entries into a new session and must warn again.
 const SETTINGS_WARNING_ENTRY_TYPE = "pi-schematic-settings-warning";
 
+function markerSessionId(data: unknown): unknown {
+	return typeof data === "object" && data !== null && "sessionId" in data ? data.sessionId : undefined;
+}
+
 function hasSettingsWarningEntry(ctx: ExtensionContext): boolean {
-	return ctx.sessionManager.getBranch().some((entry) => entry.type === "custom" && entry.customType === SETTINGS_WARNING_ENTRY_TYPE);
+	const sessionId = ctx.sessionManager.getSessionId();
+	return ctx.sessionManager
+		.getEntries()
+		.some((entry) => entry.type === "custom" && entry.customType === SETTINGS_WARNING_ENTRY_TYPE && markerSessionId(entry.data) === sessionId);
 }
 
 // Non-queued input never reaches the drain, so its toggle issue is reported at input time.
@@ -488,7 +496,6 @@ function blockStreamingFrontmatter(
 	streamingBehavior: "steer" | "followUp" | undefined,
 	features: readonly ToggleFeature[],
 ): boolean {
-	// Busy/idle input without streamingBehavior is handled by the caller guard above.
 	if (!streamingBehavior) {
 		return false;
 	}
@@ -697,8 +704,10 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 			return;
 		}
 		state.settingsWarned = true;
-		pi.appendEntry(SETTINGS_WARNING_ENTRY_TYPE, { invalidKind: result.invalidKind });
+		// Persist only when the warning is actually shown: a headless pass records no marker,
+		// so a later interactive resume of this session still warns once.
 		if (ctx.hasUI) {
+			pi.appendEntry(SETTINGS_WARNING_ENTRY_TYPE, { invalidKind: result.invalidKind, sessionId: ctx.sessionManager.getSessionId() });
 			const detail = result.invalidKind === "value" ? `\`pi-schematic.${result.settingsKey}\` must be a boolean` : "expected an object with boolean values";
 			ctx.ui.notify(`Invalid pi-schematic settings ignored: ${detail}.`, "warning");
 		}
@@ -833,16 +842,6 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		refreshModelGroupsState(state, ctx);
 
 		const selection = resolveModelSelection(state, pending);
-		// Busy without streamingBehavior: Pi throws after input handlers, so a
-		// valid toggle must not reach preflight or the queue; let Pi reject it.
-		if (event.streamingBehavior === undefined && !ctx.isIdle() && findToggleFrontmatterFeature(state, pending, features)) {
-			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
-			// Busy guard bypasses preflight, its sole non-toggle recorder; mirror it without applying model selection.
-			if (selection.issue && !isToggleFrontmatterIssue(selection.issue)) {
-				recordFrontmatterIssue(ctx, pi, pending, selection.issue, features);
-			}
-			return { action: "continue" };
-		}
 		if (blockStreamingFrontmatter(ctx, state, pending, selection, event.streamingBehavior, features)) {
 			return { action: "handled" };
 		}
@@ -850,12 +849,12 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 			return { action: "handled" };
 		}
 
-		// Idle toggles remain deferred: authority resolves with Pi's final skill
-		// metadata in before_agent_start. Busy/streaming input must not defer:
-		// Pi may reject or steer it, and a name-only queue entry would resolve
-		// against frontmatter edited after this input. Preflight skips toggle
-		// issues and no drain runs on this path, so report them here.
-		if (event.streamingBehavior === undefined && ctx.isIdle()) {
+		// Toggles remain deferred: authority resolves with Pi's final skill
+		// metadata in before_agent_start. Streaming input must not defer: Pi
+		// may steer it and a name-only queue entry would resolve against
+		// frontmatter edited after this input. Preflight skips toggle issues
+		// and no drain runs on this path, so report them here.
+		if (event.streamingBehavior === undefined) {
 			state.pendingToggleCommands.push(pending);
 		} else {
 			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
