@@ -180,6 +180,19 @@ function isToggleFrontmatterIssue(issue: FrontmatterIssue): boolean {
 	return issue.kind === "invalid-toggle-value" || issue.kind === "malformed-frontmatter" || issue.kind === "unreadable-file";
 }
 
+// Non-queued input never reaches the drain, so its toggle issue is reported at input time.
+function reportToggleFrontmatterIssue(
+	ctx: ExtensionContext,
+	pi: ExtensionAPI,
+	command: PendingCommand,
+	selection: Pick<ModelSelection, "issue">,
+	features: readonly ToggleFeature[],
+): void {
+	if (selection.issue && isToggleFrontmatterIssue(selection.issue)) {
+		recordFrontmatterIssue(ctx, pi, command, selection.issue, features);
+	}
+}
+
 // Single changed-toggle operation: state, feature hook, nudge arming, persistence.
 // Source-specific notices and indicator timing stay in callers.
 function applyToggleChange(
@@ -451,28 +464,13 @@ function findToggleFrontmatterFeature(state: SchematicState, pending: PendingCom
 	return features.find((feature) => cacheLookupToggle(state, pending.type, pending.name, feature.id) !== null);
 }
 
-function blockToggleFrontmatter(
-	ctx: ExtensionContext,
-	state: SchematicState,
-	pending: PendingCommand,
-	features: readonly ToggleFeature[],
-	context: "busy" | "streaming",
-): boolean {
+function blockToggleFrontmatter(ctx: ExtensionContext, state: SchematicState, pending: PendingCommand, features: readonly ToggleFeature[]): boolean {
 	const toggle = findToggleFrontmatterFeature(state, pending, features);
 	if (!toggle) {
 		return false;
 	}
-	ctx.ui.notify(buildToggleFrontmatterBlockedNotification(formatCommandRef(pending), toggle.frontmatterKey, context), "warning");
+	ctx.ui.notify(buildToggleFrontmatterBlockedNotification(formatCommandRef(pending), toggle.frontmatterKey), "warning");
 	return true;
-}
-
-// Without streamingBehavior the host throws after input handlers when busy,
-// so block any valid toggle here; model-only prompts keep preflight behavior.
-function blockBusyToggle(ctx: ExtensionContext, state: SchematicState, pending: PendingCommand, features: readonly ToggleFeature[]): boolean {
-	if (ctx.isIdle()) {
-		return false;
-	}
-	return blockToggleFrontmatter(ctx, state, pending, features, "busy");
 }
 
 function blockStreamingFrontmatter(
@@ -483,14 +481,15 @@ function blockStreamingFrontmatter(
 	streamingBehavior: "steer" | "followUp" | undefined,
 	features: readonly ToggleFeature[],
 ): boolean {
+	// Busy/idle input without streamingBehavior is handled by the caller guard above.
 	if (!streamingBehavior) {
-		return blockBusyToggle(ctx, state, pending, features);
+		return false;
 	}
 	if (hasModelSelection(selection)) {
 		ctx.ui.notify(buildStreamingModelSelectionBlockedNotification(formatCommandRef(pending)), "warning");
 		return true;
 	}
-	return blockToggleFrontmatter(ctx, state, pending, features, "streaming");
+	return blockToggleFrontmatter(ctx, state, pending, features);
 }
 
 function refreshModelGroupsState(state: SchematicState, ctx: ExtensionContext) {
@@ -825,10 +824,18 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		refreshModelGroupsState(state, ctx);
 
 		const selection = resolveModelSelection(state, pending);
+		// Busy without streamingBehavior: Pi throws after input handlers, so a
+		// valid toggle must not reach preflight or the queue; let Pi reject it.
+		if (event.streamingBehavior === undefined && !ctx.isIdle() && findToggleFrontmatterFeature(state, pending, features)) {
+			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
+			return { action: "continue" };
+		}
 		if (blockStreamingFrontmatter(ctx, state, pending, selection, event.streamingBehavior, features)) {
+			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
 			return { action: "handled" };
 		}
 		if (await preflightModelSelection(state, ctx, pi, pending, selection)) {
+			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
 			return { action: "handled" };
 		}
 
@@ -839,8 +846,8 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		// issues and no drain runs on this path, so report them here.
 		if (event.streamingBehavior === undefined && ctx.isIdle()) {
 			state.pendingToggleCommands.push(pending);
-		} else if (selection.issue && isToggleFrontmatterIssue(selection.issue)) {
-			recordFrontmatterIssue(ctx, pi, pending, selection.issue, features);
+		} else {
+			reportToggleFrontmatterIssue(ctx, pi, pending, selection, features);
 		}
 		return { action: "continue" };
 	});

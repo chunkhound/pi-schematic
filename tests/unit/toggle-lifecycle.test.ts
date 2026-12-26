@@ -26,11 +26,13 @@ import {
 	callHandlers,
 	createCommandContext,
 	createExtensionContext,
+	createModelRegistry,
 	createToolContext,
 	createUIContext,
 	emitAll,
 	handoffToolResult,
 	recordOf,
+	testModel,
 	testWithDir,
 	tmpDir,
 	turnEndEvent,
@@ -110,13 +112,21 @@ function recordingUI(notifications: RecordedNotification[]) {
 
 function ctxBase(
 	notifications: RecordedNotification[],
-	overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void; isIdle?: () => boolean } = {},
+	overrides: {
+		sessionManager?: SessionManager;
+		usage?: ContextUsage;
+		abort?: () => void;
+		isIdle?: () => boolean;
+		model?: ExtensionContext["model"];
+		modelRegistry?: ExtensionContext["modelRegistry"];
+	} = {},
 ) {
 	return {
 		hasUI: true,
 		ui: recordingUI(notifications),
 		getContextUsage: () => overrides.usage,
-		modelRegistry: undefined,
+		model: overrides.model,
+		modelRegistry: overrides.modelRegistry ?? undefined,
 		isIdle: overrides.isIdle ?? (() => true),
 		isProjectTrusted: () => true,
 		sessionManager: overrides.sessionManager ?? SessionManager.inMemory(process.cwd()),
@@ -126,7 +136,14 @@ function ctxBase(
 
 function makeCtx(
 	notifications: RecordedNotification[] = [],
-	overrides: { sessionManager?: SessionManager; usage?: ContextUsage; abort?: () => void; isIdle?: () => boolean } = {},
+	overrides: {
+		sessionManager?: SessionManager;
+		usage?: ContextUsage;
+		abort?: () => void;
+		isIdle?: () => boolean;
+		model?: ExtensionContext["model"];
+		modelRegistry?: ExtensionContext["modelRegistry"];
+	} = {},
 ) {
 	return createCommandContext(ctxBase(notifications, overrides));
 }
@@ -531,6 +548,66 @@ testWithDir("E busy invalid toggle reports the issue without queueing", async ({
 	expect(toggleEntries(pi)).toStrictEqual([]);
 });
 
+testWithDir("E streaming invalid toggle with model selection reports the issue", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "streaming-mixed", 'readonly: "yes"\nthinking: low');
+	const { pi, ctx, notifications } = await startedFrontmatterHost();
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("streaming-mixed", filePath)]);
+	const result = await inputHandler({ text: "/streaming-mixed", source: "interactive", streamingBehavior: "steer" }, ctx);
+	expect(result).toStrictEqual({ action: "handled" });
+	expectIssueReport(
+		pi,
+		notifications,
+		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
+		`Frontmatter ignored for \`/streaming-mixed\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
+	);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(issueEntries(pi)).toHaveLength(1);
+	expect(toggleEntries(pi)).toStrictEqual([]);
+});
+
+testWithDir("E failed model preflight reports the toggle issue without queueing", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "bad-model", 'readonly: "yes"\nmodel: nope/missing');
+	const { pi, notifications } = await startedFrontmatterHost();
+	const modelCtx = makeCtx(notifications, {
+		model: testModel({ provider: "openai", id: "gpt-current", input: [], reasoning: false }),
+		modelRegistry: createModelRegistry({ find: () => undefined, hasConfiguredAuth: () => false }),
+	});
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("bad-model", filePath)]);
+	const result = await inputHandler({ text: "/bad-model", source: "interactive" }, modelCtx);
+	expect(result).toStrictEqual({ action: "handled" });
+	expectIssueReport(
+		pi,
+		notifications,
+		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
+		`Frontmatter ignored for \`/bad-model\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
+	);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), modelCtx);
+	expect(issueEntries(pi)).toHaveLength(1);
+	expect(toggleEntries(pi)).toStrictEqual([]);
+});
+
+testWithDir("E busy mixed invalid and valid toggles report once and queue nothing", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "busy-mixed", 'readonly: "yes"\ntesttoggle: false');
+	const { pi, notifications } = await startedFrontmatterHost();
+	const busyCtx = makeCtx(notifications, { isIdle: () => false });
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("busy-mixed", filePath)]);
+	const result = await inputHandler({ text: "/busy-mixed", source: "interactive" }, busyCtx);
+	// Pi rejects busy input without streamingBehavior; the extension only reports and must not queue.
+	expect(result).toStrictEqual({ action: "continue" });
+	expectIssueReport(
+		pi,
+		notifications,
+		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
+		`Frontmatter ignored for \`/busy-mixed\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
+	);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
+	expect(issueEntries(pi)).toHaveLength(1);
+	expect(toggleEntries(pi)).toStrictEqual([]);
+});
+
 testWithDir("E streaming malformed frontmatter reports the issue without queueing", async ({ dir }) => {
 	const filePath = await writeTogglePrompt(dir, "streaming-malformed", "readonly: [");
 	const { pi, ctx, notifications } = await startedFrontmatterHost();
@@ -582,6 +659,26 @@ testWithDir("E unchanged frontmatter toggles append nothing and stay silent", as
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
 	expect(toggleEntries(pi)).toStrictEqual([]);
 	expect(notifications).toHaveLength(0);
+});
+
+testWithDir("E unchanged first intent resolves its feature and the drain continues", async ({ dir }) => {
+	const stillOffPath = await writeTogglePrompt(dir, "still-off", "readonly: false");
+	const switchPath = await writeTogglePrompt(dir, "switch", "readonly: true\ntesttoggle: false");
+	const { pi, ctx } = await startedFrontmatterHost();
+	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
+	pi.setCommands([makePromptCommand("still-off", stillOffPath), makePromptCommand("switch", switchPath)]);
+	await inputHandler({ text: "/still-off", source: "interactive" }, ctx);
+	await inputHandler({ text: "/switch", source: "interactive" }, ctx);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	// The unchanged readonly:false resolves readonly for this drain, so the later
+	// readonly:true is discarded; the other feature still applies and nudges.
+	expect(toggleEntries(pi)).toStrictEqual([{ customType: "pi-schematic-testtoggle", data: { enabled: false } }]);
+	const first = await contextMessages(pi, { getContextUsage: () => undefined });
+	expect(toggleNudgeTypes(first)).toStrictEqual(["pi-schematic-testtoggle-nudge"]);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
+	expect(toggleEntries(pi)).toStrictEqual([{ customType: "pi-schematic-testtoggle", data: { enabled: false } }]);
+	const second = await contextMessages(pi, { getContextUsage: () => undefined });
+	expect(toggleNudgeTypes(second)).toStrictEqual([]);
 });
 
 testWithDir("E queued bad file is discarded once and the good queued toggle applies", async ({ dir }) => {
@@ -645,6 +742,72 @@ test("F lost successor spends then rearms nudges for both features", async () =>
 	await emitAll(pi, "agent_settled", { type: "agent_settled", aborted: true }, ctx);
 	const rearmed = await contextMessages(pi, ctx);
 	expect(toggleNudgeTypes(rearmed)).toStrictEqual(["pi-schematic-readonly-nudge", "pi-schematic-testtoggle-nudge"]);
+	const following = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(following)).toStrictEqual([]);
+});
+
+test("F successful successor nudges the inverse feature exactly once", async () => {
+	const pi = await makeHost({ "pi-schematic": { readonly: false, testtoggle: false } });
+	const notifications: RecordedNotification[] = [];
+	const ctx = createToolContext(ctxBase(notifications, { usage: ELIGIBLE_USAGE }));
+	await startSession(pi, ctx);
+	// Spend the rehydration nudge so only handoff completion can arm the next one.
+	await contextMessages(pi, ctx);
+
+	await getTool(pi, "handoff").execute("call-1", { nextInstruction: "finish the report", context: "mid-task" }, undefined, undefined, ctx);
+	const drafts = boundaryDrafts(await callHandlers(pi, "turn_end", turnEndEvent({ toolResults: [handoffToolResult("call-1")] }), ctx));
+	const branch = drafts.map((draft, index) => ({
+		...draft,
+		id: `entry-${index}`,
+		parentId: index === 0 ? null : `entry-${index - 1}`,
+		timestamp: "2026-01-01T00:00:00.000Z",
+	}));
+	await emitAll(
+		pi,
+		"turn_start",
+		{ type: "turn_start", turnIndex: 1, timestamp: 0 },
+		{
+			hasUI: false,
+			getContextUsage: () => null,
+			sessionManager: { getBranch: () => branch },
+		},
+	);
+
+	const successor = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(successor)).toStrictEqual(["pi-schematic-testtoggle-nudge"]);
+	const following = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(following)).toStrictEqual([]);
+});
+
+test("F lost successor preserves a pre-queued manual nudge in a no-rehydrate state", async () => {
+	const sessionManager = SessionManager.inMemory(process.cwd());
+	const pi = await makeHost({ "pi-schematic": { readonly: false, testtoggle: false } });
+	const notifications: RecordedNotification[] = [];
+	const abort = vi.fn();
+	const ctx = createToolContext(ctxBase(notifications, { sessionManager, usage: ELIGIBLE_USAGE, abort }));
+	await startSession(pi, ctx);
+	// Spend the rehydration nudge; the manual toggle below then puts testtoggle in
+	// its no-rehydrate state (enabled) while arming its nudge as pending.
+	await contextMessages(pi, ctx);
+	await getCommand(pi, "testtoggle-toggle").handler("", makeCtx(notifications));
+
+	await getTool(pi, "handoff").execute("call-1", { nextInstruction: "finish the report", context: "mid-task" }, undefined, undefined, ctx);
+	const drafts = boundaryDrafts(await callHandlers(pi, "turn_end", turnEndEvent({ toolResults: [handoffToolResult("call-1")] }), ctx));
+	const cut = drafts.find((draft) => draft.type === "compaction");
+	assertPresent(cut, "the boundary drafts carry the cut");
+	assertString(cut.summary);
+	const details = recordOf(cut.details, "the cut draft details");
+	assertString(details.handoffId);
+	sessionManager.appendCompaction(cut.summary, null, 0, { handoff: true, handoffId: details.handoffId });
+
+	await emitAll(pi, "turn_start", { type: "turn_start", turnIndex: 1, timestamp: 0 }, ctx);
+	expect(abort).toHaveBeenCalledTimes(1);
+	const abortedTurn = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(abortedTurn)).toStrictEqual(["pi-schematic-testtoggle-nudge"]);
+
+	await emitAll(pi, "agent_settled", { type: "agent_settled", aborted: true }, ctx);
+	const rearmed = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(rearmed)).toStrictEqual(["pi-schematic-testtoggle-nudge"]);
 	const following = await contextMessages(pi, ctx);
 	expect(toggleNudgeTypes(following)).toStrictEqual([]);
 });

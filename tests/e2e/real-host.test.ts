@@ -72,11 +72,14 @@ async function handoffCommand(host: RealHost, direction: string, args: ScriptedC
 	await host.turn(`/handoff ${direction}`, runs);
 }
 
+const BUSY_PROMPT_ERROR = "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.";
+
 /** Arm a bash hold on a readonly host and start it; release settles the run and runs an ordinary prompt. */
 async function busyHold(host: RealHost): Promise<() => Promise<void>> {
 	await host.command("/readonly");
 	const releasePath = join(host.projectDir, "release");
-	const hold = `const fs=require("fs");while(!fs.existsSync(${JSON.stringify(releasePath)}))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);`;
+	// Finite deadline: a failed assertion must not leave the held run waiting forever.
+	const hold = `const fs=require("fs");const deadline=Date.now()+${REAL_HOST_TEST_TIMEOUT_MS};while(!fs.existsSync(${JSON.stringify(releasePath)})){if(Date.now()>deadline)process.exit(2);Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);}`;
 	await host.arm([{ name: "bash", arguments: { command: `${quoteShellArgument(process.execPath)} -e ${quoteShellArgument(hold)}` } }]);
 	const mark = host.events.length;
 	expect(await host.client.prompt("go")).toBe("started");
@@ -821,11 +824,11 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 			t,
 			async (host) => {
 				const release = await busyHold(host);
-				expect(await host.client.prompt("/disallow")).toBe("handled");
-				await release();
-				expect(host.notifications.map((n) => n.message).filter((m) => m.includes("/disallow"))).toStrictEqual([
-					"Cannot execute `/disallow` while the agent is busy: readonly frontmatter requires an idle agent.",
-				]);
+				try {
+					await expect(host.client.prompt("/disallow")).rejects.toThrow(BUSY_PROMPT_ERROR);
+				} finally {
+					await release();
+				}
 				const { entries } = await host.entries();
 				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(
 					false,
@@ -840,11 +843,11 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 			t,
 			async (host) => {
 				const release = await busyHold(host);
-				expect(await host.client.prompt("/disallow")).toBe("handled");
-				await release();
-				expect(host.notifications.map((n) => n.message).filter((m) => m.includes("/disallow"))).toStrictEqual([
-					"Cannot execute `/disallow` while the agent is busy: readonly frontmatter requires an idle agent.",
-				]);
+				try {
+					await expect(host.client.prompt("/disallow")).rejects.toThrow(BUSY_PROMPT_ERROR);
+				} finally {
+					await release();
+				}
 				const { entries } = await host.entries();
 				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(
 					false,
@@ -860,14 +863,15 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 			t,
 			async (host) => {
 				const release = await busyHold(host);
-				await expect(host.client.prompt("/disallow")).rejects.toThrow(
-					"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
-				);
-				const templatePath = join(host.projectDir, "..", "agent", "prompts", "disallow.md");
-				writeFileSync(templatePath, '---\nreadonly: false\ndescription: "t"\n---\n\nGo.\n');
-				// A distinct mtime forces the frontmatter cache to re-read the later-valid template.
-				utimesSync(templatePath, new Date(0), new Date(4_102_444_800_000));
-				await release();
+				try {
+					await expect(host.client.prompt("/disallow")).rejects.toThrow(BUSY_PROMPT_ERROR);
+					const templatePath = join(host.projectDir, "..", "agent", "prompts", "disallow.md");
+					writeFileSync(templatePath, '---\nreadonly: false\ndescription: "t"\n---\n\nGo.\n');
+					// A distinct mtime forces the frontmatter cache to re-read the later-valid template.
+					utimesSync(templatePath, new Date(0), new Date(4_102_444_800_000));
+				} finally {
+					await release();
+				}
 				const { entries } = await host.entries();
 				expect(entries.some((e) => e.type === "custom" && e.customType === "pi-schematic-readonly" && JSON.stringify(e.data).includes('"enabled":false'))).toBe(
 					false,
