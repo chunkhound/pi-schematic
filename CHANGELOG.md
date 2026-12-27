@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Shared toggle infrastructure** — readonly now runs on a generic toggle lifecycle; its command, shortcut and flag behavior are unchanged. One frontmatter behavior changes: a queued batch applies the first intent per toggle and discards later same-toggle intents in that batch. Persisted frontmatter diagnostics change form: an invalid readonly value is now recorded as `invalid-toggle-value` with `featureId: "readonly"` instead of `invalid-readonly-value`. New sessions also honor `"pi-schematic": {"readonly": false}` in `settings.json`, with precedence branch entry > flag > settings > default. Invalid `pi-schematic` settings are ignored after one warning.
+- **Shared toggle infrastructure** — readonly now runs on a generic toggle lifecycle; its command, shortcut and flag behavior are unchanged. One frontmatter behavior changes: a queued batch applies the first intent per toggle and discards later same-toggle intents in that batch. Persisted frontmatter diagnostics change form: an invalid readonly value is now recorded as `invalid-toggle-value` with `featureId: "readonly"` instead of `invalid-readonly-value`. New sessions also honor `"pi-schematic": {"readonly": false}` in `settings.json`, with precedence branch entry > flag > settings > default. Invalid `pi-schematic` settings are ignored, with a warning shown at most once per session when the settings fallback is consulted in a UI session.
 
 ## [0.7.1] - 2026-11-08
 
