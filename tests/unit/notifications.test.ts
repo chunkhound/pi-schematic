@@ -42,6 +42,7 @@ import {
 	buildModelFrontmatterSetModelErrorNotification,
 	buildModelFrontmatterAuthErrorNotification,
 	buildStreamingModelSelectionBlockedNotification,
+	buildToggleFrontmatterBlockedNotification,
 	buildReadonlyBashBlockReason,
 	buildReadonlyFrontmatterNotification,
 	buildReadonlyPackageManagerBlockReason,
@@ -228,6 +229,12 @@ test("buildModelFrontmatterAuthErrorNotification includes model and command ref"
 test("streaming model-selection notification explains the idle-agent requirement", () => {
 	expect(buildStreamingModelSelectionBlockedNotification("/review")).toBe(
 		"Cannot execute `/review` during streaming: model-selection frontmatter requires an idle agent.",
+	);
+});
+
+test("streaming toggle notification names the driving frontmatter key", () => {
+	expect(buildToggleFrontmatterBlockedNotification("/review", "testtoggle")).toBe(
+		"Cannot execute `/review` during streaming: testtoggle frontmatter requires an idle agent.",
 	);
 });
 
