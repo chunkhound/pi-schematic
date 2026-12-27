@@ -685,21 +685,21 @@ testWithDir("E unchanged first intent resolves its feature and the drain continu
 	expect(toggleNudgeTypes(second)).toStrictEqual([]);
 });
 
-testWithDir("E queued bad file is discarded once and the good queued toggle applies", async ({ dir }) => {
+testWithDir("E each queued bad file is reported once, discarded, and the good queued toggle applies", async ({ dir }) => {
 	const badPath = await writeTogglePrompt(dir, "bad-toggle", 'readonly: "yes"');
 	const goodPath = await writeTogglePrompt(dir, "good-toggle", "testtoggle: false");
 	const { pi, ctx } = await startedFrontmatterHost();
 	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
 	pi.setCommands([makePromptCommand("bad-toggle", badPath), makePromptCommand("good-toggle", goodPath)]);
 	await inputHandler({ text: "/bad-toggle", source: "interactive" }, ctx);
-	// Same invalid file queued again in the same drain: reported once per drain.
+	// Same invalid file queued again: reported again for this queued command, then discarded.
 	await inputHandler({ text: "/bad-toggle", source: "interactive" }, ctx);
 	await inputHandler({ text: "/good-toggle", source: "interactive" }, ctx);
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
-	expect(issueEntries(pi)).toHaveLength(1);
+	expect(issueEntries(pi)).toHaveLength(2);
 	expect(toggleEntries(pi)).toStrictEqual([{ customType: "pi-schematic-testtoggle", data: { enabled: false } }]);
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
-	expect(issueEntries(pi)).toHaveLength(1);
+	expect(issueEntries(pi)).toHaveLength(2);
 });
 
 // ── F. Lost-successor rearm for both features ──────────────────────

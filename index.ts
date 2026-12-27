@@ -228,15 +228,13 @@ function applyFeatureIntents(
 // names shadowed by non-prompts are excluded (frontmatter-cache.ts blockedNames/precedence).
 function drainToggleIntents(state: SchematicState, ctx: ExtensionContext, pi: ExtensionAPI, features: readonly ToggleFeature[]): void {
 	const resolved = new Set<string>();
-	const reportedIssueFiles = new Set<string>();
 	while (state.pendingToggleCommands.length > 0) {
 		const pendingCommand = state.pendingToggleCommands.shift();
 		if (!pendingCommand) {
 			return;
 		}
 		const issue = pendingCommand.type === "skill" ? cacheLookupSkillIssue(state, pendingCommand.name) : cacheLookupCommandIssue(state, pendingCommand.name);
-		if (issue && isToggleFrontmatterIssue(issue) && !reportedIssueFiles.has(issue.filePath)) {
-			reportedIssueFiles.add(issue.filePath);
+		if (issue && isToggleFrontmatterIssue(issue)) {
 			recordFrontmatterIssue(ctx, pi, pendingCommand, issue, features);
 		}
 		applyFeatureIntents(state, ctx, pi, pendingCommand, resolved, features);
