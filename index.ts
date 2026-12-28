@@ -159,7 +159,7 @@ function recordFrontmatterIssue(
 	pi: ExtensionAPI,
 	command: PendingCommand,
 	issue: FrontmatterIssue,
-	features: readonly ToggleFeature[] = toggleFeatures,
+	features: readonly ToggleFeature[],
 ): void {
 	pi.appendEntry("pi-schematic-frontmatter-issue", { name: command.name, type: command.type, issue });
 	if (ctx.hasUI) {
@@ -250,13 +250,14 @@ async function preflightModelSelection(
 	ctx: ExtensionContext,
 	pi: ExtensionAPI,
 	pending: PendingCommand,
+	features: readonly ToggleFeature[],
 	selection = resolveModelSelection(state, pending),
 ): Promise<boolean> {
 	if (!ctx.hasUI || !ctx.model) {
 		return false;
 	}
 	if (selection.issue && !isToggleFrontmatterIssue(selection.issue)) {
-		recordFrontmatterIssue(ctx, pi, pending, selection.issue);
+		recordFrontmatterIssue(ctx, pi, pending, selection.issue, features);
 	}
 	const commandRef = formatCommandRef(pending);
 	if (selection.model !== null) {
@@ -581,10 +582,10 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 	const state: SchematicState = createState();
 
 	// ── Register all tools ──────────────────────────────────────────
-	registerNotebookTools(pi, state);
+	registerNotebookTools(pi, state, features);
 	registerNotebookTopicTool(pi, state);
 	registerHandoffTool(pi, state);
-	registerSpawnTool(pi, state);
+	registerSpawnTool(pi, state, features);
 
 	// ── Register event handlers ─────────────────────────────────────
 	// Handoff boundary first. Its failure path resets toolCalled before the
@@ -705,7 +706,7 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		if (blockStreamingFrontmatter(ctx, state, pending, selection, event.streamingBehavior, features)) {
 			return { action: "handled" };
 		}
-		if (await preflightModelSelection(state, ctx, pi, pending, selection)) {
+		if (await preflightModelSelection(state, ctx, pi, pending, features, selection)) {
 			return { action: "handled" };
 		}
 

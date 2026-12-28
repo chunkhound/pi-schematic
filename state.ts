@@ -9,7 +9,6 @@ import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import type { ModelGroupsBootValidation, ResolvedModelGroup } from "./model-groups/types.js";
 import type { FrontmatterEntry, FrontmatterIssue } from "./frontmatter-cache.js";
 import type { NotebookTopicBoundaryHint } from "./notebook/topic.js";
-import { toggleFeatures } from "./toggle/registry.js";
 import type { ToggleFeature } from "./toggle/feature.js";
 
 /** A handoff accepted by the tool, kept until its turn_end boundary is confirmed or failed. */
@@ -253,7 +252,7 @@ export function createState(): SchematicState {
 }
 
 /** Reset all state. Used on /new or session reset. Toggle features default to their `defaultEnabled`. */
-export function resetState(state: SchematicState, features: readonly ToggleFeature[] = toggleFeatures): void {
+export function resetState(state: SchematicState, features: readonly ToggleFeature[]): void {
 	state.childSessionEpoch++;
 	state.notebookPages.clear();
 	state.clippedPages.clear();

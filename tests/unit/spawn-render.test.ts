@@ -27,6 +27,7 @@ import {
 } from "./helpers.js";
 import { createTestHost, getToolRenderResult, type ToolRenderResult } from "./test-host.js";
 import { createTestHarness, type TestHarness } from "../test-utils.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 let h: TestHarness;
 
@@ -34,7 +35,7 @@ type SpawnRenderedResult = Parameters<ToolRenderResult>[0];
 
 async function makeChildSpawnTool(state: SchematicState) {
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 	return { renderResult: getToolRenderResult(pi, "spawn") };
 }

@@ -41,7 +41,6 @@ import {
 } from "./format.js";
 import { HANDOFF_TOOL_NAME } from "./tool.js";
 import { settleExhaustsHandoffBudget } from "../watchdog.js";
-import { toggleFeatures } from "../toggle/registry.js";
 import type { ToggleFeature } from "../toggle/feature.js";
 
 /**
@@ -306,7 +305,7 @@ function declineReason(event: TurnEndEvent, ctx: ExtensionContext, staged: Stage
  * `toolCalled`) and before index.ts's readonly tool_call handler (a handoff
  * refusal wins over a readonly block).
  */
-export function registerHandoffBoundary(pi: ExtensionAPI, state: SchematicState, features: readonly ToggleFeature[] = toggleFeatures): void {
+export function registerHandoffBoundary(pi: ExtensionAPI, state: SchematicState, features: readonly ToggleFeature[]): void {
 	pi.on("message_end", (event) => {
 		if (event.message.role !== "assistant") {
 			return;

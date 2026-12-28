@@ -43,6 +43,7 @@ import {
 } from "./helpers.js";
 import { createTestHost, getTool, getToolRenderCall, getToolRenderResult, type TestPI } from "./test-host.js";
 import { createTestHarness, type TestHarness } from "../test-utils.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 let h: TestHarness;
 
@@ -231,7 +232,7 @@ function schemaDescription(schema: TSchema): string {
 
 async function makeChildSpawnTool(state: SchematicState) {
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 	return { renderResult: getToolRenderResult(pi, "spawn") };
 }
@@ -262,6 +263,7 @@ async function executeWithFailingCleanup(primaryFailure: unknown, cleanupFailure
 			pi,
 			spawnContext({ model: { id: "mock-model" }, cwd: "/tmp", notify }),
 			state,
+			toggleFeatures,
 			{ prompt: "Do the task" },
 			undefined,
 			undefined,
@@ -284,7 +286,7 @@ test("spawn execute passes broad active registered tool formula to child session
 	let seenConfig: CreateAgentSessionOptions | undefined;
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, (config) => {
+			registerSpawnTool(api, state, toggleFeatures, (config) => {
 				seenConfig = config;
 				return Promise.resolve(sessionResult(mockSessionFactory({ prompt: () => Promise.resolve() })));
 			});
@@ -324,7 +326,7 @@ test("spawn forwards requested thinking and reports the session effective thinki
 	let seenConfig: CreateAgentSessionOptions | undefined;
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, (config) => {
+			registerSpawnTool(api, state, toggleFeatures, (config) => {
 				seenConfig = config;
 				return Promise.resolve(sessionResult(mockSessionFactory({ thinkingLevel: "off", prompt: () => Promise.resolve() })));
 			});
@@ -362,7 +364,7 @@ test("spawn execute composes Model Group routing with readonly child guards", as
 	let seenPrompt = "";
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, (config) => {
+			registerSpawnTool(api, state, toggleFeatures, (config) => {
 				seenConfig = config;
 				return Promise.resolve(
 					sessionResult(
@@ -423,6 +425,7 @@ test("readonly child without a bash tool gets the no-shell summary and no bash r
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					prompt: (p?: string) => {
 						seenPrompt = p ?? "";
@@ -468,7 +471,7 @@ test("spawn routes capability requirements to capable members via random selecti
 	const seenModels: string[] = [];
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, (config) => {
+			registerSpawnTool(api, state, toggleFeatures, (config) => {
 				assertPresent(config?.model);
 				seenModels.push(config.model.id);
 				return Promise.resolve(sessionResult(mockSessionFactory({ prompt: () => Promise.resolve() })));
@@ -525,6 +528,7 @@ test("spawn injects a capability ceiling notice for a routed group with image di
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					prompt: (p?: string) => {
 						seenPrompt = p ?? "";
@@ -570,6 +574,7 @@ test("spawn injects descriptor-provided scalar capability ceilings", async () =>
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					prompt: (prompt?: string) => {
 						seenPrompt = prompt ?? "";
@@ -607,6 +612,7 @@ test("spawn execute builds prompt with notebook pages and task", async () => {
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					prompt: (p?: string) => {
 						seenPrompt = p ?? "";
@@ -643,6 +649,7 @@ test("spawn emits no capability notice when the routed group has no explicit ove
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					prompt: (p?: string) => {
 						seenPrompt = p ?? "";
@@ -669,7 +676,7 @@ test("spawn emits no capability notice when the routed group has no explicit ove
 
 test("child tool names inherit active registered builtins and exclude recursive controls", async () => {
 	const state = createState();
-	const childTools = createChildTools(await createTestHost(), state);
+	const childTools = createChildTools(await createTestHost(), state, toggleFeatures);
 	expect(childTools.map((t) => t.name)).not.toContain("spawn");
 	const childToolNames = buildChildToolNames(["read", "bash", "spawn", "handoff", "future_tool"], childTools, [
 		toolInfo("read", "builtin"),
@@ -686,7 +693,7 @@ test("child tool names inherit active registered builtins and exclude recursive 
 
 test("child tool names inherit active registered MCP extension tools", async () => {
 	const state = createState();
-	const childTools = createChildTools(await createTestHost(), state);
+	const childTools = createChildTools(await createTestHost(), state, toggleFeatures);
 	const toolNames = buildChildToolNames(["read", "chunkhound_code_research", "mcp_status"], childTools, [
 		toolInfo("read", "builtin"),
 		toolInfo("chunkhound_code_research", "extension"),
@@ -698,7 +705,7 @@ test("child tool names inherit active registered MCP extension tools", async () 
 
 test("child tool names inherit active registered project package and local extension tools", async () => {
 	const state = createState();
-	const childTools = createChildTools(await createTestHost(), state);
+	const childTools = createChildTools(await createTestHost(), state, toggleFeatures);
 	const toolNames = buildChildToolNames(["project_search", "package_lint", "local_helper"], childTools, [
 		toolInfo("project_search", "project"),
 		toolInfo("package_lint", "package"),
@@ -711,7 +718,7 @@ test("child tool names inherit active registered project package and local exten
 
 test("child tool names exclude inactive registered and active phantom tools", async () => {
 	const state = createState();
-	const childTools = createChildTools(await createTestHost(), state);
+	const childTools = createChildTools(await createTestHost(), state, toggleFeatures);
 	const toolNames = buildChildToolNames(["read", "active_phantom"], childTools, [toolInfo("read", "builtin"), toolInfo("inactive_registered", "extension")]);
 	expect(toolNames).toContain("read");
 	expect(toolNames).not.toContain("inactive_registered");
@@ -776,7 +783,7 @@ test("spawn renderResult falls back to static text when no live session is store
 	const state = createState();
 
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 
 	const result = getToolRenderResult(pi, "spawn")(
@@ -798,7 +805,7 @@ test("spawn renderResult distinguishes aborted and error outcomes", async () => 
 	const state = createState();
 
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 
 	const aborted = getToolRenderResult(pi, "spawn")(
@@ -837,6 +844,7 @@ test("spawn execute derives result stats from the child entries", async () => {
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					prompt: () => Promise.resolve(),
 					getEntries: () => [
@@ -904,7 +912,7 @@ async function executeWithEntries(getEntries: () => SessionEntry[], opts: Parame
 	const state = createState();
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, mockFactoryWith({ prompt: () => Promise.resolve(), getEntries, ...opts }));
+			registerSpawnTool(api, state, toggleFeatures, mockFactoryWith({ prompt: () => Promise.resolve(), getEntries, ...opts }));
 		},
 		{ activeTools: ["read", "bash", "spawn"] },
 	);
@@ -1247,6 +1255,7 @@ test("aborted spawn returns the partial child usage", async () => {
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					prompt: async () => {
 						promptStarted();
@@ -1382,6 +1391,7 @@ test("a failed child abort during the prompt is reported through the UI notice",
 			},
 		}),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task" },
 		controller.signal,
 		undefined,
@@ -1451,6 +1461,7 @@ async function hostWithFailedUsage(opts: NonNullable<Parameters<typeof mockSessi
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					...opts,
 					getEntries: () => {
@@ -1526,7 +1537,7 @@ test("a spawn invalidated by a reset after its prompt started returns an error r
 		},
 	});
 	resetInPrompt.run = () => {
-		resetState(host.state);
+		resetState(host.state, toggleFeatures);
 	};
 
 	expect(await host.execute("spawn-reset-mid-run")).toStrictEqual(failedSpawnResult("Spawn invalidated by reset."));
@@ -1775,6 +1786,7 @@ test("a prompt pre-check failure resolves with zero usage before an agent run st
 			pi,
 			spawnContext({ model: { id: "mock-model" }, cwd: "/tmp" }),
 			state,
+			toggleFeatures,
 			{ prompt: "Do the task" },
 			undefined,
 			undefined,
@@ -1818,6 +1830,7 @@ test("spawn execute clears childSessions after successful completion when unrend
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					prompt: () => Promise.resolve(),
 				}),
@@ -1855,6 +1868,7 @@ test("a rejecting child session factory rejects spawn before a session exists", 
 			pi,
 			spawnContext({ model: { id: "mock-model" }, cwd: "/tmp" }),
 			state,
+			toggleFeatures,
 			{ prompt: "Do the task" },
 			undefined,
 			undefined,
@@ -1893,6 +1907,7 @@ test("executeSpawn propagates unusable-group errors before creating child work",
 				},
 			}),
 			state,
+			toggleFeatures,
 			{ prompt: "Do the task", group: "broken" },
 			undefined,
 			undefined,
@@ -1941,6 +1956,7 @@ test("executeSpawn propagates missing modalities before creating child work", as
 				modelRegistry: { find: (_provider, id) => spawnModel({ provider: "openai", id, input: ["text"], reasoning: false }), hasConfiguredAuth: () => true },
 			}),
 			state,
+			toggleFeatures,
 			{ prompt: "Do the task", group: "text-only", constraints: { modalities: { required: ["image"] } } },
 			undefined,
 			undefined,
@@ -1975,6 +1991,7 @@ test("executeSpawn rejects unknown requirements before factory or session public
 				modelRegistry: { find: () => undefined, hasConfiguredAuth: () => false },
 			}),
 			state,
+			toggleFeatures,
 			{ prompt: "Do the task", constraints: { unknown: {} } },
 			undefined,
 			undefined,
@@ -2007,7 +2024,7 @@ test("registered spawn tool rejects missing modalities before creating child wor
 	);
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, sessionFactory);
+			registerSpawnTool(api, state, toggleFeatures, sessionFactory);
 		},
 		{ activeTools: ["read", "bash", "spawn"] },
 	);
@@ -2056,7 +2073,7 @@ test("registered spawn tool rejects injected scalar group and model requirements
 	];
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, sessionFactory, createConstraintRegistry([testMinContext]));
+			registerSpawnTool(api, state, toggleFeatures, sessionFactory, createConstraintRegistry([testMinContext]));
 		},
 		{ activeTools: ["spawn"] },
 	);
@@ -2092,7 +2109,7 @@ test("registered spawn tool rejects injected scalar group and model requirements
 
 test("registered spawn tool schema accepts injected scalar requirements", async () => {
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, createState(), undefined, createConstraintRegistry([testMinContext]));
+		registerSpawnTool(api, createState(), toggleFeatures, undefined, createConstraintRegistry([testMinContext]));
 	});
 	const schema = getTool(pi, "spawn").parameters;
 	expect(
@@ -2126,7 +2143,7 @@ test("spawn requirements validate the canonical envelope and keep its shape", ()
 test("spawn tool schema validates constraints via Value.Check", async () => {
 	const state = createState();
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 	const schema = getTool(pi, "spawn").parameters;
 	expect(Value.Check(schema, { prompt: "Do the task", constraints: { modalities: { required: ["text", "image"] } } }), "valid generic envelope accepted").toBe(
@@ -2147,7 +2164,7 @@ test("spawn tool schema validates constraints via Value.Check", async () => {
 
 test("spawn constraints description enumerates the registry keys (production)", async () => {
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, createState());
+		registerSpawnTool(api, createState(), toggleFeatures);
 	});
 	const constraintsDesc = schemaDescription(spawnConstraintsSchema(pi));
 	expect(constraintsDesc, "description names the production constraint key").toContain("Keys: modalities");
@@ -2155,7 +2172,7 @@ test("spawn constraints description enumerates the registry keys (production)", 
 
 test("spawn constraints description enumerates injected registry keys", async () => {
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, createState(), undefined, createConstraintRegistry([testMinContext]));
+		registerSpawnTool(api, createState(), toggleFeatures, undefined, createConstraintRegistry([testMinContext]));
 	});
 	const constraintsDesc = schemaDescription(spawnConstraintsSchema(pi));
 	expect(constraintsDesc, "description names the injected registry's constraint key").toContain("Keys: testMinContext");
@@ -2175,7 +2192,7 @@ test("executeSpawn forwards inherited constraints to routing and succeeds when s
 	const sessionFactory = vi.fn(() => Promise.resolve(sessionResult(session)));
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, sessionFactory);
+			registerSpawnTool(api, state, toggleFeatures, sessionFactory);
 		},
 		{ activeTools: ["read", "spawn"] },
 	);
@@ -2188,6 +2205,7 @@ test("executeSpawn forwards inherited constraints to routing and succeeds when s
 			modelRegistry: { find: (_p, id) => spawnModel({ provider: "openai", id, input: ["text", "image"], reasoning: false }), hasConfiguredAuth: () => true },
 		}),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task", constraints: { modalities: { required: ["text", "image"] } } },
 		undefined,
 		undefined,
@@ -2205,7 +2223,7 @@ test("spawn renderResult transfers session ownership out of shared state", async
 	state.childSessions.set("tool-call-1", session);
 
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 
 	const component = getToolRenderResult(pi, "spawn")(
@@ -2226,7 +2244,7 @@ test("spawn renderResult reuses lastComponent", async () => {
 	state.childSessions.set("tool-call-1", session);
 
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 
 	const first = getToolRenderResult(pi, "spawn")(
@@ -2298,7 +2316,7 @@ test("spawn execute aborts child session when signal fires during execution", as
 
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, mockFactory);
+			registerSpawnTool(api, state, toggleFeatures, mockFactory);
 		},
 		{ activeTools: ["read", "bash", "spawn"] },
 	);
@@ -2353,6 +2371,7 @@ test("a completed child error after parent cancellation is reported as aborted",
 		pi,
 		spawnContext({ model: { id: "mock-model" }, cwd: "/tmp" }),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task" },
 		controller.signal,
 		undefined,
@@ -2398,7 +2417,7 @@ test("spawn execute swallows prompt rejection when signal aborts mid-flight", as
 		);
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, mockFactory);
+			registerSpawnTool(api, state, toggleFeatures, mockFactory);
 		},
 		{ activeTools: ["read", "bash", "spawn"] },
 	);
@@ -2438,6 +2457,7 @@ test("a real prompt failure that races with a parent abort keeps its text under 
 			registerSpawnTool(
 				api,
 				state,
+				toggleFeatures,
 				mockFactoryWith({
 					prompt: async () => {
 						promptStarted();
@@ -2496,7 +2516,7 @@ test("spawn invalidation wins the abort and prompt-rejection race", async () => 
 	});
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, mockFactory);
+			registerSpawnTool(api, state, toggleFeatures, mockFactory);
 		},
 		{ activeTools: ["read", "bash", "spawn"] },
 	);
@@ -2511,7 +2531,7 @@ test("spawn invalidation wins the abort and prompt-rejection race", async () => 
 	);
 	await started;
 	controller.abort();
-	resetState(state);
+	resetState(state, toggleFeatures);
 	rejectPrompt(new Error("prompt rejected after abort and reset"));
 
 	assertErrorResult(await execution, "Spawn invalidated by reset.", EMPTY_CHILD_USAGE);
@@ -2545,7 +2565,7 @@ test("executeSpawn reports the invalidation and abort failure when abort rejects
 	});
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, mockFactory);
+			registerSpawnTool(api, state, toggleFeatures, mockFactory);
 		},
 		{ activeTools: ["read", "bash", "spawn"] },
 	);
@@ -2559,7 +2579,7 @@ test("executeSpawn reports the invalidation and abort failure when abort rejects
 		spawnContext({ model: { id: "mock-model" }, cwd: "/tmp" }),
 	);
 	await started;
-	resetState(state);
+	resetState(state, toggleFeatures);
 	rejectPrompt(new Error("prompt rejected"));
 
 	assertErrorResult(await execution, "Spawn invalidated by reset; child abort failed.", EMPTY_CHILD_USAGE);
@@ -2593,7 +2613,7 @@ test("reset before registration returns the invalidation and abort failure", asy
 
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, mockFactory);
+			registerSpawnTool(api, state, toggleFeatures, mockFactory);
 		},
 		{ activeTools: ["read", "bash", "spawn"] },
 	);
@@ -2608,7 +2628,7 @@ test("reset before registration returns the invalidation and abort failure", asy
 	);
 
 	// Reset while the factory is still producing the session
-	resetState(state);
+	resetState(state, toggleFeatures);
 	// Allow the factory to resolve — session is immediately stale
 	factoryReady.resolve();
 
@@ -2647,7 +2667,7 @@ test("reset during prompt reports a failed abort once through the UI", async () 
 	});
 	const pi = await createTestHost(
 		(api) => {
-			registerSpawnTool(api, state, mockFactory);
+			registerSpawnTool(api, state, toggleFeatures, mockFactory);
 		},
 		{ activeTools: ["read", "bash", "spawn"] },
 	);
@@ -2667,7 +2687,7 @@ test("reset during prompt reports a failed abort once through the UI", async () 
 		}),
 	);
 	await started;
-	resetState(state);
+	resetState(state, toggleFeatures);
 	rejectPrompt(new Error("prompt rejected"));
 
 	assertErrorResult(await execution, "Spawn invalidated by reset; child abort failed.", EMPTY_CHILD_USAGE);
@@ -2708,7 +2728,7 @@ test("a throwing notice for a failed reset abort does not emit an unhandled reje
 		});
 		const pi = await createTestHost(
 			(api) => {
-				registerSpawnTool(api, state, mockFactory);
+				registerSpawnTool(api, state, toggleFeatures, mockFactory);
 			},
 			{ activeTools: ["read", "bash", "spawn"] },
 		);
@@ -2722,7 +2742,7 @@ test("a throwing notice for a failed reset abort does not emit an unhandled reje
 			spawnContext({ model: { id: "mock-model" }, cwd: "/tmp", notify }),
 		);
 		await started;
-		resetState(state);
+		resetState(state, toggleFeatures);
 		rejectPrompt(new Error("prompt rejected"));
 
 		assertErrorResult(await execution, "Spawn invalidated by reset; child abort failed.", EMPTY_CHILD_USAGE);
@@ -2741,7 +2761,7 @@ test("spawn renderCall shows prompt preview and optional routing controls", asyn
 	const state = createState();
 
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 
 	const renderCall = getToolRenderCall(pi, "spawn");
@@ -2978,7 +2998,7 @@ test("concurrent spawn executions produce independent results", async () => {
 	};
 
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state, sharedFactory);
+		registerSpawnTool(api, state, toggleFeatures, sharedFactory);
 	});
 
 	const resultP1 = executeSpawnTool(pi, "spawn-A", { prompt: "task A" }, undefined, undefined, spawnContext({ model: { id: "mock" }, cwd: "/tmp" }));
@@ -3013,6 +3033,7 @@ test("executeSpawn detects stale session before session creation", async () => {
 		pi,
 		spawnContext({ model: { id: "mock-model" }, cwd: "/tmp" }),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task" },
 		undefined,
 		undefined,
@@ -3030,7 +3051,7 @@ test("executeSpawn detects stale session before session creation", async () => {
 	);
 
 	// Reset state while executeSpawn is awaiting the factory
-	resetState(state);
+	resetState(state, toggleFeatures);
 	// Now allow the factory to resolve — session should be immediately stale
 	resolveFactory({});
 
@@ -3053,10 +3074,11 @@ test("executeSpawn does not prompt when onUpdate synchronously resets the child 
 		pi,
 		spawnContext({ model: { id: "mock-model" }, cwd: "/tmp" }),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task" },
 		undefined,
 		() => {
-			resetState(state);
+			resetState(state, toggleFeatures);
 		},
 		"medium",
 		mockFactoryWith({
@@ -3088,6 +3110,7 @@ test("executeSpawn does not prompt when onUpdate synchronously aborts the signal
 		pi,
 		spawnContext({ model: { id: "mock-model" }, cwd: "/tmp" }),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task" },
 		controller.signal,
 		() => {
@@ -3130,6 +3153,7 @@ test("an abort during a running update notifies a failed child abort once", asyn
 			},
 		}),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task" },
 		controller.signal,
 		() => {
@@ -3168,10 +3192,11 @@ test("reset during a running update reports one failed abort", async () => {
 			},
 		}),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task" },
 		undefined,
 		() => {
-			resetState(state);
+			resetState(state, toggleFeatures);
 		},
 		"medium",
 		mockFactoryWith({
@@ -3208,6 +3233,7 @@ test("executeSpawn aborts stale child when resetState fires during prompt", asyn
 		pi,
 		spawnContext({ model: { id: "mock-model" }, cwd: "/tmp" }),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task" },
 		undefined,
 		undefined,
@@ -3232,7 +3258,7 @@ test("executeSpawn aborts stale child when resetState fires during prompt", asyn
 	// Wait for session to be created and prompt to start
 	await promptStartedPromise;
 	// Reset cleanup starts the shared abort, then prompt rejection reaches invalidation.
-	resetState(state);
+	resetState(state, toggleFeatures);
 
 	assertErrorResult(await executePromise, "Spawn invalidated by reset.", EMPTY_CHILD_USAGE);
 	expect(abort, "reset and invalidation share one abort").toHaveBeenCalledOnce();
@@ -3271,6 +3297,7 @@ test("executeSpawn suppresses a successful stale prompt that ignores reset abort
 		pi,
 		spawnContext({ model: { id: "mock-model" }, cwd: "/tmp" }),
 		state,
+		toggleFeatures,
 		{ prompt: "Do the task" },
 		undefined,
 		(update) => {
@@ -3281,7 +3308,7 @@ test("executeSpawn suppresses a successful stale prompt that ignores reset abort
 	);
 
 	await started;
-	resetState(state);
+	resetState(state, toggleFeatures);
 	resolvePrompt();
 
 	assertErrorResult(await execution, "Spawn invalidated by reset.", EMPTY_CHILD_USAGE);
@@ -3324,7 +3351,7 @@ test("resetState aborts and clears child session registries", () => {
 	const session = Object.assign(createSession([]), { abort });
 	state.childSessions.set("tool-call-1", session);
 	state.liveChildSessions.set("tool-call-1", session);
-	resetState(state);
+	resetState(state, toggleFeatures);
 	expect(abort).toHaveBeenCalledOnce();
 	expect(state.childSessions.size).toBe(0);
 	expect(state.liveChildSessions.size).toBe(0);
@@ -3348,7 +3375,7 @@ test("resetState aborts a claimed child session after render ownership transfer"
 	expect([...state.childSessions.keys()]).not.toContain("tool-call-1");
 	expect([...state.liveChildSessions.keys()]).toContain("tool-call-1");
 
-	resetState(state);
+	resetState(state, toggleFeatures);
 
 	expect(abort).toHaveBeenCalledOnce();
 	expect(state.childSessions.size).toBe(0);
@@ -3363,7 +3390,7 @@ test("abortAndClearChildSessions deduplicates sessions across both maps", () => 
 	state.childSessions.set("tc-1", mockSession);
 	state.liveChildSessions.set("tc-1", mockSession);
 
-	resetState(state);
+	resetState(state, toggleFeatures);
 
 	expect(abort).toHaveBeenCalledOnce();
 	expect(state.childSessions.size).toBe(0);
@@ -3375,7 +3402,7 @@ test("abortAndClearChildSessions deduplicates sessions across both maps", () => 
 test("spawn tool definitions include prompt hints when registered", async () => {
 	const state = createState();
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 
 	const spawnTool = getTool(pi, "spawn");
@@ -3391,7 +3418,7 @@ test("spawn tool definitions include prompt hints when registered", async () => 
 test("registerSpawnTool registers a tool with correct name and metadata", async () => {
 	const state = createState();
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 
 	const tool = getTool(pi, "spawn");
@@ -3467,8 +3494,17 @@ test("spawn abort before its prompt returns the failed abort and notifies the UI
 	const controller = new AbortController();
 	controller.abort(new Error("parent aborted"));
 
-	const result = await executeSpawn("spawn-abort-cleanup", pi, ctx, state, { prompt: "Do the task" }, controller.signal, undefined, "medium", () =>
-		Promise.resolve(sessionResult(session)),
+	const result = await executeSpawn(
+		"spawn-abort-cleanup",
+		pi,
+		ctx,
+		state,
+		toggleFeatures,
+		{ prompt: "Do the task" },
+		controller.signal,
+		undefined,
+		"medium",
+		() => Promise.resolve(sessionResult(session)),
 	);
 	expect(result.isError).toBe(true);
 	expect(result.details.outcome).toBe("aborted");

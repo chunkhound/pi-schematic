@@ -10,7 +10,6 @@ import { normalizeContextPercent } from "./handoff/eligibility.js";
 import { READONLY_HANDOFF_TRIGGER } from "./notifications.js";
 import type { SchematicState } from "./state.js";
 import { toggleStatusKey, type ToggleFeature } from "./toggle/feature.js";
-import { toggleFeatures } from "./toggle/registry.js";
 
 // ── TUI status / widget keys ─────────────────────────────────────────
 
@@ -36,7 +35,7 @@ export const STATUS_KEY_NOTEBOOK = "pi-schematic-notebook";
 export const STATUS_KEY_TOPIC = "pi-schematic-topic";
 
 /** Update TUI indicators: context usage, notebook count, topic, warning widget. */
-export function updateIndicators(ctx: ExtensionContext, state: SchematicState, features: readonly ToggleFeature[] = toggleFeatures): void {
+export function updateIndicators(ctx: ExtensionContext, state: SchematicState, features: readonly ToggleFeature[]): void {
 	if (!ctx.hasUI) {
 		return;
 	}

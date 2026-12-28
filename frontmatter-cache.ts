@@ -23,7 +23,6 @@ import { CONFIG_DIR_NAME, getAgentDir, parseFrontmatter } from "@earendil-works/
 import type { Skill, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { isThinkingLevel, THINKING_LEVELS } from "./thinking-levels.js";
-import { toggleFeatures } from "./toggle/registry.js";
 import type { ToggleFeature } from "./toggle/feature.js";
 
 export interface FrontmatterEntry {
@@ -80,9 +79,9 @@ function parseExplicitThinking(raw: unknown): ModelThinkingLevel | null {
 
 function readCacheEntry(
 	filePath: string,
-	previous?: FrontmatterEntry,
-	previousIssue?: FrontmatterIssue,
-	features: readonly ToggleFeature[] = toggleFeatures,
+	previous: FrontmatterEntry | undefined,
+	previousIssue: FrontmatterIssue | undefined,
+	features: readonly ToggleFeature[],
 ): CacheReadResult {
 	let st;
 	try {
@@ -220,7 +219,7 @@ export function cacheLookupCommandIssue(store: FrontmatterCache, name: string): 
  * Covers invalid toggle, `model-group`, `model`, `thinking`,
  * malformed YAML, and unreadable source files. Missing fields are normal no-ops.
  */
-export function formatFrontmatterIssue(commandRef: string, issue: FrontmatterIssue, features: readonly ToggleFeature[] = toggleFeatures): string {
+export function formatFrontmatterIssue(commandRef: string, issue: FrontmatterIssue, features: readonly ToggleFeature[]): string {
 	const detail =
 		issue.kind === "invalid-toggle-value"
 			? `\`${features.find((feature) => feature.id === issue.featureId)?.frontmatterKey ?? issue.featureId}\` frontmatter must be \`true\` or \`false\``
@@ -236,11 +235,7 @@ export function formatFrontmatterIssue(commandRef: string, issue: FrontmatterIss
 	return `Frontmatter ignored for \`${commandRef}\`: ${detail} at \`${issue.filePath}\`.`;
 }
 
-export function populateFromSkills(
-	store: FrontmatterCache,
-	skills: Pick<Skill, "name" | "filePath">[],
-	features: readonly ToggleFeature[] = toggleFeatures,
-): void {
+export function populateFromSkills(store: FrontmatterCache, skills: Pick<Skill, "name" | "filePath">[], features: readonly ToggleFeature[]): void {
 	const nextCache = new Map<string, FrontmatterEntry>();
 	const nextIssues = new Map<string, FrontmatterIssue>();
 	for (const skill of skills) {
@@ -252,11 +247,7 @@ export function populateFromSkills(
 }
 
 /** Populate skill frontmatter before command expansion from Pi's command registry. */
-export function populateSkillCacheFromResolvedCommands(
-	store: FrontmatterCache,
-	commands: SlashCommandInfo[],
-	features: readonly ToggleFeature[] = toggleFeatures,
-): void {
+export function populateSkillCacheFromResolvedCommands(store: FrontmatterCache, commands: SlashCommandInfo[], features: readonly ToggleFeature[]): void {
 	populateFromSkills(
 		store,
 		commands.flatMap((command) => {
@@ -313,7 +304,7 @@ export function populatePromptCacheFromResolvedCommandsAndDirs(
 	commands: SlashCommandInfo[],
 	cwd: string,
 	projectTrusted: boolean,
-	features: readonly ToggleFeature[] = toggleFeatures,
+	features: readonly ToggleFeature[],
 ): void {
 	const nextCache = new Map<string, FrontmatterEntry>();
 	const nextIssues = new Map<string, FrontmatterIssue>();

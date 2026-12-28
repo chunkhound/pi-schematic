@@ -29,6 +29,7 @@ import { registerSpawnTool } from "../../spawn/index.js";
 import { assertPresent, isRecord } from "../assertions.js";
 import { AGENT_DIR_ENV_KEY } from "../paths.js";
 import { createTestHost, getTool, loadTestKeybindings, type TestPI } from "./test-host.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 export const theme = createTheme({
 	fg: (_name: string, text: string) => text,
@@ -937,7 +938,7 @@ export default function(pi) {
 		}
 		const pi = await createTestHost(
 			(api) => {
-				registerSpawnTool(api, state);
+				registerSpawnTool(api, state, toggleFeatures);
 			},
 			{
 				toolSources: { agentic_e2e_probe: "project" },
@@ -958,7 +959,7 @@ export default function(pi) {
 			params.resetOnRunningUpdate === true
 				? (result: unknown) => {
 						updates.push(result);
-						resetState(state);
+						resetState(state, toggleFeatures);
 					}
 				: (result: unknown) => {
 						updates.push(result);

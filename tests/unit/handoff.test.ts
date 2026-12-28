@@ -62,6 +62,7 @@ import {
 	type HostEventResult,
 	type TestPI,
 } from "./test-host.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 /**
  * The successor turn must OPEN with the delivered instruction + context.
@@ -212,7 +213,7 @@ async function boundaryHost(
 	const pi = await createTestHost((api) => {
 		registerHandoffCommand(api, state);
 		registerHandoffTool(api, state);
-		registerHandoffBoundary(api, state);
+		registerHandoffBoundary(api, state, toggleFeatures);
 	});
 	return { state, pi };
 }
@@ -776,7 +777,7 @@ for (const { attemptsBefore, nudged, requestSurvives } of [
 		state.pendingRequestedHandoff = { toolCalled: false, enforcementAttempts: attemptsBefore, eligibleNudgeDelivered: nudged, nextInstruction: null };
 		const pi = await createTestHost((api) => {
 			registerHandoffTool(api, state);
-			registerHandoffBoundary(api, state);
+			registerHandoffBoundary(api, state, toggleFeatures);
 			registerWatchdog(api, state);
 		});
 		const { ctx, statuses, notifications } = makeCtx();

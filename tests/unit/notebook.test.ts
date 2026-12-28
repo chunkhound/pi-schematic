@@ -52,6 +52,7 @@ import {
 } from "./helpers.js";
 import { createBeforeAgentStartEvent, createTestHost, getCommand, getHandler, getHandlers, getHostRecords, getTool } from "./test-host.js";
 import type { TestPI } from "./test-host.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 type HostContext = ExtensionCommandContext & ExtensionToolContext;
 
@@ -457,7 +458,7 @@ test("session_start rehydrates the latest persisted notebook state through the f
 test("notebook tools add/get/list return stable contract details", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite, notebookRead, notebookIndex] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite, notebookRead, notebookIndex] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	const addResult = await notebookWrite.execute("1", { name: "entry-a", content: "first line\nsecond line" }, undefined, undefined, createToolContext());
 	expect(addResult.details).toStrictEqual({ entries: ["entry-a"], preview: "first line", truncation: null, clipped: false });
@@ -483,7 +484,7 @@ test("child notebook tools reject stale access after reset", async () => {
 	const state = createState();
 	state.notebookPages.set("entry-a", "alpha");
 	let stale = false;
-	const [notebookWrite, notebookRead, notebookIndex] = createNotebookToolDefinitions(pi, state, { isStale: () => stale });
+	const [notebookWrite, notebookRead, notebookIndex] = createNotebookToolDefinitions(pi, state, toggleFeatures, { isStale: () => stale });
 
 	stale = true;
 	await expect(notebookWrite.execute("1", { name: "entry-a", content: "alpha" }, undefined, undefined, createToolContext())).rejects.toThrow(
@@ -498,7 +499,7 @@ test("child notebook tools reject stale access after reset", async () => {
 test("child notebook_write succeeds while child session is fresh", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite] = createNotebookToolDefinitions(pi, state, { isStale: () => false });
+	const [notebookWrite] = createNotebookToolDefinitions(pi, state, toggleFeatures, { isStale: () => false });
 
 	const result = await notebookWrite.execute("1", { name: "entry-a", content: "alpha" }, undefined, undefined, createToolContext());
 	expect(result.details).toStrictEqual({ entries: ["entry-a"], preview: "alpha", truncation: null, clipped: false });
@@ -511,7 +512,7 @@ test("notebook_read reports not found with current page names", async () => {
 	const state = createState();
 	state.notebookPages.set("entry-a", "alpha");
 	state.notebookPages.set("entry-b", "beta");
-	const [, notebookRead] = createNotebookToolDefinitions(pi, state);
+	const [, notebookRead] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	const result = await notebookRead.execute("1", { name: "missing" }, undefined, undefined, createToolContext());
 	expect(result.details).toStrictEqual({ entries: ["entry-a", "entry-b"], found: false });
@@ -524,7 +525,7 @@ test("notebook_read reports not found with current page names", async () => {
 test("notebook tools show empty-state placeholders", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [, notebookRead, notebookIndex] = createNotebookToolDefinitions(pi, state);
+	const [, notebookRead, notebookIndex] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	const missing = await notebookRead.execute("1", { name: "missing" }, undefined, undefined, createToolContext());
 	expect(missing.details).toStrictEqual({ entries: [], found: false });
@@ -538,7 +539,7 @@ test("notebook tools show empty-state placeholders", async () => {
 test("notebook_write pushes onUpdate and refreshes UI indicators", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 	const record = { statuses: new Map<string, string | undefined>(), widgets: new Map<string, string[] | undefined>() };
 	const updates = recordUpdates();
 
@@ -559,7 +560,7 @@ test("notebook_write pushes onUpdate and refreshes UI indicators", async () => {
 test("notebook tool renderers expose stable call/result summaries", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite, notebookRead, notebookIndex] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite, notebookRead, notebookIndex] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	assertPresent(notebookWrite.renderCall, "notebook_write has a call renderer");
 	assertPresent(notebookWrite.renderResult, "notebook_write has a result renderer");
@@ -1338,7 +1339,7 @@ test("resetState clears epoch and the next notebook write starts a fresh generat
 	expect(appendedData(pi, 0).epoch).toBe(1);
 	expect(appendedData(pi, 1).epoch).toBe(1);
 
-	resetState(state);
+	resetState(state, toggleFeatures);
 	expect(state.epoch).toBe(0);
 
 	await saveNotebookPage(pi, state, "entry-c", "third");
@@ -1351,7 +1352,7 @@ test("resetState clears epoch and the next notebook write starts a fresh generat
 test("notebook tool definitions include prompt hints when withPromptHints is true", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const tools = createNotebookToolDefinitions(pi, state, { withPromptHints: true });
+	const tools = createNotebookToolDefinitions(pi, state, toggleFeatures, { withPromptHints: true });
 
 	// Structural invariants: every tool has a snippet, and all guidelines exist and are non-trivial
 	for (const tool of tools) {
@@ -1390,7 +1391,7 @@ test("notebook tool definitions include prompt hints when withPromptHints is tru
 test("notebook tool definitions omit prompt hints by default", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const tools = createNotebookToolDefinitions(pi, state);
+	const tools = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	for (const tool of tools) {
 		expect(tool.promptSnippet, `${tool.name} should not have promptSnippet by default`).toBeUndefined();
@@ -1578,7 +1579,7 @@ test("resetState clears the discard watermark for a fresh session", async () => 
 	reconstructNotebook(state, branchWith(pi, buildNotebookDiscardDrafts(state, ["page-a"]).drafts.slice(0, -1)));
 	expect(state.discardEpochWatermark).toBe(2);
 
-	resetState(state);
+	resetState(state, toggleFeatures);
 	expect(state.discardEpochWatermark, "/new must reset the watermark with the session").toBe(0);
 	expect(state.epoch).toBe(0);
 });
@@ -1633,7 +1634,7 @@ test("session_tree rehydrates notebook state branch-scoped: pages and epoch foll
 test("complete write exposes null truncation and false clipped", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	const saved = await saveNotebookPage(pi, state, "page", C);
 	expect(saved).toStrictEqual({ entries: ["page"], preview: "first", truncation: null, clipped: false });
@@ -1675,7 +1676,7 @@ test("byte overflow retains whole lines and reports bytes (ASCII + UTF-8)", asyn
 test("write final and update text report clipping without a badge", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	const updates = recordUpdates();
 	const result = await notebookWrite.execute("1", { name: "page", content: L(2001) }, undefined, updates.onUpdate, tuiContext({ hasUI: false }));
@@ -1692,7 +1693,7 @@ test("write final and update text report clipping without a badge", async () => 
 test("write final and update text report byte clipping", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	const updates = recordUpdates();
 	const result = await notebookWrite.execute("1", { name: "page", content: B }, undefined, updates.onUpdate, tuiContext({ hasUI: false }));
@@ -1708,7 +1709,7 @@ test("write final and update text report byte clipping", async () => {
 test("read appends a generic notice only for a flagged page", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite, notebookRead] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite, notebookRead] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	await notebookWrite.execute("1", { name: "page", content: L(2001) }, undefined, undefined, tuiContext({ hasUI: false }));
 	const clipped = await notebookRead.execute("2", { name: "page" }, undefined, undefined, createToolContext());
@@ -1727,7 +1728,7 @@ test("read appends a generic notice only for a flagged page", async () => {
 test("oversized first line rejects a new page without side effects", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite, , notebookIndex] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite, , notebookIndex] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 	const record = { statuses: new Map<string, string | undefined>(), widgets: new Map<string, string[] | undefined>() };
 
 	for (const content of [R, UR]) {
@@ -1755,7 +1756,7 @@ test("oversized first line rejects a new page without side effects", async () =>
 test("rejected overwrite preserves prior body and clipped flag", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [, notebookRead] = createNotebookToolDefinitions(pi, state);
+	const [, notebookRead] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	await saveNotebookPage(pi, state, "page", C);
 	const epochBefore = state.epoch;
@@ -1780,7 +1781,7 @@ test("rejected overwrite preserves prior body and clipped flag", async () => {
 test("blank first line plus oversized line rejects and preserves prior page state", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite, notebookRead] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite, notebookRead] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 	const record = { statuses: new Map<string, string | undefined>(), widgets: new Map<string, string[] | undefined>() };
 	const blankFirstLineOverflow = "\n" + "x".repeat(DEFAULT_MAX_BYTES + 1);
 
@@ -1824,7 +1825,7 @@ test("blank first line plus oversized line rejects and preserves prior page stat
 test("clipped flag survives fresh reconstruction without persisted quantities", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 	await notebookWrite.execute("1", { name: "page", content: L(2001) }, undefined, undefined, tuiContext({ hasUI: false }));
 
 	expect(Object.keys(appendedData(pi, 0)).sort()).toStrictEqual(["clipped", "content", "epoch", "name", "version"]);
@@ -1832,7 +1833,7 @@ test("clipped flag survives fresh reconstruction without persisted quantities", 
 
 	const restored = await rehydratePersistedNotebook(pi);
 	const restoredPi = await createTestHost();
-	const [, restoredRead] = createNotebookToolDefinitions(restoredPi, restored);
+	const [, restoredRead] = createNotebookToolDefinitions(restoredPi, restored, toggleFeatures);
 	const read = await restoredRead.execute("1", { name: "page" }, undefined, undefined, createToolContext());
 	expect(detailsOf(read).clipped).toBe(true);
 	expectSuffix(firstText(read), `\n\n${Notice}`);
@@ -1841,7 +1842,7 @@ test("clipped flag survives fresh reconstruction without persisted quantities", 
 test("complete overwrite clears a durable clipped flag", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite, notebookRead] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite, notebookRead] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	await notebookWrite.execute("1", { name: "page", content: L(2001) }, undefined, undefined, tuiContext({ hasUI: false }));
 	await notebookWrite.execute("2", { name: "page", content: C }, undefined, undefined, tuiContext({ hasUI: false }));
@@ -1853,7 +1854,7 @@ test("complete overwrite clears a durable clipped flag", async () => {
 
 	const restored = await rehydratePersistedNotebook(pi);
 	const restoredPi = await createTestHost();
-	const [, restoredRead] = createNotebookToolDefinitions(restoredPi, restored);
+	const [, restoredRead] = createNotebookToolDefinitions(restoredPi, restored, toggleFeatures);
 	const restoredResult = await restoredRead.execute("4", { name: "page" }, undefined, undefined, createToolContext());
 	expect(detailsOf(restoredResult).clipped).toBe(false);
 });
@@ -1878,7 +1879,7 @@ test("legacy page entries without clipped read as false", async () => {
 	);
 
 	const toolPi = await createTestHost();
-	const [, notebookRead] = createNotebookToolDefinitions(toolPi, state);
+	const [, notebookRead] = createNotebookToolDefinitions(toolPi, state, toggleFeatures);
 	const list = `  ledger: first\n  unversioned: first\n  v1: first`;
 	for (const name of ["v1", "unversioned", "ledger"]) {
 		const read = await notebookRead.execute("1", { name }, undefined, undefined, createToolContext());
@@ -1894,7 +1895,7 @@ test("discard survivor retains its durable clipped flag", async () => {
 
 	expect(restored.notebookPages.get("keep")).toBe(L(2000));
 	const restoredPi = await createTestHost();
-	const [, restoredRead] = createNotebookToolDefinitions(restoredPi, restored);
+	const [, restoredRead] = createNotebookToolDefinitions(restoredPi, restored, toggleFeatures);
 	const read = await restoredRead.execute("1", { name: "keep" }, undefined, undefined, createToolContext());
 	expect(detailsOf(read).clipped).toBe(true);
 });
@@ -1934,7 +1935,7 @@ test("/notebook selector badges clipped pages without changing stored bodies", a
 test("notebook_write descriptions state the shared write-size semantics", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	expectSuffix(notebookWrite.description, DescriptionSuffix);
 	const parameters = recordOf(notebookWrite.parameters, "the notebook_write parameters");
@@ -1955,7 +1956,7 @@ test("plain preview preserves the 80-character boundary", () => {
 test("plain page list and index preserve previews and alphabetical order", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [, , notebookIndex] = createNotebookToolDefinitions(pi, state);
+	const [, , notebookIndex] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 	await saveNotebookPage(pi, state, "zeta", "last");
 	await saveNotebookPage(pi, state, "alpha", "first");
 
@@ -1987,7 +1988,7 @@ test("byte overflow preserves the first whole line in ASCII and UTF-8", async ()
 test("complete and empty bodies remain accepted at the existing caps", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [, notebookRead] = createNotebookToolDefinitions(pi, state);
+	const [, notebookRead] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 	const cases: [string, string][] = [
 		["c", C],
 		["l", L(2000)],
@@ -2007,7 +2008,7 @@ test("complete and empty bodies remain accepted at the existing caps", async () 
 test("complete writes preserve their text list and existing detail fields", async () => {
 	const pi = await createTestHost();
 	const state = createState();
-	const [notebookWrite] = createNotebookToolDefinitions(pi, state);
+	const [notebookWrite] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 	const record = { statuses: new Map<string, string | undefined>(), widgets: new Map<string, string[] | undefined>() };
 	const updates = recordUpdates();
 
@@ -2024,7 +2025,7 @@ test("complete writes preserve their text list and existing detail fields", asyn
 
 	const childPi = await createTestHost();
 	const childState = createState();
-	const [childWrite] = createNotebookToolDefinitions(childPi, childState, { isStale: () => false });
+	const [childWrite] = createNotebookToolDefinitions(childPi, childState, toggleFeatures, { isStale: () => false });
 	const childResult = await childWrite.execute("2", { name: "alpha", content: "alpha" }, undefined, undefined, createToolContext());
 	expect(project(childResult.details)).toStrictEqual({ entries: ["alpha"], preview: "alpha" });
 });
@@ -2033,7 +2034,7 @@ test("complete reads preserve their body envelope and existing detail fields", a
 	const pi = await createTestHost();
 	const state = createState();
 	await saveNotebookPage(pi, state, "page", C);
-	const [, notebookRead] = createNotebookToolDefinitions(pi, state);
+	const [, notebookRead] = createNotebookToolDefinitions(pi, state, toggleFeatures);
 
 	const read = await notebookRead.execute("1", { name: "page" }, undefined, undefined, createToolContext());
 	expect(firstText(read)).toBe(readBase("page", C));

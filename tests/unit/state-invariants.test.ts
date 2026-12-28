@@ -15,6 +15,7 @@ import { saveNotebookPage } from "../../notebook/store.js";
 import { useTestHarness } from "../test-utils.js";
 import { createSession } from "./helpers.js";
 import { createTestHost } from "./test-host.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 // ── Host API ──────────────────────────────────────────────────────────
 
@@ -56,7 +57,7 @@ const arbSessionId = fc.stringMatching(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-
 async function apply(state: SchematicState, action: StateAction): Promise<void> {
 	switch (action.type) {
 		case "reset":
-			resetState(state);
+			resetState(state, toggleFeatures);
 			break;
 		case "setTopic":
 			setActiveNotebookTopic(state, action.name, "agent");
@@ -296,7 +297,7 @@ test("Property 4: Reset clears all state fields", async () => {
 					},
 				];
 				s2.modelGroups.validation = { groups: s2.modelGroups.groups, loadIssues: [] };
-				resetState(s2);
+				resetState(s2, toggleFeatures);
 				assertResetClears(s2);
 			},
 		),
@@ -368,7 +369,7 @@ test("reset clears a staged handoff and the refusals, keeping the refusal map id
 	state.stagedHandoff = { ...STAGED_HANDOFF };
 	refusals.set("call-2", "refused");
 	state.handoffFailedInRun = true;
-	resetState(state);
+	resetState(state, toggleFeatures);
 	expect(state.stagedHandoff).toBeNull();
 	expect(state.handoffFailedInRun).toBe(false);
 	expect(state.handoffRefusals.size).toBe(0);
@@ -405,7 +406,7 @@ test("reset clears deferred toggle frontmatter commands", () => {
 	const state = createState();
 	state.pendingToggleCommands.push({ type: "skill", name: "a" });
 
-	resetState(state);
+	resetState(state, toggleFeatures);
 	expect(state.pendingToggleCommands, "toggle queue cleared").toHaveLength(0);
 });
 
@@ -415,7 +416,7 @@ test("clipped page flags stay contained and reset clears them", async () => {
 	assertClippedPagesContained(state);
 	expect([...state.clippedPages], "oversized write must flag the page clipped").toContain("clipped-page");
 
-	resetState(state);
+	resetState(state, toggleFeatures);
 	assertClippedPagesContained(state);
 	assertResetClears(state);
 });

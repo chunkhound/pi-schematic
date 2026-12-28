@@ -17,6 +17,7 @@ import { renderSpawnCall, renderSpawnResult } from "../../spawn/renderer.js";
 import { updateIndicators } from "../../tui.js";
 import { useTestHarness } from "../test-utils.js";
 import { createSession, makeTUICtx, theme } from "./helpers.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 // ── Paths ─────────────────────────────────────────────────────────────
 
@@ -256,7 +257,7 @@ test.for([30, 50, 70])("context indicator at %i% matches snapshot", async (perce
 	const record = { statuses: new Map<string, string | undefined>(), widgets: new Map<string, string[] | undefined>() };
 	const ctx = makeTUICtx({ percent, record });
 
-	updateIndicators(ctx, state);
+	updateIndicators(ctx, state, toggleFeatures);
 	const status = record.statuses.get("pi-schematic-ctx") ?? "";
 	await expectGoldenFile(`indicator-${percent}`, status);
 });

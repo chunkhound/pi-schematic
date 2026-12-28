@@ -6,6 +6,7 @@ import { createTestHost, getToolRenderResult, type ToolRenderResult } from "./te
 import { createTestHarness, type TestHarness } from "../test-utils.js";
 import { registerSpawnTool } from "../../spawn/index.js";
 import { flushSpawnFrameScheduler, NestedAgentSessionComponent } from "../../spawn/renderer.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 let h: TestHarness;
 
@@ -19,7 +20,7 @@ function nestedComponent(component: Component): NestedAgentSessionComponent {
 
 async function makeChildSpawnTool(state: SchematicState) {
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 	const renderResult = getToolRenderResult(pi, "spawn");
 	return { renderResult: (...args: Parameters<ToolRenderResult>) => nestedComponent(renderResult(...args)) };
@@ -40,7 +41,7 @@ test("resetState aborts and clears child session registries", () => {
 	const session = Object.assign(createSession([]), { abort });
 	state.childSessions.set("tool-call-1", session);
 	state.liveChildSessions.set("tool-call-1", session);
-	resetState(state);
+	resetState(state, toggleFeatures);
 	expect(abort).toHaveBeenCalledOnce();
 	expect(state.childSessions.size).toBe(0);
 	expect(state.liveChildSessions.size).toBe(0);
@@ -64,7 +65,7 @@ test("resetState aborts a claimed child session after render ownership transfer"
 	expect([...state.childSessions.keys()]).not.toContain("tool-call-1");
 	expect([...state.liveChildSessions.keys()]).toContain("tool-call-1");
 
-	resetState(state);
+	resetState(state, toggleFeatures);
 
 	expect(abort).toHaveBeenCalledOnce();
 	expect(state.childSessions.size).toBe(0);
@@ -192,7 +193,7 @@ test("nested spawn drops events after resetState bumps child epoch", async () =>
 	);
 	const before = component.render(120);
 
-	resetState(state);
+	resetState(state, toggleFeatures);
 	emit({ type: "message_start", message: { role: "assistant", content: [] } });
 
 	const after = component.render(120);
