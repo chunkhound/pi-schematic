@@ -39,11 +39,11 @@ export interface FrontmatterEntry {
 /** Discriminated by `kind`; only `invalid-toggle-value` carries a toggle `featureId`. */
 export type FrontmatterIssue =
 	| { kind: "invalid-toggle-value"; filePath: string; featureId: string }
-	| { kind: "invalid-model-group-value"; filePath: string; featureId?: undefined }
-	| { kind: "invalid-explicit-model-value"; filePath: string; featureId?: undefined }
-	| { kind: "invalid-thinking-value"; filePath: string; featureId?: undefined }
-	| { kind: "malformed-frontmatter"; filePath: string; featureId?: undefined }
-	| { kind: "unreadable-file"; filePath: string; featureId?: undefined };
+	| { kind: "invalid-model-group-value"; filePath: string }
+	| { kind: "invalid-explicit-model-value"; filePath: string }
+	| { kind: "invalid-thinking-value"; filePath: string }
+	| { kind: "malformed-frontmatter"; filePath: string }
+	| { kind: "unreadable-file"; filePath: string };
 
 export interface FrontmatterCache {
 	frontmatterSkillCache: Map<string, FrontmatterEntry>;

@@ -91,7 +91,6 @@ function makeBeforeStartCtx(cwd = process.cwd()): ExtensionContext {
 		hasUI: true,
 		ui: createUIContext({ notify: vi.fn(), setStatus: vi.fn(), setWidget: vi.fn() }),
 		cwd,
-		isIdle: () => true,
 		isProjectTrusted: () => true,
 	});
 }
@@ -108,7 +107,6 @@ function makeNotifyBeforeStartCtx() {
 				setStatus: vi.fn(),
 				setWidget: vi.fn(),
 			}),
-			isIdle: () => true,
 			isProjectTrusted: () => true,
 		}),
 		notifications,

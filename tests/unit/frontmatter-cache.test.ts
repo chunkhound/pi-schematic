@@ -28,6 +28,7 @@ import {
 import { createState } from "../../state.js";
 import { THINKING_LEVELS } from "../../thinking-levels.js";
 import type { Skill } from "@earendil-works/pi-coding-agent";
+import { toggleFeatures } from "../../toggle-features.js";
 
 // pi's agent directory holds global prompts; an empty one keeps an exported
 // PI_CODING_AGENT_DIR, or a populated ~/.pi/agent/prompts, out of every test.
@@ -357,10 +358,14 @@ testWithDir("populatePromptCacheFromResolvedCommandsAndDirs records invalid read
 	await mkdir(projectDir, { recursive: true });
 	await writeMd(projectDir, "broken-prompt", { readonly: "yes" });
 
-	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true);
+	populatePromptCacheFromResolvedCommandsAndDirs(state, [], dir, true, toggleFeatures);
 	expect(cacheLookupToggle(state, "command", "broken-prompt", "readonly")).toBeNull();
-	expect(cacheLookupCommandIssue(state, "broken-prompt")?.kind).toBe("invalid-toggle-value");
-	expect(cacheLookupCommandIssue(state, "broken-prompt")?.featureId).toBe("readonly");
+	const issue = cacheLookupCommandIssue(state, "broken-prompt");
+	expect(issue?.kind).toBe("invalid-toggle-value");
+	if (issue?.kind !== "invalid-toggle-value") {
+		throw new Error("expected an invalid-toggle-value issue");
+	}
+	expect(issue.featureId).toBe("readonly");
 });
 
 testWithDir("populatePromptCacheFromResolvedCommandsAndDirs records unreadable prompt issues", async ({ dir }) => {
@@ -1022,11 +1027,14 @@ testWithDir("validation reports the first issue when every field is invalid", as
 		model: "no-slash", // invalid: no slash
 		thinking: "ultra", // invalid: not a valid level
 	});
-	populateFromSkills(state, [makeSkill("multi-invalid", filePath)]);
+	populateFromSkills(state, [makeSkill("multi-invalid", filePath)], toggleFeatures);
 
 	const issue = cacheLookupSkillIssue(state, "multi-invalid");
 	assertPresent(issue, "should have an issue");
 	expect(issue.kind, "should report the first issue").toBe("invalid-toggle-value");
+	if (issue.kind !== "invalid-toggle-value") {
+		throw new Error("expected an invalid-toggle-value issue");
+	}
 	expect(issue.featureId, "should name the first invalid toggle feature").toBe("readonly");
 	expect(cacheLookupSkillModelGroup(state, "multi-invalid")).toBeNull();
 	expect(cacheLookupSkillExplicitModel(state, "multi-invalid")).toBeNull();

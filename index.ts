@@ -668,13 +668,13 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		}
 	}
 
-	function warnToggleSettingsOnce(ctx: ExtensionContext, result: Extract<ToggleSettingsResult, { kind: "invalid" }>): void {
+	function warnToggleSettingsOnce(ctx: ExtensionContext, result: Extract<ToggleSettingsResult, { kind: "invalid-namespace" | "invalid-value" }>): void {
 		if (state.settingsWarned) {
 			return;
 		}
 		state.settingsWarned = true;
 		if (ctx.hasUI) {
-			const detail = result.invalidKind === "value" ? `\`pi-schematic.${result.settingsKey}\` must be a boolean` : "expected an object with boolean values";
+			const detail = result.kind === "invalid-value" ? `\`pi-schematic.${result.settingsKey}\` must be a boolean` : "expected an object with boolean values";
 			ctx.ui.notify(`Invalid pi-schematic settings ignored: ${detail}.`, "warning");
 		}
 	}
@@ -689,7 +689,7 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 				rawSettings = pi.getSettings();
 			}
 			const result = readToggleSetting(rawSettings, feature);
-			if (result.kind === "invalid") {
+			if (result.kind === "invalid-namespace" || result.kind === "invalid-value") {
 				warnToggleSettingsOnce(ctx, result);
 				return undefined;
 			}

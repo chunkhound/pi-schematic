@@ -25,7 +25,6 @@ import {
 	READONLY_HANDOFF_BLOCK_REASON,
 	READONLY_HANDOFF_EXCEPTION_SUMMARY,
 	READONLY_SANDBOX_BLOCK_NOTICE,
-	READONLY_WRITE_EDIT_BLOCK_REASON,
 } from "../../notifications.js";
 import { canUseOsSandbox, quoteShellArgument } from "../../os-sandbox.js";
 import { STATUS_KEY_HANDOFF } from "../../tui.js";
@@ -797,7 +796,10 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 			).toHaveLength(1);
 			expect(handoffResults[1], "handoff is blocked again after the cut").toMatchObject({ isError: true, text: READONLY_HANDOFF_BLOCK_REASON });
 			const write = onlyResult(toolResults(entries, "write"), "write");
-			expect(write, "write stays blocked").toMatchObject({ isError: true, text: READONLY_WRITE_EDIT_BLOCK_REASON });
+			expect(write, "write stays blocked").toMatchObject({
+				isError: true,
+				text: "Readonly mode: write/edit blocked until the user disables readonly. Do not attempt alternative write strategies.",
+			});
 			expect(existsSync(blocked), "blocked write left no file").toBe(false);
 		}));
 
@@ -814,7 +816,10 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 					fileExists: existsSync(target),
 					status: host.statuses.filter((s) => s.statusKey === "pi-schematic-readonly").at(-1)?.statusText,
 				}).toStrictEqual({
-					writeBlocked: { isError: true, text: READONLY_WRITE_EDIT_BLOCK_REASON },
+					writeBlocked: {
+						isError: true,
+						text: "Readonly mode: write/edit blocked until the user disables readonly. Do not attempt alternative write strategies.",
+					},
 					fileExists: false,
 					status: "\u{1F512} readonly",
 				});

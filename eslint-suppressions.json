@@ -457,11 +457,6 @@
       "count": 31
     }
   },
-  "tests/unit/test-host.test.ts": {
-    "@typescript-eslint/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "tests/unit/test-host.ts": {
     "@typescript-eslint/no-unsafe-type-assertion": {
       "count": 2
@@ -477,7 +472,7 @@
       "count": 1
     },
     "vitest/max-expects": {
-      "count": 14
+      "count": 16
     }
   },
   "tests/unit/topic.test.ts": {

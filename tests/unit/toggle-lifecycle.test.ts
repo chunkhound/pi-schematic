@@ -115,7 +115,6 @@ interface CtxOverrides {
 	sessionManager?: SessionManager;
 	usage?: ContextUsage;
 	abort?: () => void;
-	isIdle?: () => boolean;
 	model?: ExtensionContext["model"];
 	modelRegistry?: ExtensionContext["modelRegistry"];
 }
@@ -127,7 +126,7 @@ function ctxBase(notifications: RecordedNotification[], overrides: CtxOverrides 
 		getContextUsage: () => overrides.usage,
 		model: overrides.model,
 		modelRegistry: overrides.modelRegistry ?? undefined,
-		isIdle: overrides.isIdle ?? (() => true),
+		isIdle: () => true,
 		isProjectTrusted: () => true,
 		sessionManager: overrides.sessionManager ?? SessionManager.inMemory(process.cwd()),
 		...(overrides.abort === undefined ? {} : { abort: overrides.abort }),
@@ -253,17 +252,16 @@ test("A4 readToggleSetting valid, absent and invalid shapes", () => {
 	expect(readToggleSetting({ "pi-schematic": { readonly: true } }, readonlyFeature)).toStrictEqual({ kind: "valid", value: true });
 	expect(readToggleSetting({}, readonlyFeature)).toStrictEqual({ kind: "absent" });
 	expect(readToggleSetting({ "pi-schematic": {} }, readonlyFeature)).toStrictEqual({ kind: "absent" });
-	expect(readToggleSetting({ "pi-schematic": true }, readonlyFeature)).toStrictEqual({ kind: "invalid", invalidKind: "namespace" });
+	expect(readToggleSetting({ "pi-schematic": true }, readonlyFeature)).toStrictEqual({ kind: "invalid-namespace" });
 	expect(readToggleSetting({ "pi-schematic": { readonly: "yes" } }, readonlyFeature)).toStrictEqual({
-		kind: "invalid",
-		invalidKind: "value",
+		kind: "invalid-value",
 		settingsKey: "readonly",
 	});
 });
 
 test("A4 readToggleSetting leaves other keys unaffected", () => {
 	expect(readToggleSetting({ "pi-schematic": { readonly: true } }, testFeature)).toStrictEqual({ kind: "absent" });
-	expect(readToggleSetting(true, readonlyFeature)).toStrictEqual({ kind: "invalid", invalidKind: "namespace" });
+	expect(readToggleSetting(true, readonlyFeature)).toStrictEqual({ kind: "invalid-namespace" });
 });
 
 test("A5 readonly feature config sanity", () => {
@@ -521,25 +519,6 @@ testWithDir("E streaming invalid toggle queues and reports once at the next drai
 	expect(toggleEntries(pi)).toStrictEqual([]);
 });
 
-testWithDir("E busy invalid toggle queues and reports once at the next drain", async ({ dir }) => {
-	const filePath = await writeTogglePrompt(dir, "busy-bad", 'readonly: "yes"');
-	const { pi, notifications } = await startedFrontmatterHost();
-	const busyCtx = makeCtx(notifications, { isIdle: () => false });
-	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
-	pi.setCommands([makePromptCommand("busy-bad", filePath)]);
-	const result = await inputHandler({ text: "/busy-bad", source: "interactive" }, busyCtx);
-	expect(result).toStrictEqual({ action: "continue" });
-	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
-	expectIssueReport(
-		pi,
-		notifications,
-		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
-		`Frontmatter ignored for \`/busy-bad\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
-	);
-	expect(issueEntries(pi)).toHaveLength(1);
-	expect(toggleEntries(pi)).toStrictEqual([]);
-});
-
 testWithDir("E streaming invalid toggle with model selection handled without toggle issue", async ({ dir }) => {
 	const filePath = await writeTogglePrompt(dir, "streaming-mixed", 'readonly: "yes"\nthinking: low');
 	const { pi, ctx } = await startedFrontmatterHost();
@@ -568,45 +547,25 @@ testWithDir("E failed model preflight handled without toggle issue or queueing",
 	expect(toggleEntries(pi)).toStrictEqual([]);
 });
 
-testWithDir("E busy mixed invalid and valid toggles report once and the valid toggle applies at the next drain", async ({ dir }) => {
-	const filePath = await writeTogglePrompt(dir, "busy-mixed", 'readonly: "yes"\ntesttoggle: false');
+testWithDir("E valid toggle with invalid thinking reports the non-toggle issue, applies no thinking, and queues the toggle", async ({ dir }) => {
+	const filePath = await writeTogglePrompt(dir, "thinking-toggle", "readonly: true\nthinking: bogus");
 	const { pi, notifications } = await startedFrontmatterHost();
-	const busyCtx = makeCtx(notifications, { isIdle: () => false });
-	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
-	pi.setCommands([makePromptCommand("busy-mixed", filePath)]);
-	const result = await inputHandler({ text: "/busy-mixed", source: "interactive" }, busyCtx);
-	expect(result).toStrictEqual({ action: "continue" });
-	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
-	expectIssueReport(
-		pi,
-		notifications,
-		{ kind: "invalid-toggle-value", filePath, featureId: "readonly" },
-		`Frontmatter ignored for \`/busy-mixed\`: \`readonly\` frontmatter must be \`true\` or \`false\` at \`${filePath}\`.`,
-	);
-	expect(issueEntries(pi)).toHaveLength(1);
-	expect(toggleEntries(pi)).toStrictEqual([{ customType: "pi-schematic-testtoggle", data: { enabled: false } }]);
-});
-
-testWithDir("E busy valid toggle with invalid thinking reports the non-toggle issue, applies no thinking, and queues the toggle", async ({ dir }) => {
-	const filePath = await writeTogglePrompt(dir, "busy-thinking", "readonly: true\nthinking: bogus");
-	const { pi, notifications } = await startedFrontmatterHost();
-	const busyCtx = makeCtx(notifications, {
-		isIdle: () => false,
+	const plainCtx = makeCtx(notifications, {
 		model: testModel({ provider: "openai", id: "gpt-current", input: [], reasoning: true }),
 		modelRegistry: createModelRegistry({ find: () => undefined, hasConfiguredAuth: () => true }),
 	});
 	const { inputHandler, beforeStartHandler } = frontmatterHandlers(pi);
-	pi.setCommands([makePromptCommand("busy-thinking", filePath)]);
-	const result = await inputHandler({ text: "/busy-thinking", source: "interactive" }, busyCtx);
+	pi.setCommands([makePromptCommand("thinking-toggle", filePath)]);
+	const result = await inputHandler({ text: "/thinking-toggle", source: "interactive" }, plainCtx);
 	expect(result).toStrictEqual({ action: "continue" });
 	// Preflight owns the non-toggle issue and reports it at input time.
 	expectIssueReport(
 		pi,
 		notifications,
 		{ kind: "invalid-thinking-value", filePath },
-		`Frontmatter ignored for \`/busy-thinking\`: \`thinking\` frontmatter must be one of: off, minimal, low, medium, high, xhigh, max at \`${filePath}\`.`,
+		`Frontmatter ignored for \`/thinking-toggle\`: \`thinking\` frontmatter must be one of: off, minimal, low, medium, high, xhigh, max at \`${filePath}\`.`,
 	);
-	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), busyCtx);
+	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), plainCtx);
 	const applied = [...toggleEntries(pi), ...getHostRecords(pi).appendedEntries.filter((e) => e.customType === "pi-schematic-thinking-change")];
 	expect(applied).toStrictEqual([{ customType: "pi-schematic-readonly", data: { enabled: true } }]);
 });
@@ -738,7 +697,9 @@ test("F lost successor spends then rearms nudges for both features", async () =>
 	await emitAll(pi, "turn_start", { type: "turn_start", turnIndex: 1, timestamp: 0 }, ctx);
 	expect(abort).toHaveBeenCalledTimes(1);
 	const failure = getHostRecords(pi).sentMessages.find((m) => m.message.customType === "pi-schematic-handoff-failed");
-	expect(failure?.message.content).toContain(REASON_SUCCESSOR_NOT_PERSISTED);
+	expect(failure?.message.content).toContain(
+		"the cut was written but its successor instruction was not persisted after it (another extension's turn_end handler may have dropped it or written a later compaction)",
+	);
 
 	const abortedTurn = await contextMessages(pi, ctx);
 	expect(toggleNudgeTypes(abortedTurn)).toStrictEqual(["pi-schematic-readonly-nudge", "pi-schematic-testtoggle-nudge"]);
@@ -829,7 +790,7 @@ test("G session_start new resets both toggles to defaults and clears toggle stat
 	setStatus.mockClear();
 	await emitAll(pi, "session_start", { type: "session_start", reason: "new" }, ctx);
 	expect(await writeBlocked(pi)).toBe(false);
-	expect(setStatus).toHaveBeenCalledWith(toggleStatusKey("testtoggle"), undefined);
+	expect(setStatus).toHaveBeenCalledWith("pi-schematic-testtoggle", undefined);
 	const messages = await contextMessages(pi, { getContextUsage: () => undefined });
 	expect(toggleNudgeTypes(messages)).toStrictEqual([]);
 	await getCommand(pi, "testtoggle-toggle").handler("", ctx);

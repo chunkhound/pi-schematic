@@ -102,7 +102,6 @@ function makeNotifyCtx(overrides: Partial<ExtensionContext> = {}) {
 			addAutocompleteProvider: () => undefined,
 		}),
 		cwd: process.cwd(),
-		isIdle: () => true,
 		isProjectTrusted: () => true,
 		getContextUsage: () => undefined,
 		...overrides,

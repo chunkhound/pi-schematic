@@ -97,8 +97,8 @@ export function resolveToggleEnabled(
 export type ToggleSettingsResult =
 	| { kind: "valid"; value: boolean }
 	| { kind: "absent" }
-	| { kind: "invalid"; invalidKind: "namespace" }
-	| { kind: "invalid"; invalidKind: "value"; settingsKey: string };
+	| { kind: "invalid-namespace" }
+	| { kind: "invalid-value"; settingsKey: string };
 
 /**
  * Read one toggle's settings value. Invalid = non-object `pi-schematic`
@@ -106,20 +106,20 @@ export type ToggleSettingsResult =
  */
 export function readToggleSetting(rawSettings: unknown, feature: ToggleFeature): ToggleSettingsResult {
 	if (!isRecord(rawSettings)) {
-		return { kind: "invalid", invalidKind: "namespace" };
+		return { kind: "invalid-namespace" };
 	}
 	const ns: unknown = rawSettings["pi-schematic"];
 	if (ns === undefined) {
 		return { kind: "absent" };
 	}
 	if (!isRecord(ns)) {
-		return { kind: "invalid", invalidKind: "namespace" };
+		return { kind: "invalid-namespace" };
 	}
 	const value: unknown = ns[feature.settingsKey];
 	if (value === undefined) {
 		return { kind: "absent" };
 	}
-	return typeof value === "boolean" ? { kind: "valid", value } : { kind: "invalid", invalidKind: "value", settingsKey: feature.settingsKey };
+	return typeof value === "boolean" ? { kind: "valid", value } : { kind: "invalid-value", settingsKey: feature.settingsKey };
 }
 
 function readonlyNudge(s: SchematicState, ctx: ExtensionContext): string {
