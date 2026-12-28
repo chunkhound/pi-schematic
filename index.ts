@@ -15,7 +15,6 @@
 import type { ExtensionAPI, ExtensionContext, Skill } from "@earendil-works/pi-coding-agent";
 import { DynamicBorder, isBashToolResult, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { Container, type SelectItem, SelectList, Text, type TUI } from "@earendil-works/pi-tui";
-import { asPromise } from "./as-promise.js";
 import { createState, invalidateHandoffState, resetState, type SchematicState } from "./state.js";
 import { contextPrimerSection, currentDateSection } from "./system-prompt.js";
 import { createPromptSectionRegistry, applyPromptSections } from "./prompt-sections.js";
@@ -80,15 +79,8 @@ import {
 import { STATUS_KEY_HANDOFF, STATUS_KEY_TOPIC, WIDGET_KEY_WARNING, updateIndicators } from "./tui.js";
 import { applyReadonlyBashGuard } from "./readonly-bash.js";
 import { appendSandboxBlockNoticeToResult } from "./os-sandbox.js";
-import {
-	readToggleSetting,
-	resolveToggleEnabled,
-	toggleEntryCustomType,
-	toggleNudgeCustomType,
-	toggleStatusKey,
-	type ToggleFeature,
-	type ToggleSettingsResult,
-} from "./toggle/feature.js";
+import { toggleNudgeCustomType, toggleStatusKey, type ToggleFeature } from "./toggle/feature.js";
+import { applyToggleChange, registerToggleControls, rehydrateToggleStates } from "./toggle/lifecycle.js";
 import { toggleFeatures } from "./toggle/registry.js";
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -178,22 +170,6 @@ function recordFrontmatterIssue(
 // Parallel deferred queues must assign each cache issue to one reporter.
 function isToggleFrontmatterIssue(issue: FrontmatterIssue): boolean {
 	return issue.kind === "invalid-toggle-value" || issue.kind === "malformed-frontmatter" || issue.kind === "unreadable-file";
-}
-
-// Single changed-toggle operation: state, feature hook, nudge arming, persistence.
-// Source-specific notices and indicator timing stay in callers.
-function applyToggleChange(
-	state: SchematicState,
-	ctx: ExtensionContext,
-	pi: ExtensionAPI,
-	feature: ToggleFeature,
-	enabled: boolean,
-	source: "manual" | "frontmatter",
-): void {
-	feature.setEnabled(state, enabled);
-	feature.onToggle?.(ctx, state, enabled, source);
-	state.toggleNudgesPending.add(feature.id);
-	pi.appendEntry(toggleEntryCustomType(feature.id), { enabled });
 }
 
 function applyFeatureIntents(
@@ -631,89 +607,7 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 	promptSections.register(modelGroupsSection(state, productionConstraintRegistry));
 	promptSections.register(notebookPagesSection(state));
 
-	// ── Toggle features ─────────────────────────────────────────────
-	function toggleFeature(feature: ToggleFeature, ctx: ExtensionContext): void {
-		if (!ctx.hasUI) {
-			return;
-		} // Toggle is a UI-only command, no-op in headless.
-		const enabled = !feature.isEnabled(state);
-		applyToggleChange(state, ctx, pi, feature, enabled, "manual");
-		updateIndicators(ctx, state, features);
-		ctx.ui.notify(enabled ? feature.labels.enabled : feature.labels.disabled, "info");
-	}
-
-	for (const feature of features) {
-		pi.registerFlag(feature.flagName, {
-			description: feature.flagDescription,
-			type: "boolean",
-		});
-		pi.registerCommand(feature.commandName, {
-			description: feature.commandDescription,
-			handler: (_args, ctx) =>
-				asPromise(() => {
-					toggleFeature(feature, ctx);
-				}),
-		});
-		if (feature.shortcut) {
-			pi.registerShortcut(feature.shortcut, {
-				description: `Toggle ${feature.id} mode`,
-				// pi wraps the result in Promise.resolve(...).catch, which a synchronous throw would escape.
-				handler: (ctx) =>
-					asPromise(() => {
-						if (ctx.isIdle()) {
-							toggleFeature(feature, ctx);
-						}
-					}),
-			});
-		}
-	}
-
-	function warnToggleSettingsOnce(ctx: ExtensionContext, result: Extract<ToggleSettingsResult, { kind: "invalid-namespace" | "invalid-value" }>): void {
-		if (state.settingsWarned) {
-			return;
-		}
-		state.settingsWarned = true;
-		if (ctx.hasUI) {
-			const detail = result.kind === "invalid-value" ? `\`pi-schematic.${result.settingsKey}\` must be a boolean` : "expected an object with boolean values";
-			ctx.ui.notify(`Invalid pi-schematic settings ignored: ${detail}.`, "warning");
-		}
-	}
-
-	// Settings read lazily once, only on fallthrough to settings for a feature.
-	function createToggleSettingsReader(ctx: ExtensionContext): (feature: ToggleFeature) => boolean | undefined {
-		let rawSettings: unknown;
-		let settingsRead = false;
-		return (feature) => {
-			if (!settingsRead) {
-				settingsRead = true;
-				rawSettings = pi.getSettings();
-			}
-			const result = readToggleSetting(rawSettings, feature);
-			if (result.kind === "invalid-namespace" || result.kind === "invalid-value") {
-				warnToggleSettingsOnce(ctx, result);
-				return undefined;
-			}
-			return result.kind === "valid" ? result.value : undefined;
-		};
-	}
-
-	function rehydrateToggleStates(ctx: ExtensionContext): void {
-		const branch = ctx.sessionManager?.getBranch?.() ?? [];
-		const getSettingsValue = createToggleSettingsReader(ctx);
-		for (const feature of features) {
-			const wasEnabled = feature.isEnabled(state);
-			const value = resolveToggleEnabled(
-				feature,
-				branch,
-				(name) => pi.getFlag(name),
-				() => getSettingsValue(feature),
-			);
-			feature.setEnabled(state, value);
-			if (feature.rehydrateNudge(state, wasEnabled)) {
-				state.toggleNudgesPending.add(feature.id);
-			}
-		}
-	}
+	registerToggleControls(pi, state, features);
 
 	// ── Readonly: tool_call blocking ────────────────────────────────
 	pi.on("tool_call", (event, ctx) => {
@@ -1019,7 +913,7 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 			}
 		}
 
-		rehydrateToggleStates(ctx);
+		rehydrateToggleStates(pi, state, ctx, features);
 		updateIndicators(ctx, state, features);
 	});
 
@@ -1037,7 +931,7 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 		// epoch from the abandoned branch.
 		reconstructNotebook(state, ctx.sessionManager?.getBranch?.() ?? []);
 		ensureNotebookToolsActive(pi);
-		rehydrateToggleStates(ctx);
+		rehydrateToggleStates(pi, state, ctx, features);
 		updateIndicators(ctx, state, features);
 	});
 

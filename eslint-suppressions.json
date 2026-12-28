@@ -33,7 +33,7 @@
   },
   "index.ts": {
     "@typescript-eslint/no-unnecessary-condition": {
-      "count": 8
+      "count": 5
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 2
@@ -491,6 +491,11 @@
   "thinking-levels.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
+    }
+  },
+  "toggle/lifecycle.ts": {
+    "@typescript-eslint/no-unnecessary-condition": {
+      "count": 3
     }
   }
 }
