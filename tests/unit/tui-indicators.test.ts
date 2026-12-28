@@ -1,16 +1,17 @@
 import { expect, test } from "vitest";
 import { createState } from "../../state.js";
-import { toggleStatusKey } from "../../toggle-features.js";
+import { toggleStatusKey } from "../../toggle/feature.js";
 import { updateIndicators, STATUS_KEY_TOPIC } from "../../tui.js";
 import { makeTUICtx } from "./helpers.js";
 import { assertPresent } from "../assertions.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 test("updateIndicators sets context usage status with correct color tone", () => {
 	const state = createState();
 	const record = { statuses: new Map<string, string | undefined>(), widgets: new Map<string, string[] | undefined>() };
 	const ctx = makeTUICtx({ percent: 42, record });
 
-	updateIndicators(ctx, state);
+	updateIndicators(ctx, state, toggleFeatures);
 	const s = record.statuses.get("pi-schematic-ctx");
 	expect(s, "42% should use accent tone").toContain("[accent:42%]");
 	expect(record.widgets.get("pi-schematic-warning"), "42% is below 70 — no warning widget").toBeUndefined();

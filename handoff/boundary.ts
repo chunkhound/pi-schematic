@@ -41,7 +41,8 @@ import {
 } from "./format.js";
 import { HANDOFF_TOOL_NAME } from "./tool.js";
 import { settleExhaustsHandoffBudget } from "../watchdog.js";
-import { toggleFeatures, type ToggleFeature } from "../toggle-features.js";
+import { toggleFeatures } from "../toggle/registry.js";
+import type { ToggleFeature } from "../toggle/feature.js";
 
 /**
  * Drafts that write `staged` as one boundary: notebook discard, cut, successor,

@@ -23,8 +23,8 @@ import { CONFIG_DIR_NAME, getAgentDir, parseFrontmatter } from "@earendil-works/
 import type { Skill, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { isThinkingLevel, THINKING_LEVELS } from "./thinking-levels.js";
-import { toggleFeatures } from "./toggle-features.js";
-import type { ToggleFeature } from "./toggle-features.js";
+import { toggleFeatures } from "./toggle/registry.js";
+import type { ToggleFeature } from "./toggle/feature.js";
 
 export interface FrontmatterEntry {
 	/** Per-toggle frontmatter intent keyed by feature id; null = absent or invalid. */

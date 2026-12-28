@@ -84,12 +84,12 @@ import {
 	readToggleSetting,
 	resolveToggleEnabled,
 	toggleEntryCustomType,
-	toggleFeatures,
 	toggleNudgeCustomType,
 	toggleStatusKey,
 	type ToggleFeature,
 	type ToggleSettingsResult,
-} from "./toggle-features.js";
+} from "./toggle/feature.js";
+import { toggleFeatures } from "./toggle/registry.js";
 
 // ── Helpers ────────────────────────────────────────────────────────────
 

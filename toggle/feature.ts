@@ -1,28 +1,18 @@
 /**
- * Generic toggle lifecycle for pi-schematic mode toggles.
+ * Generic toggle contract for pi-schematic mode toggles.
  *
  * Leaf module: runtime imports are limited to leaf-safe helpers so
- * `state.ts` can import the registry without an import cycle.
+ * any consumer can import the contract without an import cycle.
  * Per-toggle behavior (nudge copy, labels, frontmatter notice, toggle
- * side effects) lives on the feature definition, not in callers.
+ * side effects) lives on each feature definition in this directory,
+ * not in callers. Concrete features live in sibling modules; only
+ * `registry.ts` aggregates them.
  */
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
-import { isHandoffEligible, normalizeContextPercent } from "./handoff/eligibility.js";
-import {
-	buildReadonlyDisabledContextSuffix,
-	buildReadonlyFrontmatterNotification,
-	READONLY_ACTIVE_SUMMARY,
-	READONLY_COMMAND_DESCRIPTION,
-	READONLY_DISABLED_SUMMARY,
-	READONLY_ENABLED_STATUS,
-	READONLY_HANDOFF_EXCEPTION_SUMMARY,
-	READONLY_PENDING_HANDOFF_READONLY_OFF_NOTIFICATION,
-	READONLY_PENDING_HANDOFF_READONLY_ON_NOTIFICATION,
-} from "./notifications.js";
-import { isRecord } from "./is-record.js";
-import type { SchematicState } from "./state.js";
+import { isRecord } from "../is-record.js";
+import type { SchematicState } from "../state.js";
 
 export interface ToggleFeature {
 	id: string;
@@ -95,10 +85,7 @@ export function resolveToggleEnabled(
 }
 
 export type ToggleSettingsResult =
-	| { kind: "valid"; value: boolean }
-	| { kind: "absent" }
-	| { kind: "invalid-namespace" }
-	| { kind: "invalid-value"; settingsKey: string };
+	{ kind: "valid"; value: boolean } | { kind: "absent" } | { kind: "invalid-namespace" } | { kind: "invalid-value"; settingsKey: string };
 
 /**
  * Read one toggle's settings value. Invalid = non-object `pi-schematic`
@@ -121,45 +108,3 @@ export function readToggleSetting(rawSettings: unknown, feature: ToggleFeature):
 	}
 	return typeof value === "boolean" ? { kind: "valid", value } : { kind: "invalid-value", settingsKey: feature.settingsKey };
 }
-
-function readonlyNudge(s: SchematicState, ctx: ExtensionContext): string {
-	const usage = ctx.getContextUsage();
-	if (s.readonlyEnabled) {
-		const exception = s.pendingRequestedHandoff !== null || (s.pendingTopicBoundaryHint?.source === "human" && isHandoffEligible(usage));
-		return exception ? READONLY_HANDOFF_EXCEPTION_SUMMARY : READONLY_ACTIVE_SUMMARY;
-	}
-	const percent = normalizeContextPercent(usage?.percent);
-	return READONLY_DISABLED_SUMMARY + (percent !== null && percent >= 30 ? buildReadonlyDisabledContextSuffix(percent) : "");
-}
-
-// Only manual toggles announce the pending-handoff outcome; frontmatter application does not.
-function readonlyOnToggle(ctx: ExtensionContext, s: SchematicState, enabled: boolean, source: "manual" | "frontmatter"): void {
-	if (source !== "manual" || !s.pendingRequestedHandoff) {
-		return;
-	}
-	ctx.ui.notify(enabled ? READONLY_PENDING_HANDOFF_READONLY_ON_NOTIFICATION : READONLY_PENDING_HANDOFF_READONLY_OFF_NOTIFICATION, "info");
-}
-
-export const readonlyFeature: ToggleFeature = {
-	id: "readonly",
-	flagName: "readonly",
-	flagEnabledValue: true,
-	flagDescription: "Start in readonly mode",
-	commandName: "readonly",
-	commandDescription: READONLY_COMMAND_DESCRIPTION,
-	shortcut: "ctrl+shift+r",
-	settingsKey: "readonly",
-	frontmatterKey: "readonly",
-	defaultEnabled: false,
-	isEnabled: (s) => s.readonlyEnabled,
-	setEnabled: (s, v) => {
-		s.readonlyEnabled = v;
-	},
-	labels: { enabled: READONLY_ENABLED_STATUS, disabled: READONLY_DISABLED_SUMMARY, status: "\u{1F512} readonly" },
-	nudge: readonlyNudge,
-	rehydrateNudge: (s, wasEnabled) => s.readonlyEnabled || wasEnabled,
-	frontmatterNotification: (enabled, commandRef) => buildReadonlyFrontmatterNotification(enabled, commandRef),
-	onToggle: readonlyOnToggle,
-};
-
-export const toggleFeatures: readonly ToggleFeature[] = [readonlyFeature];

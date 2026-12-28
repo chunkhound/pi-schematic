@@ -28,7 +28,7 @@ import {
 import { createState } from "../../state.js";
 import { THINKING_LEVELS } from "../../thinking-levels.js";
 import type { Skill } from "@earendil-works/pi-coding-agent";
-import { toggleFeatures } from "../../toggle-features.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 // pi's agent directory holds global prompts; an empty one keeps an exported
 // PI_CODING_AGENT_DIR, or a populated ~/.pi/agent/prompts, out of every test.

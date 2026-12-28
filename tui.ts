@@ -9,7 +9,8 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { normalizeContextPercent } from "./handoff/eligibility.js";
 import { READONLY_HANDOFF_TRIGGER } from "./notifications.js";
 import type { SchematicState } from "./state.js";
-import { toggleFeatures, toggleStatusKey, type ToggleFeature } from "./toggle-features.js";
+import { toggleStatusKey, type ToggleFeature } from "./toggle/feature.js";
+import { toggleFeatures } from "./toggle/registry.js";
 
 // ── TUI status / widget keys ─────────────────────────────────────────
 

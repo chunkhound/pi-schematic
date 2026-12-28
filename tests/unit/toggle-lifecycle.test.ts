@@ -11,17 +11,9 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { SessionManager, type ContextUsage, type ExtensionAPI, type ExtensionContext, type InputEvent } from "@earendil-works/pi-coding-agent";
 import registerSchematic from "../../index.js";
-import {
-	findBranchToggleValue,
-	readToggleSetting,
-	resolveToggleEnabled,
-	toggleEntryCustomType,
-	toggleStatusKey,
-	readonlyFeature,
-	type ToggleFeature,
-} from "../../toggle-features.js";
+import { findBranchToggleValue, readToggleSetting, resolveToggleEnabled, toggleEntryCustomType, type ToggleFeature } from "../../toggle/feature.js";
+import { readonlyFeature } from "../../toggle/readonly.js";
 import type { SchematicState } from "../../state.js";
-import { REASON_SUCCESSOR_NOT_PERSISTED } from "../../handoff/copy.js";
 import {
 	callHandlers,
 	createCommandContext,
