@@ -62,7 +62,7 @@
     "@typescript/native": "npm:typescript@7.1.0-beta",
     "@vitest/coverage-v8": "5.1.2",
     "@vitest/eslint-plugin": "^1.6.28",
-    "audit-ci": "^7.1.0",
+    "audit-ci": "^8.0.0",
     "eslint": "^10.16.0",
     "eslint-import-resolver-typescript": "^4.4.6",
     "eslint-plugin-import-x": "^4.19.0",
