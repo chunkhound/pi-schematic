@@ -13,11 +13,12 @@ export const READONLY_BASH_SCOPE = "bash writes/deletions outside temp blocked";
 export const READONLY_NON_TEMP_MUTATION_SCOPE = "write, edit, powershell, and non-temp bash filesystem mutations remain blocked";
 /** Notice appended to a failed sandboxed command's result whose output shows the sandbox's denial phrase. */
 export const READONLY_SANDBOX_BLOCK_NOTICE =
-	"[readonly mode] If this command failed on a write outside the OS temp dir, the OS sandbox blocked it.\nUse /readonly to disable, or write within the OS temp dir.";
+	"[readonly mode] If this command failed on a write outside the OS temp dir, the OS sandbox blocked it.\nAsk the user to disable readonly, or write within the OS temp dir.";
 /** User-visible shorthand for an explicit handoff request. */
 export const READONLY_EXPLICIT_HANDOFF = "explicit /handoff";
-/** All supported ways to activate the temporary readonly handoff exception. */
+/** Dual-audience triggers: user-visible slash names only here; model-visible copy uses READONLY_HANDOFF_TRIGGER_MODEL. */
 export const READONLY_HANDOFF_TRIGGER = "explicit /handoff or an eligible human topic boundary";
+const READONLY_HANDOFF_TRIGGER_MODEL = "a user-requested handoff or an eligible human topic boundary";
 /** Post-handoff readonly outcome announced while this context prepares the handoff. */
 export const READONLY_NEXT_CONTEXT_RESUMES = "Fresh context resumes in readonly mode.";
 /** Child-agent summary of the readonly mutation policy. */
@@ -62,14 +63,14 @@ export const READONLY_WRITE_EDIT_BLOCK_REASON =
 export const READONLY_POWERSHELL_BLOCK_REASON =
 	"Readonly mode: powershell blocked until the user disables readonly. Do not run PowerShell or other shells through another tool.";
 
-export const READONLY_HANDOFF_BLOCK_REASON = `Readonly mode: handoff blocked until an ${READONLY_HANDOFF_TRIGGER} enables the temporary exception. Use spawn for same-topic delegation.`;
+export const READONLY_HANDOFF_BLOCK_REASON = `Readonly mode: handoff blocked until ${READONLY_HANDOFF_TRIGGER_MODEL} enables the temporary exception. Use spawn for same-topic delegation.`;
 
 export const READONLY_WRITE_EDIT_SUMMARY = `[readonly] ${READONLY_WRITE_EDIT_BASH}`;
 
 /** Readonly summary for a child whose effective tool list has no bash tool. */
 export const READONLY_NO_SHELL_SUMMARY = "[readonly] write/edit/powershell blocked; this readonly child has no shell tool.";
 
-export const READONLY_ACTIVE_SUMMARY = `[readonly] enabled — write/edit/powershell blocked; ${READONLY_BASH_SCOPE}; handoff needs ${READONLY_HANDOFF_TRIGGER}.`;
+export const READONLY_ACTIVE_SUMMARY = `[readonly] enabled — write/edit/powershell blocked; ${READONLY_BASH_SCOPE}; handoff needs ${READONLY_HANDOFF_TRIGGER_MODEL}.`;
 
 export const READONLY_HANDOFF_EXCEPTION_SUMMARY = `[readonly] temporary handoff exception active; write/edit/powershell remain blocked; ${READONLY_BASH_SCOPE}.`;
 

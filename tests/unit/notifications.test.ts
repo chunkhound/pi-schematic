@@ -141,8 +141,7 @@ test("parent readonly tool-call consumer uses centralized block copy", async () 
 });
 
 test("LLM-facing handoff copy reflects both readonly bypass triggers", () => {
-	expect(READONLY_HANDOFF_BLOCK_REASON).toMatch(/explicit \/handoff/i);
-	expect(READONLY_HANDOFF_BLOCK_REASON).toMatch(/human topic boundary/i);
+	expect(READONLY_HANDOFF_BLOCK_REASON).toMatch(/user-requested handoff or an eligible human topic boundary/i);
 	expect(READONLY_HANDOFF_EXCEPTION_SUMMARY).toMatch(/temporary handoff exception active/i);
 	expect(READONLY_HANDOFF_EXCEPTION_SUMMARY).toMatch(/write\/edit\/powershell remain blocked/i);
 	expect(READONLY_HANDOFF_EXCEPTION_SUMMARY).not.toMatch(/for this turn|this request only/i);
@@ -151,7 +150,6 @@ test("LLM-facing handoff copy reflects both readonly bypass triggers", () => {
 });
 
 test("shared readonly fragments keep copy aligned across contexts", () => {
-	expect(READONLY_HANDOFF_BLOCK_REASON).toMatch(new RegExp(READONLY_HANDOFF_TRIGGER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
 	expect(READONLY_HANDOFF_EXCEPTION_NOTIFICATION).toMatch(/fresh context resumes in readonly mode/i);
 	expect(buildReadonlyRequestedHandoffContinuation()).toMatch(/fresh context resumes in readonly mode/i);
 	expect(buildReadonlyHandoffWaitNotice()).toMatch(/readonly remains active/i);

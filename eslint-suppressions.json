@@ -341,7 +341,7 @@
   },
   "tests/unit/notifications.test.ts": {
     "vitest/max-expects": {
-      "count": 16
+      "count": 14
     },
     "vitest/no-conditional-expect": {
       "count": 2
