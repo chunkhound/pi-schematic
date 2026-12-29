@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Solo mode** — `/solo`, `Ctrl+Shift+S`, `--solo`, `solo: true` frontmatter, or `"solo": true` under `"pi-schematic"` in `settings.json` follows the same toggle lifecycle as readonly (branch entry > flag > settings > default, both off). While solo is on, `spawn` is blocked at call time and the work continues in this session; solo is off by default and blocks nothing. Model-visible readonly copy no longer names `/readonly` or `/handoff` (the model cannot run slash commands); user-visible copy is unchanged.
+
 ### Breaking Changes
 
 - **Pi 1.8.0 minimum**: the `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` peers now require 1.8.0 or later, up from 0.99.2 (the floor was briefly raised to 1.2.0 on `main` but never released). The `typebox` peer minimum stays 1.3.27.

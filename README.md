@@ -31,7 +31,7 @@ To let **handoff** own deliberate restarts, disable Pi's built-in compaction in 
 }
 ```
 
-You now have `spawn`, notebook, and `handoff` tools; `/model-groups`, `/readonly`, `/notebook`, and `/handoff` commands; and status indicators for context pressure, notebook state, topic, and readonly posture.
+You now have `spawn`, notebook, and `handoff` tools; `/model-groups`, `/readonly`, `/solo`, `/notebook`, and `/handoff` commands; and status indicators for context pressure, notebook state, topic, readonly posture, and solo mode.
 
 ## Repeat the workflow, not the steering
 
@@ -159,6 +159,18 @@ When you delegate a task with `spawn`, you can declare which capabilities it nee
 Readonly blocks write/edit and the Windows `powershell` tool, and guards bash while researching; children inherit the posture. macOS uses `sandbox-exec`; Linux uses `bwrap` when available, otherwise only the command classifier remains. Windows is classifier-only. Readonly bash also blocks launching PowerShell or cmd. Interpreters and indirection can bypass classification. **Readonly is a coding guardrail, not a hardened security boundary.**
 
 Toggle it with `/readonly`, `Ctrl+Shift+R`, `--readonly`, or workflow frontmatter. Skills and prompts can instruct models to run code and use tools, so review workflow files before trusting them.
+
+## Solo mode
+
+Solo mode blocks `spawn` at call time; the work continues directly in this session. It is off by default. Toggle it with `/solo`, `Ctrl+Shift+S`, `--solo`, `solo: true` workflow frontmatter, or a session default in `settings.json`:
+
+```json
+{
+  "pi-schematic": { "readonly": false, "solo": false }
+}
+```
+
+Precedence for both toggles: last persisted branch entry, then CLI flag, then settings, then default (both off). Solo and readonly are independent: solo blocks only `spawn`; readonly leaves `spawn` available.
 
 ## Documentation and help
 
