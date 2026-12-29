@@ -30,6 +30,7 @@ export interface ToggleFeature {
 	labels: { enabled: string; disabled: string; status: string };
 	nudge(s: SchematicState, ctx: ExtensionContext): string;
 	rehydrateNudge(s: SchematicState, wasEnabled: boolean): boolean;
+	clearPendingNudgeOnRehydrate?: boolean; // Opt-in: rehydrate may discard an unspent pending nudge; default preserves manual nudges.
 	frontmatterNotification?(enabled: boolean, commandRef: string): string;
 	onToggle?(ctx: ExtensionContext, s: SchematicState, enabled: boolean, source: "manual" | "frontmatter"): void;
 }

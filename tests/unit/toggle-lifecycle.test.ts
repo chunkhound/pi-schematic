@@ -14,6 +14,7 @@ import registerSchematic from "../../index.js";
 import { findBranchToggleValue, readToggleSetting, resolveToggleEnabled, toggleEntryCustomType, type ToggleFeature } from "../../toggle/feature.js";
 import { readonlyFeature } from "../../toggle/readonly.js";
 import type { SchematicState } from "../../state.js";
+import { soloFeature } from "../../toggle/solo.js";
 import {
 	callHandlers,
 	createCommandContext,
@@ -767,6 +768,35 @@ test("F lost successor preserves a pre-queued manual nudge in a no-rehydrate sta
 	expect(toggleNudgeTypes(rearmed)).toStrictEqual(["pi-schematic-testtoggle-nudge"]);
 	const following = await contextMessages(pi, ctx);
 	expect(toggleNudgeTypes(following)).toStrictEqual([]);
+});
+
+test("F3 manual OFF nudges survive session_tree via host commands; branch-nav OFF stays silent", async () => {
+	const sessionManager = SessionManager.inMemory(process.cwd());
+	["readonly", "solo"].forEach((id) => {
+		sessionManager.appendCustomEntry(`pi-schematic-${id}`, { enabled: true });
+	});
+	const pi = await makeHost(undefined, (p) => {
+		registerSchematic(p, [readonlyFeature, soloFeature]);
+	});
+	const ctx = makeCtx([], { sessionManager });
+	await startSession(pi, ctx);
+	await contextMessages(pi, ctx); // Spend rehydration nudges so only manual OFF can arm the next ones.
+	await getCommand(pi, "readonly").handler("", ctx);
+	await getCommand(pi, "solo").handler("", ctx);
+	expect(appendedData(pi, "pi-schematic-solo")).toStrictEqual([{ enabled: false }]);
+	getHostRecords(pi).appendedEntries.forEach((e) => {
+		sessionManager.appendCustomEntry(e.customType, e.data);
+	}); // Mirror appendEntry to branch; test host only records it.
+	await emitAll(pi, "session_tree", { type: "session_tree" }, ctx);
+	const first = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(first)).toStrictEqual(["pi-schematic-readonly-nudge", "pi-schematic-solo-nudge"]);
+	expect(first.find((m) => m.customType === "pi-schematic-solo-nudge")?.content).toBe("[solo] disabled — spawn is available again.");
+	expect(toggleNudgeTypes(await contextMessages(pi, ctx))).toStrictEqual([]);
+	sessionManager.appendCustomEntry("pi-schematic-solo", { enabled: true }); // Branch-nav ON->OFF sans manual toggle: OFF tree below clears pending.
+	await emitAll(pi, "session_tree", { type: "session_tree" }, ctx);
+	sessionManager.appendCustomEntry("pi-schematic-solo", { enabled: false });
+	await emitAll(pi, "session_tree", { type: "session_tree" }, ctx);
+	expect(toggleNudgeTypes(await contextMessages(pi, ctx))).toStrictEqual([]);
 });
 
 test("G session_start new resets both toggles to defaults and clears toggle statuses", async () => {

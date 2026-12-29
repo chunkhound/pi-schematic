@@ -115,6 +115,8 @@ export function rehydrateToggleStates(pi: ExtensionAPI, state: SchematicState, c
 		feature.setEnabled(state, value);
 		if (feature.rehydrateNudge(state, wasEnabled)) {
 			state.toggleNudgesPending.add(feature.id);
+		} else if (feature.clearPendingNudgeOnRehydrate === true && wasEnabled && !value) {
+			state.toggleNudgesPending.delete(feature.id);
 		}
 	}
 }

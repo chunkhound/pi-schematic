@@ -418,6 +418,11 @@
       "count": 7
     }
   },
+  "tests/unit/solo-mode.test.ts": {
+    "vitest/max-expects": {
+      "count": 1
+    }
+  },
   "tests/unit/spawn-event.test.ts": {
     "vitest/max-expects": {
       "count": 6

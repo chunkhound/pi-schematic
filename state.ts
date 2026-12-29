@@ -139,6 +139,9 @@ export interface SchematicState {
 	/** Whether readonly mode is active — write/edit/powershell blocked; handoff needs explicit /handoff or a human topic boundary; bash writes limited to temp. */
 	readonlyEnabled: boolean;
 
+	/** Whether solo mode is active — spawn blocked at call time; work continues in this session. */
+	soloEnabled: boolean;
+
 	/** Toggle ids with a one-shot nudge owed via the context hook; spent in registration order, then cleared. */
 	toggleNudgesPending: Set<string>;
 
@@ -218,6 +221,7 @@ export function createState(): SchematicState {
 		childSessionEpoch: 0,
 		childAbortPromises: new WeakMap(),
 		readonlyEnabled: false,
+		soloEnabled: false,
 		toggleNudgesPending: new Set(),
 		toggleNudgesRearmAtSettle: new Set(),
 		settingsWarned: false,

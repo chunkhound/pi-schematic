@@ -120,6 +120,19 @@ export function buildReadonlyHandoffCommandNotice(): string {
 	return `\n\n${READONLY_HANDOFF_EXCEPTION_SUMMARY} ${READONLY_NEXT_CONTEXT_RESUMES}`;
 }
 
+// ── Solo mode ────────────────────────────────────────────────────────
+
+/** Reason returned when solo mode blocks a spawn call. Model-visible: never name `/solo`. */
+export const SOLO_BLOCK_REASON = "Solo mode: spawn is blocked. Do the work directly in this session.";
+export const SOLO_ACTIVE_SUMMARY = "[solo] enabled — spawn blocked; do the work directly in this session.";
+export const SOLO_DISABLED_SUMMARY = "[solo] disabled — spawn is available again.";
+export const SOLO_COMMAND_DESCRIPTION = "Toggle solo mode (spawn blocked; work continues in this session)";
+
+/** Build the notification emitted after solo frontmatter is applied. User-visible. */
+export function buildSoloFrontmatterNotification(enabled: boolean, commandRef: string): string {
+	return `Solo mode ${enabled ? "enabled" : "disabled"} via \`${commandRef}\` frontmatter`;
+}
+
 // ── Model Group Frontmatter Notifications ────────────────────────────
 
 /** Notification shown when a frontmatter model-group triggers a model change. */

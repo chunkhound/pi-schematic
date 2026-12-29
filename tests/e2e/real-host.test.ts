@@ -304,7 +304,7 @@ describe("pi-schematic real-host E2E", { timeout: REAL_HOST_TEST_TIMEOUT_MS }, (
 				.filter((command) => command.source === "extension" && resolve(command.sourceInfo.path) === SCHEMATIC_ENTRY)
 				.map((command) => command.name)
 				.sort();
-			expect(names).toStrictEqual(["handoff", "model-groups", "notebook", "readonly"]);
+			expect(names).toStrictEqual(["handoff", "model-groups", "notebook", "readonly", "solo"]);
 		}));
 
 	it("spawn adds the child's usage to the parent's session stats", async (t) =>
