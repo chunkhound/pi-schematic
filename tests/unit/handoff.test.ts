@@ -62,6 +62,7 @@ import {
 	type HostEventResult,
 	type TestPI,
 } from "./test-host.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 /**
  * The successor turn must OPEN with the delivered instruction + context.
@@ -212,7 +213,7 @@ async function boundaryHost(
 	const pi = await createTestHost((api) => {
 		registerHandoffCommand(api, state);
 		registerHandoffTool(api, state);
-		registerHandoffBoundary(api, state);
+		registerHandoffBoundary(api, state, toggleFeatures);
 	});
 	return { state, pi };
 }
@@ -566,7 +567,7 @@ test("turn_start with the cut on the branch completes the handoff", async () => 
 	expect(state.stagedHandoff).toBeNull();
 	expect(state.pendingRequestedHandoff).toBeNull();
 	expect(state.activeNotebookTopic).toBeNull();
-	expect(state.readonlyNudgePending).toBe(true);
+	expect(state.toggleNudgesPending.has("readonly")).toBe(true);
 	expect([...state.notebookPages], "pages follow what the branch persisted").toStrictEqual([["keep", "durable"]]);
 	expect(state.epoch).toBe(2);
 	expect(statuses.get(STATUS_KEY_HANDOFF), "the in-progress status the tool set is cleared").toBeUndefined();
@@ -684,7 +685,7 @@ test("a completed handoff leaves the readonly nudge off when readonly is off", a
 	await emitAll(pi, "turn_start", { type: "turn_start", turnIndex: 0, timestamp: 0 }, ctx);
 
 	expect(state.stagedHandoff).toBeNull();
-	expect(state.readonlyNudgePending).toBe(false);
+	expect(state.toggleNudgesPending.has("readonly")).toBe(false);
 });
 
 test("turn_start leaves a handoff staged until its turn_end has run", async () => {
@@ -776,7 +777,7 @@ for (const { attemptsBefore, nudged, requestSurvives } of [
 		state.pendingRequestedHandoff = { toolCalled: false, enforcementAttempts: attemptsBefore, eligibleNudgeDelivered: nudged, nextInstruction: null };
 		const pi = await createTestHost((api) => {
 			registerHandoffTool(api, state);
-			registerHandoffBoundary(api, state);
+			registerHandoffBoundary(api, state, toggleFeatures);
 			registerWatchdog(api, state);
 		});
 		const { ctx, statuses, notifications } = makeCtx();

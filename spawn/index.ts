@@ -23,6 +23,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { abortChildSession, type SchematicState } from "../state.js";
+import type { ToggleFeature } from "../toggle/feature.js";
 import { formatByteCap, formatPageList } from "../notebook/store.js";
 import { createNotebookToolDefinitions } from "../notebook/tools.js";
 import { resolveSpawnModelRoute } from "../model-groups/router.js";
@@ -389,8 +390,13 @@ function buildSpawnParameters(constraintRegistry: ConstraintRegistry) {
  * All tools read/write the shared parent state so notebook pages are visible
  * across parent and child contexts.
  */
-export function createChildTools(pi: ExtensionAPI, state: SchematicState, options?: { isStale?: () => boolean }): ToolDefinition[] {
-	return createNotebookToolDefinitions(pi, state, { isStale: options?.isStale });
+export function createChildTools(
+	pi: ExtensionAPI,
+	state: SchematicState,
+	features: readonly ToggleFeature[],
+	options?: { isStale?: () => boolean },
+): ToolDefinition[] {
+	return createNotebookToolDefinitions(pi, state, features, { isStale: options?.isStale });
 }
 
 // ── Shared spawn execution logic ──────────────────────────────────────
@@ -444,6 +450,7 @@ export function executeSpawn(
 	pi: ExtensionAPI,
 	ctx: ExtensionContext,
 	state: SchematicState,
+	features: readonly ToggleFeature[],
 	params: SpawnParameters,
 	signal: AbortSignal | undefined,
 	onUpdate: AgentToolUpdateCallback<SpawnResultDetails> | undefined,
@@ -489,7 +496,7 @@ export function executeSpawn(
 
 		const childSessionEpoch = state.childSessionEpoch;
 		const isStale = () => state.childSessionEpoch !== childSessionEpoch;
-		const childTools = createChildTools(pi, state, { isStale });
+		const childTools = createChildTools(pi, state, features, { isStale });
 		const parentToolNames = pi.getActiveTools();
 		const childToolNames = buildChildToolNames(parentToolNames, childTools, pi.getAllTools());
 		// Children: readonly vs non-readonly tool strategy differs from the parent.
@@ -731,6 +738,7 @@ export function executeSpawn(
 export function registerSpawnTool(
 	pi: ExtensionAPI,
 	state: SchematicState,
+	features: readonly ToggleFeature[],
 	sessionFactory: typeof createAgentSession = createAgentSession,
 	constraintRegistry: ConstraintRegistry = productionConstraintRegistry,
 ): void {
@@ -751,7 +759,7 @@ export function registerSpawnTool(
 			ctx: ExtensionContext,
 		) {
 			const parentThinking: ModelThinkingLevel = pi.getThinkingLevel();
-			return executeSpawn(_toolCallId, pi, ctx, state, params, signal, onUpdate, parentThinking, sessionFactory, constraintRegistry);
+			return executeSpawn(_toolCallId, pi, ctx, state, features, params, signal, onUpdate, parentThinking, sessionFactory, constraintRegistry);
 		},
 
 		renderCall: renderSpawnCall,

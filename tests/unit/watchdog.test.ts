@@ -30,6 +30,7 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { STATUS_KEY_HANDOFF } from "../../tui.js";
 import { MIN_HANDOFF_TOKENS } from "../../handoff/eligibility.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 /**
  * Usage with only `percent` set: unknown tokens and a zero context window give no
@@ -395,7 +396,7 @@ async function createStagingHost() {
 	const pi = await createTestHost((api) => {
 		registerHandoffCommand(api, state);
 		registerHandoffTool(api, state);
-		registerHandoffBoundary(api, state);
+		registerHandoffBoundary(api, state, toggleFeatures);
 		registerWatchdog(api, state);
 	});
 	return { state, pi };

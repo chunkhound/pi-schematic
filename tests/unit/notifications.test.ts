@@ -42,7 +42,7 @@ import {
 	buildModelFrontmatterSetModelErrorNotification,
 	buildModelFrontmatterAuthErrorNotification,
 	buildStreamingModelSelectionBlockedNotification,
-	buildStreamingReadonlyFrontmatterBlockedNotification,
+	buildToggleFrontmatterBlockedNotification,
 	buildReadonlyBashBlockReason,
 	buildReadonlyFrontmatterNotification,
 	buildReadonlyPackageManagerBlockReason,
@@ -170,7 +170,6 @@ test("shared readonly fragments keep copy aligned across contexts", () => {
 	expect(buildReadonlyFrontmatterNotification(true, "/review")).toBe("Readonly mode enabled via `/review` frontmatter");
 	expect(buildReadonlyFrontmatterNotification(false, "/review")).toBe("Readonly mode disabled via `/review` frontmatter");
 	expect(buildStreamingModelSelectionBlockedNotification("/review")).toMatch(/model-selection frontmatter requires an idle agent/i);
-	expect(buildStreamingReadonlyFrontmatterBlockedNotification("/review")).toMatch(/readonly frontmatter requires an idle agent/i);
 	expect(buildReadonlyPackageManagerBlockReason("npm", "install")).toMatch(/blocked in readonly mode/i);
 	expect(buildReadonlySandboxPathError("/tmp/'bad")).toMatch(/cannot safely escape/i);
 });
@@ -230,6 +229,12 @@ test("buildModelFrontmatterAuthErrorNotification includes model and command ref"
 test("streaming model-selection notification explains the idle-agent requirement", () => {
 	expect(buildStreamingModelSelectionBlockedNotification("/review")).toBe(
 		"Cannot execute `/review` during streaming: model-selection frontmatter requires an idle agent.",
+	);
+});
+
+test("streaming toggle notification names the driving frontmatter key", () => {
+	expect(buildToggleFrontmatterBlockedNotification("/review", "testtoggle")).toBe(
+		"Cannot execute `/review` during streaming: testtoggle frontmatter requires an idle agent.",
 	);
 });
 

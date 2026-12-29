@@ -194,6 +194,11 @@ export interface TestHostSeed {
 	allTools?: string[];
 	toolSources?: Record<string, string>;
 	thinkingLevel?: ThinkingLevel;
+	/**
+	 * In-memory settings for the host's `SettingsManager` (project-trusted off),
+	 * effective through `pi.getSettings()`.
+	 */
+	settings?: Record<string, unknown>;
 }
 
 interface HostState {
@@ -278,9 +283,12 @@ function createHostState(seed: TestHostSeed): HostState {
 // post-load calls observable and overridable, while a call made during
 // registration still gets pi's own unbound-runtime error — for every action
 // except `exec`, where a registration-time call runs a real command.
-function bindHostActions(runtime: ExtensionRuntime, state: HostState): void {
+function bindHostActions(runtime: ExtensionRuntime, state: HostState, settingsManager: SettingsManager): void {
 	bindConversationActions(runtime, state);
 	bindToolAndModelActions(runtime, state);
+	Object.assign(runtime, {
+		getSettings: () => settingsManager.getSettings(),
+	});
 }
 
 // Conversation/entry side effects tests assert on.
@@ -397,17 +405,19 @@ async function loadExtensions(
 	factories: ExtensionFactory[],
 	state: HostState,
 	cwd: string,
+	settings?: Record<string, unknown>,
 ): Promise<{ apis: ExtensionAPI[]; extensions: Extension[]; runtime: ExtensionRuntime }> {
 	const apis: ExtensionAPI[] = [];
 	const wrapped = factories.map((factory, index): ExtensionFactory => async (api) => {
 		apis[index] = api;
 		return factory(api);
 	});
+	const settingsManager = SettingsManager.inMemory(settings ?? {}, { projectTrusted: false });
 	const loader = new DefaultResourceLoader({
 		cwd,
 		agentDir: testAgentDir(),
 		// An untrusted project keeps pi from scanning `<cwd>/.pi` and ancestor `.agents/skills` directories.
-		settingsManager: SettingsManager.inMemory({}, { projectTrusted: false }),
+		settingsManager,
 		extensionFactories: wrapped,
 		noExtensions: true,
 		noSkills: true,
@@ -429,7 +439,7 @@ async function loadExtensions(
 	if (extensions.length !== factories.length) {
 		throw new Error(`pi loaded ${extensions.length} extensions for ${factories.length} factories: ${extensions.map((e) => e.path).join(", ")}.`);
 	}
-	bindHostActions(runtime, state);
+	bindHostActions(runtime, state, settingsManager);
 	return { apis, extensions, runtime };
 }
 
@@ -443,7 +453,7 @@ async function loadExtensions(
 export async function createTestHost(factory: ExtensionFactory = registerSchematic, seed: TestHostSeed = {}): Promise<TestPI> {
 	const cwd = seed.cwd ?? process.cwd();
 	const state = createHostState(seed);
-	const { apis, extensions } = await loadExtensions([factory], state, cwd);
+	const { apis, extensions } = await loadExtensions([factory], state, cwd, seed.settings);
 	return stampAccessors(apis[0], extensions[0], state);
 }
 

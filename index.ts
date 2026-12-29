@@ -15,7 +15,6 @@
 import type { ExtensionAPI, ExtensionContext, Skill } from "@earendil-works/pi-coding-agent";
 import { DynamicBorder, isBashToolResult, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { Container, type SelectItem, SelectList, Text, type TUI } from "@earendil-works/pi-tui";
-import { asPromise } from "./as-promise.js";
 import { createState, invalidateHandoffState, resetState, type SchematicState } from "./state.js";
 import { contextPrimerSection, currentDateSection } from "./system-prompt.js";
 import { createPromptSectionRegistry, applyPromptSections } from "./prompt-sections.js";
@@ -31,19 +30,11 @@ import { openInPager, pagerRuntime, type ResolvedPager } from "./notebook/pager.
 import { HANDOFF_TOOL_NAME, registerHandoffTool } from "./handoff/tool.js";
 import { canPromoteBoundary, discardNonHumanBoundary, markBoundaryAdvisory, promoteBoundary } from "./readonly-boundary.js";
 import { isHandoffEligible, normalizeContextPercent } from "./handoff/eligibility.js";
-import { getReadonlyFromBranch } from "./readonly-rehydration.js";
 import { HANDOFF_REQUIRED_STATUS } from "./handoff/copy.js";
 import { registerHandoffCommand } from "./handoff/command.js";
 import { registerHandoffBoundary } from "./handoff/boundary.js";
 import {
-	READONLY_ACTIVE_SUMMARY,
-	READONLY_COMMAND_DESCRIPTION,
-	READONLY_DISABLED_SUMMARY,
-	READONLY_ENABLED_STATUS,
 	READONLY_HANDOFF_BLOCK_REASON,
-	READONLY_HANDOFF_EXCEPTION_SUMMARY,
-	READONLY_PENDING_HANDOFF_READONLY_OFF_NOTIFICATION,
-	READONLY_PENDING_HANDOFF_READONLY_ON_NOTIFICATION,
 	READONLY_POWERSHELL_BLOCK_REASON,
 	READONLY_WRITE_EDIT_BLOCK_REASON,
 	buildModelFrontmatterAuthErrorNotification,
@@ -51,14 +42,12 @@ import {
 	buildModelFrontmatterNotification,
 	buildModelFrontmatterSetModelErrorNotification,
 	buildStreamingModelSelectionBlockedNotification,
-	buildStreamingReadonlyFrontmatterBlockedNotification,
+	buildToggleFrontmatterBlockedNotification,
 	buildModelGroupErrorNotification,
 	buildModelGroupNotification,
 	buildModelGroupOverrideWarningNotification,
 	buildModelGroupSetModelErrorNotification,
 	buildThinkingFrontmatterNotification,
-	buildReadonlyDisabledContextSuffix,
-	buildReadonlyFrontmatterNotification,
 	buildReadonlyTopicBoundaryNotification,
 } from "./notifications.js";
 import { clampThinkingLevel, type Api, type Model, type ModelThinkingLevel } from "@earendil-works/pi-ai";
@@ -72,25 +61,27 @@ import { escapeDisplayLabel } from "./model-groups/display.js";
 import { productionConstraintRegistry } from "./model-groups/constraints/registry.js";
 import { isUsableModel } from "./model-groups/availability.js";
 import {
-	cacheLookupCommand,
 	cacheLookupCommandExplicitModel,
 	cacheLookupCommandExplicitThinking,
 	cacheLookupCommandIssue,
 	cacheLookupCommandModelGroup,
-	cacheLookupSkill,
 	cacheLookupSkillExplicitModel,
 	cacheLookupSkillExplicitThinking,
 	cacheLookupSkillIssue,
 	cacheLookupSkillModelGroup,
+	cacheLookupToggle,
 	formatFrontmatterIssue,
 	populateFromSkills,
 	populatePromptCacheFromResolvedCommandsAndDirs,
 	populateSkillCacheFromResolvedCommands,
 	type FrontmatterIssue,
 } from "./frontmatter-cache.js";
-import { STATUS_KEY_HANDOFF, STATUS_KEY_READONLY, STATUS_KEY_TOPIC, WIDGET_KEY_WARNING, updateIndicators } from "./tui.js";
+import { STATUS_KEY_HANDOFF, STATUS_KEY_TOPIC, WIDGET_KEY_WARNING, updateIndicators } from "./tui.js";
 import { applyReadonlyBashGuard } from "./readonly-bash.js";
 import { appendSandboxBlockNoticeToResult } from "./os-sandbox.js";
+import { toggleNudgeCustomType, toggleStatusKey, type ToggleFeature } from "./toggle/feature.js";
+import { applyToggleChange, registerToggleControls, rehydrateToggleStates } from "./toggle/lifecycle.js";
+import { toggleFeatures } from "./toggle/registry.js";
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -99,20 +90,24 @@ import { appendSandboxBlockNoticeToResult } from "./os-sandbox.js";
  * commands/directories. Always called before toggle resolution so the cache
  * is fresh for the current input.
  */
-function populateFrontmatterCache(state: SchematicState, ctx: ExtensionContext, pi: ExtensionAPI, skills?: Skill[]): void {
+function populateFrontmatterCache(
+	state: SchematicState,
+	ctx: ExtensionContext,
+	pi: ExtensionAPI,
+	skills: Skill[] | undefined,
+	features: readonly ToggleFeature[],
+): void {
 	const commands = pi.getCommands();
 	if (skills) {
-		populateFromSkills(state, skills);
+		populateFromSkills(state, skills, features);
 	} else {
-		populateSkillCacheFromResolvedCommands(state, commands);
+		populateSkillCacheFromResolvedCommands(state, commands, features);
 	}
-	populatePromptCacheFromResolvedCommandsAndDirs(state, commands, ctx.cwd, ctx.isProjectTrusted());
+	populatePromptCacheFromResolvedCommandsAndDirs(state, commands, ctx.cwd, ctx.isProjectTrusted(), features);
 }
 
-const READONLY_BYPASS_COMMANDS = new Set(["readonly", "notebook", "handoff"]);
-
-function isBuiltinReadonlyBypassCommand(name: string): boolean {
-	return READONLY_BYPASS_COMMANDS.has(name);
+function isBuiltinToggleBypassCommand(name: string, features: readonly ToggleFeature[]): boolean {
+	return name === "notebook" || name === "handoff" || features.some((feature) => feature.commandName === name);
 }
 
 interface PendingCommand {
@@ -128,14 +123,12 @@ interface ModelSelection {
 
 const cacheResolver = {
 	skill: {
-		readonly: cacheLookupSkill,
 		model: cacheLookupSkillExplicitModel,
 		group: cacheLookupSkillModelGroup,
 		thinking: cacheLookupSkillExplicitThinking,
 		issue: cacheLookupSkillIssue,
 	},
 	command: {
-		readonly: cacheLookupCommand,
 		model: cacheLookupCommandExplicitModel,
 		group: cacheLookupCommandModelGroup,
 		thinking: cacheLookupCommandExplicitThinking,
@@ -157,72 +150,87 @@ function hasModelSelection(selection: ModelSelection): boolean {
 	return selection.model !== null || selection.group !== null || selection.thinking !== null;
 }
 
-function resolveReadonlySelection(state: SchematicState, pending: PendingCommand): boolean | null {
-	return cacheResolver[pending.type].readonly(state, pending.name);
-}
-
 function formatCommandRef(command: PendingCommand): string {
 	return command.type === "skill" ? `/skill:${command.name}` : `/${command.name}`;
 }
 
-function recordFrontmatterIssue(ctx: ExtensionContext, pi: ExtensionAPI, command: PendingCommand, issue: FrontmatterIssue): void {
+function recordFrontmatterIssue(
+	ctx: ExtensionContext,
+	pi: ExtensionAPI,
+	command: PendingCommand,
+	issue: FrontmatterIssue,
+	features: readonly ToggleFeature[],
+): void {
 	pi.appendEntry("pi-schematic-frontmatter-issue", { name: command.name, type: command.type, issue });
 	if (ctx.hasUI) {
-		ctx.ui.notify(formatFrontmatterIssue(formatCommandRef(command), issue), "warning");
+		ctx.ui.notify(formatFrontmatterIssue(formatCommandRef(command), issue, features), "warning");
 	}
 }
 
 // Parallel deferred queues must assign each cache issue to one reporter.
-function isReadonlyFrontmatterIssue(issue: FrontmatterIssue): boolean {
-	return issue.kind === "invalid-readonly-value" || issue.kind === "malformed-frontmatter" || issue.kind === "unreadable-file";
+function isToggleFrontmatterIssue(issue: FrontmatterIssue): boolean {
+	return issue.kind === "invalid-toggle-value" || issue.kind === "malformed-frontmatter" || issue.kind === "unreadable-file";
 }
 
-/**
- * Consume any deferred readonly toggle recorded by the `input` handler.
- * Must be called after `populateFrontmatterCache` so the cache is populated.
- */
-function consumePendingReadonlyCommands(state: SchematicState, ctx: ExtensionContext, pi: ExtensionAPI): void {
-	// Readonly is a TUI-only feature. Headless/RPC sessions must not inherit a
-	// queued slash-command toggle from some earlier interactive input source, so
-	// drop any deferred intents here instead of letting them mutate headless runs.
-	if (!ctx.hasUI) {
-		state.pendingReadonlyCommands.length = 0;
-		return;
+function applyFeatureIntents(
+	state: SchematicState,
+	ctx: ExtensionContext,
+	pi: ExtensionAPI,
+	pendingCommand: PendingCommand,
+	resolved: Set<string>,
+	features: readonly ToggleFeature[],
+): void {
+	for (const feature of features) {
+		if (resolved.has(feature.id)) {
+			continue;
+		}
+		const intent = cacheLookupToggle(state, pendingCommand.type, pendingCommand.name, feature.id);
+		if (intent === null) {
+			continue;
+		}
+		resolved.add(feature.id);
+		if (intent === feature.isEnabled(state)) {
+			continue;
+		}
+		applyToggleChange(state, ctx, pi, feature, intent, "frontmatter");
+		if (feature.frontmatterNotification) {
+			ctx.ui.notify(feature.frontmatterNotification(intent, formatCommandRef(pendingCommand)), "info");
+		}
 	}
+}
 
-	// Consume unknown/malformed queue entries until the first real readonly
-	// decision so a stale no-op slash command cannot delay the next valid toggle.
-	// Prompt commands may exist only on disk in Pi's standard prompt dirs, so
-	// command lookups trust the populated prompt cache instead of re-gating on
-	// the live registry here. Known non-prompt commands stay blocked because the
-	// cache builder marks their names as shadowed and never loads fallback files.
-	while (state.pendingReadonlyCommands.length > 0) {
-		const pendingCommand = state.pendingReadonlyCommands.shift();
+// Drain all deferred intents: first non-null intent per feature wins this drain.
+// Prompt intents trust the populated cache: standard-directory prompts are admitted,
+// names shadowed by non-prompts are excluded (frontmatter-cache.ts blockedNames/precedence).
+function drainToggleIntents(state: SchematicState, ctx: ExtensionContext, pi: ExtensionAPI, features: readonly ToggleFeature[]): void {
+	const resolved = new Set<string>();
+	while (state.pendingToggleCommands.length > 0) {
+		const pendingCommand = state.pendingToggleCommands.shift();
 		if (!pendingCommand) {
 			return;
 		}
-
-		const readonly = pendingCommand.type === "skill" ? cacheLookupSkill(state, pendingCommand.name) : cacheLookupCommand(state, pendingCommand.name);
-		if (readonly === null) {
-			const issue = pendingCommand.type === "skill" ? cacheLookupSkillIssue(state, pendingCommand.name) : cacheLookupCommandIssue(state, pendingCommand.name);
-			if (issue && isReadonlyFrontmatterIssue(issue)) {
-				recordFrontmatterIssue(ctx, pi, pendingCommand, issue);
-			}
-			continue;
+		const issue = pendingCommand.type === "skill" ? cacheLookupSkillIssue(state, pendingCommand.name) : cacheLookupCommandIssue(state, pendingCommand.name);
+		if (issue && isToggleFrontmatterIssue(issue)) {
+			recordFrontmatterIssue(ctx, pi, pendingCommand, issue, features);
 		}
+		applyFeatureIntents(state, ctx, pi, pendingCommand, resolved, features);
+	}
+}
 
-		if (state.readonlyEnabled === readonly) {
-			return;
-		}
-
-		state.readonlyEnabled = readonly;
-		state.readonlyNudgePending = true;
-		pi.appendEntry("pi-schematic-readonly", { enabled: readonly });
-
-		const commandRef = formatCommandRef(pendingCommand);
-		ctx.ui.notify(buildReadonlyFrontmatterNotification(readonly, commandRef), "info");
+/**
+ * Consume any deferred toggle intents recorded by the `input` handler.
+ * Must be called after `populateFrontmatterCache` so the cache is populated.
+ */
+function consumePendingToggleCommands(state: SchematicState, ctx: ExtensionContext, pi: ExtensionAPI, features: readonly ToggleFeature[]): void {
+	// Toggles are TUI-only features. Headless/RPC sessions must not inherit a
+	// queued slash-command intent from some earlier interactive input source, so
+	// drop any deferred intents here instead of letting them mutate headless runs.
+	if (!ctx.hasUI) {
+		state.pendingToggleCommands.length = 0;
 		return;
 	}
+
+	drainToggleIntents(state, ctx, pi, features);
 }
 
 async function safeSetModel(pi: ExtensionAPI, model: Model<Api>, onError: () => void): Promise<boolean> {
@@ -242,13 +250,14 @@ async function preflightModelSelection(
 	ctx: ExtensionContext,
 	pi: ExtensionAPI,
 	pending: PendingCommand,
+	features: readonly ToggleFeature[],
 	selection = resolveModelSelection(state, pending),
 ): Promise<boolean> {
 	if (!ctx.hasUI || !ctx.model) {
 		return false;
 	}
-	if (selection.issue && !isReadonlyFrontmatterIssue(selection.issue)) {
-		recordFrontmatterIssue(ctx, pi, pending, selection.issue);
+	if (selection.issue && !isToggleFrontmatterIssue(selection.issue)) {
+		recordFrontmatterIssue(ctx, pi, pending, selection.issue, features);
 	}
 	const commandRef = formatCommandRef(pending);
 	if (selection.model !== null) {
@@ -413,12 +422,26 @@ function handleThinkingOnlyFrontmatter(
 	return false;
 }
 
+function findToggleFrontmatterFeature(state: SchematicState, pending: PendingCommand, features: readonly ToggleFeature[]): ToggleFeature | undefined {
+	return features.find((feature) => cacheLookupToggle(state, pending.type, pending.name, feature.id) !== null);
+}
+
+function blockToggleFrontmatter(ctx: ExtensionContext, state: SchematicState, pending: PendingCommand, features: readonly ToggleFeature[]): boolean {
+	const toggle = findToggleFrontmatterFeature(state, pending, features);
+	if (!toggle) {
+		return false;
+	}
+	ctx.ui.notify(buildToggleFrontmatterBlockedNotification(formatCommandRef(pending), toggle.frontmatterKey), "warning");
+	return true;
+}
+
 function blockStreamingFrontmatter(
 	ctx: ExtensionContext,
+	state: SchematicState,
 	pending: PendingCommand,
 	selection: ModelSelection,
-	readonly: boolean | null,
 	streamingBehavior: "steer" | "followUp" | undefined,
+	features: readonly ToggleFeature[],
 ): boolean {
 	if (!streamingBehavior) {
 		return false;
@@ -427,11 +450,7 @@ function blockStreamingFrontmatter(
 		ctx.ui.notify(buildStreamingModelSelectionBlockedNotification(formatCommandRef(pending)), "warning");
 		return true;
 	}
-	if (readonly === null) {
-		return false;
-	}
-	ctx.ui.notify(buildStreamingReadonlyFrontmatterBlockedNotification(formatCommandRef(pending)), "warning");
-	return true;
+	return blockToggleFrontmatter(ctx, state, pending, features);
 }
 
 function refreshModelGroupsState(state: SchematicState, ctx: ExtensionContext) {
@@ -559,21 +578,21 @@ function openNotebookList(
 	});
 }
 
-export default function (pi: ExtensionAPI): void {
+export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = toggleFeatures): void {
 	const state: SchematicState = createState();
 
 	// ── Register all tools ──────────────────────────────────────────
-	registerNotebookTools(pi, state);
+	registerNotebookTools(pi, state, features);
 	registerNotebookTopicTool(pi, state);
 	registerHandoffTool(pi, state);
-	registerSpawnTool(pi, state);
+	registerSpawnTool(pi, state, features);
 
 	// ── Register event handlers ─────────────────────────────────────
 	// Handoff boundary first. Its failure path resets toolCalled before the
 	// watchdog's agent_settled handler counts the attempt, and the watchdog counts
 	// only once toolCalled is reset. Its tool_call refusal of a handoff that
 	// shares a message with other calls precedes the readonly block.
-	registerHandoffBoundary(pi, state);
+	registerHandoffBoundary(pi, state, features);
 	registerWatchdog(pi, state);
 	registerNotebookRehydration(pi, state);
 
@@ -589,64 +608,7 @@ export default function (pi: ExtensionAPI): void {
 	promptSections.register(modelGroupsSection(state, productionConstraintRegistry));
 	promptSections.register(notebookPagesSection(state));
 
-	// ── Readonly mode ───────────────────────────────────────────────
-
-	pi.registerFlag("readonly", {
-		description: "Start in readonly mode",
-		type: "boolean",
-		default: false,
-	});
-
-	function toggleReadonly(ctx: ExtensionContext): void {
-		if (!ctx.hasUI) {
-			return;
-		} // Toggle is a UI-only command, no-op in headless.
-		state.readonlyEnabled = !state.readonlyEnabled;
-		// A pendingRequestedHandoff is a promise to perform a real handoff later; tell
-		// the user which mode the fresh context will follow, then nudge the model.
-		if (state.pendingRequestedHandoff) {
-			if (state.readonlyEnabled) {
-				ctx.ui.notify(READONLY_PENDING_HANDOFF_READONLY_ON_NOTIFICATION, "info");
-			} else {
-				ctx.ui.notify(READONLY_PENDING_HANDOFF_READONLY_OFF_NOTIFICATION, "info");
-			}
-		}
-		state.readonlyNudgePending = true;
-		pi.appendEntry("pi-schematic-readonly", { enabled: state.readonlyEnabled });
-		updateIndicators(ctx, state);
-		ctx.ui.notify(state.readonlyEnabled ? READONLY_ENABLED_STATUS : READONLY_DISABLED_SUMMARY, "info");
-	}
-
-	pi.registerCommand("readonly", {
-		description: READONLY_COMMAND_DESCRIPTION,
-		handler: (_args, ctx) =>
-			asPromise(() => {
-				toggleReadonly(ctx);
-			}),
-	});
-
-	pi.registerShortcut("ctrl+shift+r", {
-		description: "Toggle readonly mode",
-		// pi wraps the result in Promise.resolve(...).catch, which a synchronous throw would escape.
-		handler: (ctx) =>
-			asPromise(() => {
-				if (ctx.isIdle()) {
-					toggleReadonly(ctx);
-				}
-			}),
-	});
-
-	function rehydrateReadonlyState(ctx: ExtensionContext): void {
-		const wasEnabled = state.readonlyEnabled;
-		const branch = ctx.sessionManager?.getBranch?.() ?? [];
-		state.readonlyEnabled = getReadonlyFromBranch(branch, pi);
-		// Nudge whenever readonly is (or was) active: the handoff summary is
-		// readonly-free by design, so a rebuilt context must relearn the ON posture from
-		// live state, and a toggle to OFF must still be announced.
-		if (state.readonlyEnabled || wasEnabled) {
-			state.readonlyNudgePending = true;
-		}
-	}
+	registerToggleControls(pi, state, features);
 
 	// ── Readonly: tool_call blocking ────────────────────────────────
 	pi.on("tool_call", (event, ctx) => {
@@ -728,7 +690,7 @@ export default function (pi: ExtensionAPI): void {
 		const pending = skillName !== undefined ? { type: "skill" as const, name: skillName } : { type: "command" as const, name: commandName };
 
 		const commands = pi.getCommands();
-		if (pending.type === "command" && isBuiltinReadonlyBypassCommand(pending.name)) {
+		if (pending.type === "command" && isBuiltinToggleBypassCommand(pending.name, features)) {
 			return { action: "continue" };
 		}
 		if (pending.type === "command" && commands.some((command) => command.name === pending.name && command.source !== "prompt")) {
@@ -737,21 +699,20 @@ export default function (pi: ExtensionAPI): void {
 
 		// Command metadata is already available at input time. This prevents a
 		// failed selection from reaching Pi's expansion/agent-start lifecycle.
-		populateFrontmatterCache(state, ctx, pi);
+		populateFrontmatterCache(state, ctx, pi, undefined, features);
 		refreshModelGroupsState(state, ctx);
 
 		const selection = resolveModelSelection(state, pending);
-		const readonly = resolveReadonlySelection(state, pending);
-		if (blockStreamingFrontmatter(ctx, pending, selection, readonly, event.streamingBehavior)) {
+		if (blockStreamingFrontmatter(ctx, state, pending, selection, event.streamingBehavior, features)) {
 			return { action: "handled" };
 		}
-		if (await preflightModelSelection(state, ctx, pi, pending, selection)) {
+		if (await preflightModelSelection(state, ctx, pi, pending, features, selection)) {
 			return { action: "handled" };
 		}
 
-		// Readonly intentionally remains deferred: its authority is resolved with
-		// Pi's final skill metadata in before_agent_start.
-		state.pendingReadonlyCommands.push(pending);
+		// Toggles remain deferred: authority resolves with Pi's final skill
+		// metadata in before_agent_start, where consume owns toggle issues.
+		state.pendingToggleCommands.push(pending);
 		return { action: "continue" };
 	});
 
@@ -770,7 +731,7 @@ export default function (pi: ExtensionAPI): void {
 						: `Active notebook topic: ${result.current}`;
 					ctx.ui.notify(message, result.boundaryHint ? "warning" : "info");
 				}
-				updateIndicators(ctx, state);
+				updateIndicators(ctx, state, features);
 				return;
 			}
 			if (!ctx.hasUI) {
@@ -796,15 +757,15 @@ export default function (pi: ExtensionAPI): void {
 		},
 	});
 
-	// ── before_agent_start: resolve deferred readonly, then write prompt sections ──
+	// ── before_agent_start: resolve deferred toggles, then write prompt sections ──
 	pi.on("before_agent_start", (event, ctx: ExtensionContext) => {
-		if (state.pendingReadonlyCommands.length > 0) {
-			populateFrontmatterCache(state, ctx, pi, event.systemPromptOptions.skills);
+		if (state.pendingToggleCommands.length > 0) {
+			populateFrontmatterCache(state, ctx, pi, event.systemPromptOptions.skills, features);
 		}
-		consumePendingReadonlyCommands(state, ctx, pi);
+		consumePendingToggleCommands(state, ctx, pi, features);
 
 		// Update TUI indicators before each user-prompt agent run
-		updateIndicators(ctx, state);
+		updateIndicators(ctx, state, features);
 		refreshModelGroupsState(state, ctx);
 
 		// After refreshModelGroupsState: schematic_model_groups renders from that snapshot.
@@ -824,23 +785,22 @@ export default function (pi: ExtensionAPI): void {
 		const percent = normalizeContextPercent(usage?.percent);
 		state.lastContextPercent = percent;
 
-		// Build the readonly toggle-nudge (one-shot on mode change)
-		let readonlyNudgeMsg: { role: "custom"; customType: string; content: string; display: boolean; timestamp: number } | null = null;
-		if (state.readonlyNudgePending) {
-			state.readonlyNudgePending = false;
-			readonlyNudgeMsg = {
+		// Snapshot pending toggle nudges once per request, in registration order.
+		const toggleNudgeMsgs: { role: "custom"; customType: string; content: string; display: boolean; timestamp: number }[] = [];
+		for (const f of features) {
+			if (!state.toggleNudgesPending.has(f.id)) {
+				continue;
+			}
+			state.toggleNudgesPending.delete(f.id);
+			toggleNudgeMsgs.push({
 				role: "custom",
-				customType: "pi-schematic-readonly-nudge",
-				content: state.readonlyEnabled
-					? state.pendingRequestedHandoff || (state.pendingTopicBoundaryHint?.source === "human" && isHandoffEligible(usage))
-						? READONLY_HANDOFF_EXCEPTION_SUMMARY
-						: READONLY_ACTIVE_SUMMARY
-					: READONLY_DISABLED_SUMMARY + (percent !== null && percent >= 30 ? buildReadonlyDisabledContextSuffix(percent) : ""),
+				customType: toggleNudgeCustomType(f.id),
+				content: f.nudge(state, ctx),
 				display: false,
 				timestamp: Date.now(),
-			};
+			});
 		}
-		const appendReadonlyNudge = () => (readonlyNudgeMsg ? { messages: [...event.messages, readonlyNudgeMsg] } : undefined);
+		const appendToggleNudges = () => (toggleNudgeMsgs.length > 0 ? { messages: [...event.messages, ...toggleNudgeMsgs] } : undefined);
 
 		// In readonly mode, an eligible human topic boundary is equivalent to /handoff:
 		// create the same sticky bypass contract only when compaction can proceed.
@@ -851,7 +811,7 @@ export default function (pi: ExtensionAPI): void {
 		if (state.readonlyEnabled && !state.pendingRequestedHandoff) {
 			if (discardNonHumanBoundary(state)) {
 				state.lastWatchdogBand = null;
-				return appendReadonlyNudge();
+				return appendToggleNudges();
 			}
 			if (state.pendingTopicBoundaryHint) {
 				if (canPromoteBoundary(state, usage)) {
@@ -860,12 +820,12 @@ export default function (pi: ExtensionAPI): void {
 					retainIneligibleHumanBoundary = true;
 				} else {
 					// Already advised; boundary guidance stays advisory until eligible.
-					return appendReadonlyNudge();
+					return appendToggleNudges();
 				}
 			} else {
 				// Readonly active, no boundary hint, no pending handoff — suppress watchdog.
 				state.lastWatchdogBand = null;
-				return appendReadonlyNudge();
+				return appendToggleNudges();
 			}
 		}
 
@@ -880,7 +840,7 @@ export default function (pi: ExtensionAPI): void {
 		if (!mustEnforceRequestedHandoff && !state.pendingTopicBoundaryHint) {
 			if (percent === null || percent < 30) {
 				state.lastWatchdogBand = null;
-				return appendReadonlyNudge();
+				return appendToggleNudges();
 			}
 
 			// Throttle: only nudge when crossing into a higher context-percentage band.
@@ -888,7 +848,7 @@ export default function (pi: ExtensionAPI): void {
 			// every turn once past 30%.
 			const band = percent < 50 ? 0 : percent < 70 ? 1 : 2;
 			if (state.lastWatchdogBand !== null && band <= state.lastWatchdogBand) {
-				return appendReadonlyNudge();
+				return appendToggleNudges();
 			}
 			state.lastWatchdogBand = band;
 		}
@@ -900,7 +860,7 @@ export default function (pi: ExtensionAPI): void {
 		return {
 			messages: [
 				...event.messages,
-				...(readonlyNudgeMsg ? [readonlyNudgeMsg] : []),
+				...toggleNudgeMsgs,
 				{
 					role: "custom",
 					customType: "pi-schematic-watchdog",
@@ -917,12 +877,14 @@ export default function (pi: ExtensionAPI): void {
 		// Every start, not only "new": resetState below runs only for /new.
 		state.sandboxedBashCallIds.clear();
 		if (event.reason === "new") {
-			resetState(state);
+			resetState(state, features);
 			// Clear any stale TUI indicators from the previous session
 			if (ctx.hasUI) {
 				ctx.ui.setStatus(STATUS_KEY_HANDOFF, undefined);
 				ctx.ui.setStatus(STATUS_KEY_TOPIC, undefined);
-				ctx.ui.setStatus(STATUS_KEY_READONLY, undefined);
+				for (const feature of features) {
+					ctx.ui.setStatus(toggleStatusKey(feature.id), undefined);
+				}
 				ctx.ui.setWidget(WIDGET_KEY_WARNING, undefined);
 			}
 		}
@@ -952,12 +914,12 @@ export default function (pi: ExtensionAPI): void {
 			}
 		}
 
-		rehydrateReadonlyState(ctx);
-		updateIndicators(ctx, state);
+		rehydrateToggleStates(pi, state, ctx, features);
+		updateIndicators(ctx, state, features);
 	});
 
 	// ── session_tree: invalidate branch-local handoff work, rehydrate the
-	//    branch-scoped notebook state, then rehydrate readonly ──
+	//    branch-scoped notebook state, then rehydrate toggles ──
 	pi.on("session_tree", (_event, ctx: ExtensionContext) => {
 		invalidateHandoffState(state);
 		if (ctx.hasUI) {
@@ -970,12 +932,12 @@ export default function (pi: ExtensionAPI): void {
 		// epoch from the abandoned branch.
 		reconstructNotebook(state, ctx.sessionManager?.getBranch?.() ?? []);
 		ensureNotebookToolsActive(pi);
-		rehydrateReadonlyState(ctx);
-		updateIndicators(ctx, state);
+		rehydrateToggleStates(pi, state, ctx, features);
+		updateIndicators(ctx, state, features);
 	});
 
 	// ── update TUI indicators after each turn ───────────────────────
 	pi.on("turn_end", (_event, ctx: ExtensionContext) => {
-		updateIndicators(ctx, state);
+		updateIndicators(ctx, state, features);
 	});
 }

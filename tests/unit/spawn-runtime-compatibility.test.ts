@@ -12,6 +12,7 @@ import { executeSpawn, registerSpawnTool } from "../../spawn/index.js";
 import { createTestHost, getTool } from "./test-host.js";
 import { assertErrorResult, createExtensionContext, EMPTY_CHILD_USAGE, recordOf, runRealChildInvocation } from "./helpers.js";
 import { REPO_ROOT_URL } from "../paths.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 // The fields isSpawnToolResult checks; everything else stays unknown.
 interface CheckedSpawnResult {
@@ -138,7 +139,7 @@ test("spawn routes through the public registry and keeps source boundaries exact
 test("spawn schema advertises the thinking levels as a plain string enum and rejects other values", async () => {
 	const state = createState();
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 	const tool = getTool(pi, "spawn");
 	const schema = recordOf(JSON.parse(JSON.stringify(tool.parameters)), "the spawn schema");
@@ -155,7 +156,7 @@ test("spawn schema advertises the thinking levels as a plain string enum and rej
 
 test.for([...THINKING_LEVELS])("spawn schema accepts thinking: %s", async (thinking) => {
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, createState());
+		registerSpawnTool(api, createState(), toggleFeatures);
 	});
 	expect(Value.Check(getTool(pi, "spawn").parameters, { prompt: "work", thinking })).toBe(true);
 });
@@ -179,7 +180,9 @@ test("executeSpawn rejects immediately when no model is configured", async () =>
 	const state = createState();
 	const ctx = createExtensionContext({ cwd: "/tmp" }); // ctx.model is undefined
 
-	await expect(executeSpawn("spawn-no-model", pi, ctx, state, { prompt: "work" }, undefined, undefined, "medium")).rejects.toThrow(/No model configured/);
+	await expect(executeSpawn("spawn-no-model", pi, ctx, state, toggleFeatures, { prompt: "work" }, undefined, undefined, "medium")).rejects.toThrow(
+		/No model configured/,
+	);
 });
 
 test("a parent-transient selected model fails explicitly in the real child runtime without fallback", async () => {
@@ -204,7 +207,17 @@ test("a parent-transient selected model fails explicitly in the real child runti
 		contextWindow: 128000,
 		maxTokens: 1024,
 	};
-	const result = await executeSpawn("spawn-transient", pi, createExtensionContext({ model, cwd }), state, { prompt: "work" }, undefined, undefined, "medium");
+	const result = await executeSpawn(
+		"spawn-transient",
+		pi,
+		createExtensionContext({ model, cwd }),
+		state,
+		toggleFeatures,
+		{ prompt: "work" },
+		undefined,
+		undefined,
+		"medium",
+	);
 
 	expect(result.isError).toBe(true);
 	expect(result.content[0].text).toMatch(/No API key found for transient-parent/);
@@ -324,6 +337,7 @@ test("real child usage matches the session stats across assistant, tool result, 
 		pi,
 		createExtensionContext({ model, cwd: root }),
 		state,
+		toggleFeatures,
 		{ prompt: "work" },
 		undefined,
 		undefined,

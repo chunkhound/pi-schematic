@@ -124,6 +124,7 @@ export interface ToolResult {
 interface RealHostSettings {
 	compaction?: Record<string, unknown>;
 	retry?: Record<string, unknown>;
+	"pi-schematic"?: Record<string, unknown>;
 }
 
 export interface RealHostOptions {
@@ -267,6 +268,7 @@ export class RealHost {
 					mkdirSync(dir);
 				}
 				writeFileSync(logPath, "");
+				mkdirSync(join(agentDir, "prompts"), { recursive: true });
 				// Spawned child sessions discover extensions in the agent directory; the parent
 				// runs with --no-extensions and loads only the -e entries below.
 				mkdirSync(join(agentDir, "extensions"));
@@ -276,6 +278,7 @@ export class RealHost {
 					JSON.stringify({
 						compaction: { enabled: false, keepRecentTokens: 1, ...options.settings?.compaction },
 						retry: { enabled: false, ...options.settings?.retry },
+						...(options.settings?.["pi-schematic"] === undefined ? {} : { "pi-schematic": options.settings["pi-schematic"] }),
 					}),
 				);
 				const args = [
@@ -378,7 +381,6 @@ export class RealHost {
 	async settle(runs: number): Promise<void> {
 		await this.step(this.events.length, "settle", runs);
 	}
-
 	async entries(): Promise<{ entries: SessionEntry[]; leafId: string | null }> {
 		return this.client.getEntries();
 	}

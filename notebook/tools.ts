@@ -12,6 +12,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { Type, type Static } from "typebox";
 import { asPromise } from "../as-promise.js";
 import type { SchematicState } from "../state.js";
+import type { ToggleFeature } from "../toggle/feature.js";
 import { updateIndicators } from "../tui.js";
 import { formatByteCap, formatPageList, formatPagePreview, getPageNames, saveNotebookPage, type TruncationReport } from "./store.js";
 
@@ -63,6 +64,7 @@ type ReadArgs = Static<typeof notebookReadParams>;
 export function createNotebookToolDefinitions(
 	pi: ExtensionAPI,
 	state: SchematicState,
+	features: readonly ToggleFeature[],
 	options?: { withPromptHints?: boolean; isStale?: () => boolean },
 ): ToolDefinition[] {
 	const withHints = options?.withPromptHints ?? false;
@@ -122,7 +124,7 @@ export function createNotebookToolDefinitions(
 		async execute(_toolCallId, params: WriteArgs, _signal, onUpdate, ctx) {
 			assertFresh();
 			const saved = await saveNotebookPage(pi, state, params.name, params.content, assertFresh);
-			updateIndicators(ctx, state);
+			updateIndicators(ctx, state, features);
 
 			const report = saved.truncation ? formatTruncationReport(saved.truncation) : null;
 			const details = {
@@ -271,8 +273,8 @@ export function createNotebookToolDefinitions(
 
 // ── Registration ──────────────────────────────────────────────────────
 
-export function registerNotebookTools(pi: ExtensionAPI, state: SchematicState): void {
-	const tools = createNotebookToolDefinitions(pi, state, { withPromptHints: true });
+export function registerNotebookTools(pi: ExtensionAPI, state: SchematicState, features: readonly ToggleFeature[]): void {
+	const tools = createNotebookToolDefinitions(pi, state, features, { withPromptHints: true });
 	for (const tool of tools) {
 		pi.registerTool(tool);
 	}

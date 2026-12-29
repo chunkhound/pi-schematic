@@ -430,7 +430,7 @@ testWithDir("streaming readonly frontmatter is blocked without a delayed toggle"
 	}
 });
 
-testWithDir("queued slash commands are consumed FIFO across before_agent_start calls", async ({ dir }) => {
+testWithDir("queued slash commands drain on the first before_agent_start, first intent per feature wins", async ({ dir }) => {
 	const filePathA = await writePrompt(dir, "cmd-a", true);
 	const filePathB = await writePrompt(dir, "cmd-b", false);
 	const { pi, toolCall } = await registerReadonlyPI();
@@ -442,12 +442,15 @@ testWithDir("queued slash commands are consumed FIFO across before_agent_start c
 	await inputHandler({ text: "/cmd-b", source: "interactive" }, ctx);
 
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
-	expect(dataField(getHostRecords(pi).appendedEntries.at(-1), "enabled"), "first before_agent_start should consume /cmd-a").toBe(true);
+	expect(dataField(getHostRecords(pi).appendedEntries.at(-1), "enabled"), "the drain applies the first readonly intent (/cmd-a: true)").toBe(true);
 	expect((await toolCall({ toolName: "write", input: { path: "/tmp/x", content: "x" } }, {}))?.block).toBe(true);
 
 	await beforeStartHandler(createBeforeAgentStartEvent({ skills: [] }), ctx);
-	expect(dataField(getHostRecords(pi).appendedEntries.at(-1), "enabled"), "second before_agent_start should consume /cmd-b").toBe(false);
-	expect(await toolCall({ toolName: "write", input: { path: "/tmp/x", content: "x" } }, {})).toBeUndefined();
+	expect(getHostRecords(pi).appendedEntries.filter((entry) => entry.customType === "pi-schematic-readonly")).toHaveLength(1);
+	expect(
+		(await toolCall({ toolName: "write", input: { path: "/tmp/x", content: "x" } }, {}))?.block,
+		"later /cmd-b:false was discarded by the first drain, so readonly stays on",
+	).toBe(true);
 });
 
 testWithDir("non-prompt slash commands do not delay the next prompt frontmatter toggle", async ({ dir }) => {

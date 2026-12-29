@@ -8,6 +8,7 @@ import { flushSpawnFrameScheduler, NestedAgentSessionComponent } from "../../spa
 import { getSingletons } from "../../runtime-singletons.js";
 import { registerSpawnTool } from "../../spawn/index.js";
 import { createTestHarness, type TestHarness } from "../test-utils.js";
+import { toggleFeatures } from "../../toggle/registry.js";
 
 let h: TestHarness;
 
@@ -21,7 +22,7 @@ function nestedComponent(component: Component): NestedAgentSessionComponent {
 
 async function makeChildSpawnTool(state: SchematicState) {
 	const pi = await createTestHost((api) => {
-		registerSpawnTool(api, state);
+		registerSpawnTool(api, state, toggleFeatures);
 	});
 	const renderResult = getToolRenderResult(pi, "spawn");
 	return { renderResult: (...args: Parameters<ToolRenderResult>) => nestedComponent(renderResult(...args)) };

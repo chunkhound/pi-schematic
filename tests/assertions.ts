@@ -4,6 +4,9 @@
 // assertion just to satisfy the type checker.
 
 import { expect } from "vitest";
+import { isRecord } from "../is-record.js";
+
+export { isRecord };
 
 /** Asserts `value` is neither `null` nor `undefined`. */
 export function assertPresent<T>(value: T, message?: string): asserts value is NonNullable<T> {
@@ -36,9 +39,4 @@ export function expectSuffix(actual: string, suffix: string, message?: string): 
 	// which would make an empty suffix compare the whole string, and a negative start for a suffix longer
 	// than `actual` wraps around and shows a cut-off tail.
 	expect(actual.slice(Math.max(0, actual.length - suffix.length)), withActual(actual, message)).toBe(suffix);
-}
-
-/** Whether `value` is a non-null object. A type guard, not an assertion: it makes no `expect(...)`. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === "object" && value !== null;
 }
