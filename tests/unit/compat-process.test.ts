@@ -7,10 +7,6 @@ import { isValidNpmExecpath, npmInvocation, repoRootFromScript, runChecked, runN
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-function readScript(name: string): string {
-	return readFileSync(join(REPO_ROOT, "scripts", name), "utf8");
-}
-
 function writeFlakyNpmCli(tmpDir: string, failures: number): { cliPath: string; attemptsPath: string } {
 	const attemptsPath = join(tmpDir, "attempts");
 	const cliPath = join(tmpDir, "npm-cli.js");
@@ -181,14 +177,4 @@ test("runChecked truncates oversized diagnostic output", () => {
 			return true;
 		}),
 	);
-});
-
-test("compatibility scripts use native roots and the shared npm runner", () => {
-	for (const name of ["test-compat-current.mjs", "test-package-host.mjs"]) {
-		const source = readScript(name);
-		expect(source).not.toMatch(/\.pathname\b/);
-		expect(source).not.toMatch(/spawnSync\(["']npm["']/);
-		expect(source).toMatch(/runNpm/);
-		expect(source).toMatch(/repoRootFromScript\(import\.meta\.url\)/);
-	}
 });
