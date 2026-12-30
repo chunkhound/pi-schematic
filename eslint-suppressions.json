@@ -225,14 +225,6 @@
       "count": 1
     }
   },
-  "tests/unit/config-invariants.test.ts": {
-    "ban/wall-clock": {
-      "count": 1
-    },
-    "vitest/max-expects": {
-      "count": 8
-    }
-  },
   "tests/unit/frontmatter-cache.test.ts": {
     "vitest/max-expects": {
       "count": 112
