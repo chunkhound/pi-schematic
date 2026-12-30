@@ -1,12 +1,17 @@
 {
   "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
   "moderate": true,
-  // One temporary allowlist entry while the Pi host pins the vulnerable semver.
+  // Two temporary allowlist entries while the Pi host pins vulnerable
+  // semver and minimatch.
   //
   // - semver 7.8.5 is pinned exactly by @earendil-works/pi-coding-agent (the
   //   host under test); every published pi-coding-agent (to 1.11.0) pins the
   //   same vulnerable version, so no upstream fix exists. Remove when a
   //   pi-coding-agent release ships semver ≥7.8.6.
+  // - minimatch 11.0.9 is pinned exactly by @earendil-works/pi-coding-agent
+  //   1.8.0 (host under test); latest published 1.12.0 pins 11.0.13, still
+  //   <11.0.25, so no upstream fix exists. Remove when a pi-coding-agent
+  //   release ships minimatch ≥11.0.25.
   // - @stablelib/ed25519 GHSA-x3ff-w252-2g7j (<=2.0.2) is absent from the tree
   //   (documented historically, never allowlisted).
   "allowlist": [
@@ -15,6 +20,13 @@
         "active": true,
         "expiry": "2027-03-01",
         "notes": "semver 7.8.5 (<7.8.6) ReDoS in range parsing; pinned exact 7.8.5 by @earendil-works/pi-coding-agent (host under test); no upstream fix released — remove when pi-coding-agent ships semver ≥7.8.6"
+      }
+    },
+    {
+      "GHSA-p9q2-3w37-w9wr|@earendil-works/pi-coding-agent>minimatch": {
+        "active": true,
+        "expiry": "2027-03-01",
+        "notes": "minimatch 11.0.9 (<11.0.25) Superlinear Compile-Time CPU DoS; pinned exact 11.0.9 by @earendil-works/pi-coding-agent 1.8.0 (host under test); latest published 1.12.0 pins 11.0.13, still vulnerable — remove when pi-coding-agent ships minimatch ≥11.0.25"
       }
     }
   ]

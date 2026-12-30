@@ -51,15 +51,17 @@ const EXPECTED_TYPEBOX_VERSION = "1.3.27";
 // Approved peer floors — must track the pinned devDependency versions above.
 const EXPECTED_PI_PEER = `>=${EXPECTED_PI_VERSION}`;
 const EXPECTED_TYPEBOX_PEER = `>=${EXPECTED_TYPEBOX_VERSION}`;
-// One temporary entry while the Pi host pins the vulnerable semver: semver
-// 7.8.5 (<7.8.6) is pinned exactly by @earendil-works/pi-coding-agent, and every
-// published pi-coding-agent pins the same version, so no upstream fix exists.
-// Remove when a pi-coding-agent release ships semver ≥7.8.6.
-const EXPECTED_ALLOWLIST_KEYS = new Set<string>(["GHSA-rfgr-cjwv-66j6|@earendil-works/pi-coding-agent>semver"]);
-// The one override reviewed with this floor: minimatch 11.0.10 moves transitive resolution past
-// patched lines. Assert it exactly so a later change or drop fails CI like the other dependency
-// decisions do.
-const EXPECTED_OVERRIDES = { minimatch: "11.0.10" } as const;
+// Two temporary entries while the Pi host pins vulnerable transitive deps:
+// semver 7.8.5 (<7.8.6) — pinned exact by every published pi-coding-agent to
+// 1.11.0, no upstream fix; remove when Pi ships semver ≥7.8.6. Minimatch
+// 11.0.9 (<11.0.25) — pinned exact by Pi 1.8.0; latest published 1.12.0 pins
+// 11.0.13, still vulnerable; remove when Pi ships minimatch ≥11.0.25. No
+// package.json overrides: range-based consumers must float to patched
+// releases, and host pins must resolve as shipped for the host-under-test tree.
+const EXPECTED_ALLOWLIST_KEYS = new Set<string>([
+	"GHSA-rfgr-cjwv-66j6|@earendil-works/pi-coding-agent>semver",
+	"GHSA-p9q2-3w37-w9wr|@earendil-works/pi-coding-agent>minimatch",
+]);
 
 function readText(url: URL): string {
 	return readFileSync(url, "utf8");
@@ -131,7 +133,7 @@ test("pinned Pi compatibility metadata stays exact", () => {
 		lock.packages["node_modules/@earendil-works/pi-agent-core"]?.version,
 		"pi-agent-core must stay on the pinned Pi version; its exact devDependency keeps it there",
 	).toBe(EXPECTED_PI_VERSION);
-	expect(packageJson.overrides, "overrides must stay exactly the reviewed override map").toStrictEqual(EXPECTED_OVERRIDES);
+	expect(packageJson.overrides, "package.json must have no overrides; dependencies resolve as upstream pins them").toBeUndefined();
 });
 
 test("package and lockfile versions agree", () => {
