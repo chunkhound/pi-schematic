@@ -1377,7 +1377,7 @@ test("the continuation frame is pinned byte-for-byte", () => {
 			"- Notebook pages are a cache for this stream: code facts are re-derivable, while user guidance, decisions, and design live in pages — fetch them with `notebook_read`",
 			"- The next message carries your instruction verbatim, plus the previous agent's remaining situational context",
 			"- Use `notebook_index` to scan available pages when needed",
-			"- Use `spawn` to delegate isolated subtasks to child agents",
+			"- Use `spawn` to delegate isolated subtasks to child agents, unless a live mode constraint blocks it",
 			"- Build on notebook memory and the instruction rather than reconstructing old context",
 		].join("\n"),
 	);
