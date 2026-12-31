@@ -45,7 +45,6 @@
     "test:all": "npm run test && npm run test:e2e",
     "test:snapshots:check": "vitest run --project unit --update=none tests/unit/render-snapshots.test.ts",
     "test:snapshots:update": "vitest run --project unit --update=all tests/unit/render-snapshots.test.ts",
-    "check:audit-allowlist": "node ./scripts/check-audit-allowlist.mjs",
     "test:compat:current": "node ./scripts/test-compat-current.mjs",
     "test:package-host": "node ./scripts/test-package-host.mjs",
     "typecheck": "tsc --noEmit",
