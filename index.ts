@@ -16,7 +16,7 @@ import type { ExtensionAPI, ExtensionContext, Skill } from "@earendil-works/pi-c
 import { DynamicBorder, isBashToolResult, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { Container, type SelectItem, SelectList, Text, type TUI } from "@earendil-works/pi-tui";
 import { createState, invalidateHandoffState, resetState, type SchematicState } from "./state.js";
-import { contextPrimerSection, currentDateSection } from "./system-prompt.js";
+import { contextPrimerSection, currentDateSection, toggleModesSection } from "./system-prompt.js";
 import { createPromptSectionRegistry, applyPromptSections } from "./prompt-sections.js";
 import { notebookPagesSection, notebookTopicSection } from "./notebook/prompt.js";
 import { modelGroupsSection } from "./model-groups/prompt.js";
@@ -604,6 +604,7 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 	// ── Register prompt sections (render order = registration order) ──
 	const promptSections = createPromptSectionRegistry();
 	promptSections.register(contextPrimerSection());
+	promptSections.register(toggleModesSection(features));
 	promptSections.register(currentDateSection());
 	promptSections.register(notebookTopicSection(state));
 	promptSections.register(modelGroupsSection(state, productionConstraintRegistry));
