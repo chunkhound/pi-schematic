@@ -55,6 +55,7 @@ const testFeature: ToggleFeature = {
 		(s as unknown as TestToggleState).testToggleEnabled = v;
 	},
 	labels: { enabled: "[testtoggle] enabled", disabled: "[testtoggle] disabled", status: "testtoggle" },
+	modeEffect: "[testtoggle] enabled — testtoggle effect",
 	nudge: () => "TESTTOGGLE_NUDGE",
 	rehydrateNudge: (s) => (s as TestToggleState).testToggleEnabled !== true,
 };

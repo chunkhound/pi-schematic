@@ -28,6 +28,8 @@ export interface ToggleFeature {
 	isEnabled(s: SchematicState): boolean;
 	setEnabled(s: SchematicState, v: boolean): void;
 	labels: { enabled: string; disabled: string; status: string };
+	/** Static model-visible effect while enabled; rendered in the modes prompt section. Never name slash commands. */
+	modeEffect: string;
 	nudge(s: SchematicState, ctx: ExtensionContext): string;
 	rehydrateNudge(s: SchematicState, wasEnabled: boolean): boolean;
 	clearPendingNudgeOnRehydrate?: boolean; // Opt-in: rehydrate may discard an unspent pending nudge; default preserves manual nudges.

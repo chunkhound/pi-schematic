@@ -30,6 +30,7 @@ export const soloFeature: ToggleFeature = {
 		s.soloEnabled = v;
 	},
 	labels: { enabled: SOLO_ACTIVE_SUMMARY, disabled: SOLO_DISABLED_SUMMARY, status: "\u{1F9CD} solo" },
+	modeEffect: SOLO_ACTIVE_SUMMARY,
 	nudge: soloNudge,
 	// Only an enabled solo needs re-announcing on rehydrate; turning it off must stay silent.
 	rehydrateNudge: (s) => s.soloEnabled,
