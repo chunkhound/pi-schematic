@@ -225,14 +225,6 @@
       "count": 1
     }
   },
-  "tests/unit/config-invariants.test.ts": {
-    "ban/wall-clock": {
-      "count": 1
-    },
-    "vitest/max-expects": {
-      "count": 8
-    }
-  },
   "tests/unit/frontmatter-cache.test.ts": {
     "vitest/max-expects": {
       "count": 112
@@ -430,7 +422,7 @@
   },
   "tests/unit/spawn-runtime-compatibility.test.ts": {
     "vitest/max-expects": {
-      "count": 7
+      "count": 3
     }
   },
   "tests/unit/spawn.test.ts": {
@@ -441,7 +433,7 @@
       "count": 1
     },
     "vitest/max-expects": {
-      "count": 56
+      "count": 53
     }
   },
   "tests/unit/state-invariants.test.ts": {

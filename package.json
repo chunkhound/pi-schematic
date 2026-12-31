@@ -45,6 +45,7 @@
     "test:all": "npm run test && npm run test:e2e",
     "test:snapshots:check": "vitest run --project unit --update=none tests/unit/render-snapshots.test.ts",
     "test:snapshots:update": "vitest run --project unit --update=all tests/unit/render-snapshots.test.ts",
+    "check:audit-allowlist": "node ./scripts/check-audit-allowlist.mjs",
     "test:compat:current": "node ./scripts/test-compat-current.mjs",
     "test:package-host": "node ./scripts/test-package-host.mjs",
     "typecheck": "tsc --noEmit",
@@ -78,9 +79,6 @@
     "typescript-eslint": "^8.74.0",
     "vite": "8.4.1",
     "vitest": "5.1.2"
-  },
-  "overrides": {
-    "minimatch": "11.0.10"
   },
   "pi": {
     "image": "https://raw.githubusercontent.com/chunkhound/pi-schematic/main/assets/logo-animated.gif",
