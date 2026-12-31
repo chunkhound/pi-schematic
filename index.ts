@@ -16,7 +16,7 @@ import type { ExtensionAPI, ExtensionContext, Skill } from "@earendil-works/pi-c
 import { DynamicBorder, isBashToolResult, isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { Container, type SelectItem, SelectList, Text, type TUI } from "@earendil-works/pi-tui";
 import { createState, invalidateHandoffState, resetState, type SchematicState } from "./state.js";
-import { contextPrimerSection, currentDateSection } from "./system-prompt.js";
+import { contextPrimerSection, currentDateSection, toggleModesSection } from "./system-prompt.js";
 import { createPromptSectionRegistry, applyPromptSections } from "./prompt-sections.js";
 import { notebookPagesSection, notebookTopicSection } from "./notebook/prompt.js";
 import { modelGroupsSection } from "./model-groups/prompt.js";
@@ -35,6 +35,7 @@ import { registerHandoffCommand } from "./handoff/command.js";
 import { registerHandoffBoundary } from "./handoff/boundary.js";
 import {
 	READONLY_HANDOFF_BLOCK_REASON,
+	SOLO_BLOCK_REASON,
 	READONLY_POWERSHELL_BLOCK_REASON,
 	READONLY_WRITE_EDIT_BLOCK_REASON,
 	buildModelFrontmatterAuthErrorNotification,
@@ -603,6 +604,7 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 	// ── Register prompt sections (render order = registration order) ──
 	const promptSections = createPromptSectionRegistry();
 	promptSections.register(contextPrimerSection());
+	promptSections.register(toggleModesSection(features));
 	promptSections.register(currentDateSection());
 	promptSections.register(notebookTopicSection(state));
 	promptSections.register(modelGroupsSection(state, productionConstraintRegistry));
@@ -610,8 +612,12 @@ export default function (pi: ExtensionAPI, features: readonly ToggleFeature[] = 
 
 	registerToggleControls(pi, state, features);
 
-	// ── Readonly: tool_call blocking ────────────────────────────────
+	// ── Readonly/solo: tool_call blocking ───────────────────────────
 	pi.on("tool_call", (event, ctx) => {
+		if (state.soloEnabled && event.toolName === "spawn") {
+			return { block: true as const, reason: SOLO_BLOCK_REASON };
+		}
+
 		// ── Readonly mode ───────────────────────────────────────────
 		// Guardrail for a coding agent (not a security boundary):
 		// write/edit/powershell stay in the tool list but are blocked at call

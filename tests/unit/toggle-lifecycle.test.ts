@@ -14,6 +14,10 @@ import registerSchematic from "../../index.js";
 import { findBranchToggleValue, readToggleSetting, resolveToggleEnabled, toggleEntryCustomType, type ToggleFeature } from "../../toggle/feature.js";
 import { readonlyFeature } from "../../toggle/readonly.js";
 import type { SchematicState } from "../../state.js";
+import { soloFeature } from "../../toggle/solo.js";
+import { buildContinuationFrame } from "../../handoff/format.js";
+import { READONLY_ACTIVE_SUMMARY, SOLO_ACTIVE_SUMMARY } from "../../notifications.js";
+import { toggleModesSection } from "../../system-prompt.js";
 import {
 	callHandlers,
 	createCommandContext,
@@ -54,6 +58,7 @@ const testFeature: ToggleFeature = {
 		(s as unknown as TestToggleState).testToggleEnabled = v;
 	},
 	labels: { enabled: "[testtoggle] enabled", disabled: "[testtoggle] disabled", status: "testtoggle" },
+	modeEffect: "[testtoggle] enabled — testtoggle effect",
 	nudge: () => "TESTTOGGLE_NUDGE",
 	rehydrateNudge: (s) => (s as TestToggleState).testToggleEnabled !== true,
 };
@@ -79,6 +84,9 @@ const testOnlyFactory = (pi: ExtensionAPI) => {
 };
 const aliasedFactory = (pi: ExtensionAPI) => {
 	registerSchematic(pi, [readonlyFeature, aliasedFeature]);
+};
+const soloFactory = (pi: ExtensionAPI) => {
+	registerSchematic(pi, [readonlyFeature, soloFeature]);
 };
 
 function makeHost(settings?: Record<string, unknown>, factory: (pi: ExtensionAPI) => void = bothFactory): Promise<TestPI> {
@@ -736,6 +744,58 @@ test("F successful successor nudges the inverse feature exactly once", async () 
 	expect(toggleNudgeTypes(following)).toStrictEqual([]);
 });
 
+test("modes prompt section derives effects from the registered features", async () => {
+	const pi = await makeHost({ "pi-schematic": { readonly: false, testtoggle: false } });
+	const notifications: RecordedNotification[] = [];
+	const ctx = createToolContext(ctxBase(notifications, { usage: ELIGIBLE_USAGE }));
+	const event = createBeforeAgentStartEvent({ skills: [] });
+	await getOnlyHandler(pi, "before_agent_start")(event, ctx);
+	const modes = event.systemPromptOptions.sections.schematic_modes;
+	const effectLines = modes.split("\n").filter((line: string) => line.startsWith("- "));
+	expect(effectLines).toStrictEqual([`- ${READONLY_ACTIVE_SUMMARY}`, "- [testtoggle] enabled — testtoggle effect"]);
+	expect(toggleModesSection([]).render()).toBeUndefined();
+});
+
+test("F successful successor nudges solo exactly once and keeps the summary solo-free", async () => {
+	const pi = await makeHost({ "pi-schematic": { solo: true } }, soloFactory);
+	const notifications: RecordedNotification[] = [];
+	const ctx = createToolContext(ctxBase(notifications, { usage: ELIGIBLE_USAGE }));
+	await startSession(pi, ctx);
+	// Spend the rehydration nudge so only handoff completion can arm the next one.
+	await contextMessages(pi, ctx);
+
+	await getTool(pi, "handoff").execute("call-1", { nextInstruction: "finish the report", context: "mid-task" }, undefined, undefined, ctx);
+	const drafts = boundaryDrafts(await callHandlers(pi, "turn_end", turnEndEvent({ toolResults: [handoffToolResult("call-1")] }), ctx));
+	const cut = drafts.find((draft) => draft.type === "compaction");
+	assertPresent(cut, "the boundary drafts carry the cut");
+	// Exact frame equality is the mode-freeze guard: any frozen mode state would change these bytes.
+	expect(cut.summary).toBe(buildContinuationFrame());
+	const branch = drafts.map((draft, index) => ({
+		...draft,
+		id: `entry-${index}`,
+		parentId: index === 0 ? null : `entry-${index - 1}`,
+		timestamp: "2026-01-01T00:00:00.000Z",
+	}));
+	await emitAll(
+		pi,
+		"turn_start",
+		{ type: "turn_start", turnIndex: 1, timestamp: 0 },
+		{
+			hasUI: false,
+			getContextUsage: () => null,
+			sessionManager: { getBranch: () => branch },
+		},
+	);
+
+	const successor = await contextMessages(pi, ctx);
+	expect(
+		successor.filter((m) => m.content === SOLO_ACTIVE_SUMMARY),
+		"the successor must learn solo from the live nudge text exactly once",
+	).toHaveLength(1);
+	const following = await contextMessages(pi, ctx);
+	expect(following.filter((m) => m.content === SOLO_ACTIVE_SUMMARY)).toHaveLength(0);
+});
+
 test("F lost successor preserves a pre-queued manual nudge in a no-rehydrate state", async () => {
 	const sessionManager = SessionManager.inMemory(process.cwd());
 	const pi = await makeHost({ "pi-schematic": { readonly: false, testtoggle: false } });
@@ -767,6 +827,35 @@ test("F lost successor preserves a pre-queued manual nudge in a no-rehydrate sta
 	expect(toggleNudgeTypes(rearmed)).toStrictEqual(["pi-schematic-testtoggle-nudge"]);
 	const following = await contextMessages(pi, ctx);
 	expect(toggleNudgeTypes(following)).toStrictEqual([]);
+});
+
+test("F3 manual OFF nudges survive session_tree via host commands; branch-nav OFF stays silent", async () => {
+	const sessionManager = SessionManager.inMemory(process.cwd());
+	["readonly", "solo"].forEach((id) => {
+		sessionManager.appendCustomEntry(`pi-schematic-${id}`, { enabled: true });
+	});
+	const pi = await makeHost(undefined, (p) => {
+		registerSchematic(p, [readonlyFeature, soloFeature]);
+	});
+	const ctx = makeCtx([], { sessionManager });
+	await startSession(pi, ctx);
+	await contextMessages(pi, ctx); // Spend rehydration nudges so only manual OFF can arm the next ones.
+	await getCommand(pi, "readonly").handler("", ctx);
+	await getCommand(pi, "solo").handler("", ctx);
+	expect(appendedData(pi, "pi-schematic-solo")).toStrictEqual([{ enabled: false }]);
+	getHostRecords(pi).appendedEntries.forEach((e) => {
+		sessionManager.appendCustomEntry(e.customType, e.data);
+	}); // Mirror appendEntry to branch; test host only records it.
+	await emitAll(pi, "session_tree", { type: "session_tree" }, ctx);
+	const first = await contextMessages(pi, ctx);
+	expect(toggleNudgeTypes(first)).toStrictEqual(["pi-schematic-readonly-nudge", "pi-schematic-solo-nudge"]);
+	expect(first.find((m) => m.customType === "pi-schematic-solo-nudge")?.content).toBe("[solo] disabled — spawn is available again.");
+	expect(toggleNudgeTypes(await contextMessages(pi, ctx))).toStrictEqual([]);
+	sessionManager.appendCustomEntry("pi-schematic-solo", { enabled: true }); // Branch-nav ON->OFF sans manual toggle: OFF tree below clears pending.
+	await emitAll(pi, "session_tree", { type: "session_tree" }, ctx);
+	sessionManager.appendCustomEntry("pi-schematic-solo", { enabled: false });
+	await emitAll(pi, "session_tree", { type: "session_tree" }, ctx);
+	expect(toggleNudgeTypes(await contextMessages(pi, ctx))).toStrictEqual([]);
 });
 
 test("G session_start new resets both toggles to defaults and clears toggle statuses", async () => {

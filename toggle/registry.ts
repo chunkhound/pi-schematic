@@ -8,5 +8,6 @@
 
 import type { ToggleFeature } from "./feature.js";
 import { readonlyFeature } from "./readonly.js";
+import { soloFeature } from "./solo.js";
 
-export const toggleFeatures: readonly ToggleFeature[] = [readonlyFeature];
+export const toggleFeatures: readonly ToggleFeature[] = [readonlyFeature, soloFeature];

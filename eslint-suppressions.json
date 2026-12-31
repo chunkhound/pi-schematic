@@ -341,7 +341,7 @@
   },
   "tests/unit/notifications.test.ts": {
     "vitest/max-expects": {
-      "count": 16
+      "count": 14
     },
     "vitest/no-conditional-expect": {
       "count": 2
@@ -416,6 +416,11 @@
   "tests/unit/runtime-singletons.test.ts": {
     "vitest/max-expects": {
       "count": 7
+    }
+  },
+  "tests/unit/solo-mode.test.ts": {
+    "vitest/max-expects": {
+      "count": 1
     }
   },
   "tests/unit/spawn-event.test.ts": {

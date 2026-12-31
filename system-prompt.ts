@@ -4,6 +4,7 @@
  */
 
 import type { PromptSection } from "./prompt-sections.js";
+import type { ToggleFeature } from "./toggle/feature.js";
 import { formatCurrentDatePrompt } from "./time/format.js";
 
 const CONTEXT_PRIMER = `
@@ -99,6 +100,20 @@ re-deriving what you already learned.
 
 export function contextPrimerSection(): PromptSection {
 	return { name: "schematic", render: () => CONTEXT_PRIMER };
+}
+
+/** Modes introduction, derived once from the registered toggle features. Reads no state, so the text is byte-identical across toggles and never invalidates the prompt cache. */
+export function toggleModesSection(features: readonly ToggleFeature[]): PromptSection {
+	const body =
+		features.length === 0
+			? undefined
+			: [
+					"### Session modes",
+					"Modes are user-controlled session postures. A mode may be on or off; a live nudge announces each change, and a blocked tool call states the active constraint. Mode constraints override generic guidance in this prompt and in tool descriptions.",
+					"When on:",
+					...features.map((feature) => `- ${feature.modeEffect}`),
+				].join("\n");
+	return { name: "schematic_modes", render: () => body };
 }
 
 /** Date anchor, rendered once per user prompt; placement and update semantics: docs/architecture.md "Date anchor". */

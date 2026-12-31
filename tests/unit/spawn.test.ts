@@ -3413,6 +3413,9 @@ test("spawn tool definitions include prompt hints when registered", async () => 
 	for (const g of spawnTool.promptGuidelines) {
 		expect(g.length, "each spawn guideline should be non-trivial").toBeGreaterThan(10);
 	}
+	expect(spawnTool.promptGuidelines).toContain(
+		"An active session mode may block spawn at call time. If blocked, do the work directly in this session; do not retry spawn.",
+	);
 });
 
 test("registerSpawnTool registers a tool with correct name and metadata", async () => {

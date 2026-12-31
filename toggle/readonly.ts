@@ -56,6 +56,7 @@ export const readonlyFeature: ToggleFeature = {
 		s.readonlyEnabled = v;
 	},
 	labels: { enabled: READONLY_ENABLED_STATUS, disabled: READONLY_DISABLED_SUMMARY, status: "\u{1F512} readonly" },
+	modeEffect: READONLY_ACTIVE_SUMMARY,
 	nudge: readonlyNudge,
 	rehydrateNudge: (s, wasEnabled) => s.readonlyEnabled || wasEnabled,
 	frontmatterNotification: (enabled, commandRef) => buildReadonlyFrontmatterNotification(enabled, commandRef),

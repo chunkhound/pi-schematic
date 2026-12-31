@@ -32,6 +32,9 @@ import {
 	READONLY_PENDING_HANDOFF_READONLY_OFF_NOTIFICATION,
 	READONLY_HANDOFF_RETRY_ADVICE,
 	READONLY_CHILD_AUTHORITY_NOTE,
+	SOLO_ACTIVE_SUMMARY,
+	SOLO_BLOCK_REASON,
+	SOLO_DISABLED_SUMMARY,
 	buildModelGroupNotification,
 	buildModelGroupErrorNotification,
 	buildModelGroupSetModelErrorNotification,
@@ -141,8 +144,7 @@ test("parent readonly tool-call consumer uses centralized block copy", async () 
 });
 
 test("LLM-facing handoff copy reflects both readonly bypass triggers", () => {
-	expect(READONLY_HANDOFF_BLOCK_REASON).toMatch(/explicit \/handoff/i);
-	expect(READONLY_HANDOFF_BLOCK_REASON).toMatch(/human topic boundary/i);
+	expect(READONLY_HANDOFF_BLOCK_REASON).toMatch(/user-requested handoff or an eligible human topic boundary/i);
 	expect(READONLY_HANDOFF_EXCEPTION_SUMMARY).toMatch(/temporary handoff exception active/i);
 	expect(READONLY_HANDOFF_EXCEPTION_SUMMARY).toMatch(/write\/edit\/powershell remain blocked/i);
 	expect(READONLY_HANDOFF_EXCEPTION_SUMMARY).not.toMatch(/for this turn|this request only/i);
@@ -150,8 +152,19 @@ test("LLM-facing handoff copy reflects both readonly bypass triggers", () => {
 	expect(READONLY_HANDOFF_EXCEPTION_NOTIFICATION).not.toMatch(/for this turn/i);
 });
 
+test("solo model-visible copy literals name no slash command", () => {
+	expect(SOLO_BLOCK_REASON).toBe("Solo mode: spawn is blocked. Do the work directly in this session.");
+	expect(SOLO_ACTIVE_SUMMARY).toBe("[solo] enabled — spawn blocked; do the work directly in this session.");
+	expect(SOLO_DISABLED_SUMMARY).toBe("[solo] disabled — spawn is available again.");
+	expect(READONLY_HANDOFF_BLOCK_REASON).toBe(
+		"Readonly mode: handoff blocked until a user-requested handoff or an eligible human topic boundary enables the temporary exception. Use spawn for same-topic delegation.",
+	);
+	for (const copy of [SOLO_BLOCK_REASON, SOLO_ACTIVE_SUMMARY, SOLO_DISABLED_SUMMARY, READONLY_HANDOFF_BLOCK_REASON, READONLY_ACTIVE_SUMMARY]) {
+		expect(copy).not.toMatch(/\/solo|\/readonly|\/handoff/);
+	}
+});
+
 test("shared readonly fragments keep copy aligned across contexts", () => {
-	expect(READONLY_HANDOFF_BLOCK_REASON).toMatch(new RegExp(READONLY_HANDOFF_TRIGGER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"));
 	expect(READONLY_HANDOFF_EXCEPTION_NOTIFICATION).toMatch(/fresh context resumes in readonly mode/i);
 	expect(buildReadonlyRequestedHandoffContinuation()).toMatch(/fresh context resumes in readonly mode/i);
 	expect(buildReadonlyHandoffWaitNotice()).toMatch(/readonly remains active/i);

@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
 import { contextPrimerSection } from "../../system-prompt.js";
+import { READONLY_ACTIVE_SUMMARY, SOLO_ACTIVE_SUMMARY } from "../../notifications.js";
 import { formatCurrentDatePrompt } from "../../time/format.js";
 import { createBeforeAgentStartEvent, createTestHost, getCommand, getHandler, getTool } from "./test-host.js";
-import { createCommandContext, makeTUICtx } from "./helpers.js";
-import { assertPresent } from "../assertions.js";
+import { callHandlers, createCommandContext, makeTUICtx, uiCommandContext } from "./helpers.js";
+import { assertPresent, isRecord } from "../assertions.js";
 
 test("the context primer states the notebook, topic, and handoff contracts", () => {
 	const primer = contextPrimerSection().render();
@@ -94,7 +95,7 @@ test("before_agent_start places date anchor after primer and before dynamic sect
 	await handler(event, ctx);
 
 	const schematicNames = Object.keys(event.systemPromptOptions.sections).filter((name) => name.startsWith("schematic"));
-	expect(schematicNames.slice(0, 3)).toStrictEqual(["schematic", "schematic_date", "schematic_topic"]);
+	expect(schematicNames.slice(0, 4)).toStrictEqual(["schematic", "schematic_modes", "schematic_date", "schematic_topic"]);
 	// Extension-owned anchors only: skip the notebook listing, whose page text
 	// may reuse the heading, then count blocks that parse as a real anchor.
 	const anchorCount = Object.entries(event.systemPromptOptions.sections)
@@ -128,6 +129,39 @@ test("before_agent_start writes a parseable date anchor section", async () => {
 	await handler(event, ctx);
 
 	expect(event.systemPromptOptions.sections.schematic_date).toMatch(/^## Current date\n\d{4}-\d{2}-\d{2} \(\w+\), \S+ \(UTC[+-]\d{2}:\d{2}\)\n\n/);
+});
+
+test("before_agent_start writes a toggle-stable modes section naming every mode effect", async () => {
+	const pi = await createTestHost();
+	const handler = getHandler(pi, "before_agent_start");
+	const ctx = { ...makeTUICtx({ hasUI: false }), cwd: process.cwd(), isProjectTrusted: () => false };
+	const renderModes = async (): Promise<string> => {
+		const event = createBeforeAgentStartEvent();
+		await handler(event, ctx);
+		return event.systemPromptOptions.sections.schematic_modes;
+	};
+	// Golden body: pins both effects, their order, and the precedence intro in one exact comparison.
+	const expected = [
+		"### Session modes",
+		"Modes are user-controlled session postures. A mode may be on or off; a live nudge announces each change, and a blocked tool call states the active constraint. Mode constraints override generic guidance in this prompt and in tool descriptions.",
+		"When on:",
+		`- ${READONLY_ACTIVE_SUMMARY}`,
+		`- ${SOLO_ACTIVE_SUMMARY}`,
+	].join("\n");
+
+	const before = await renderModes();
+	expect(before).toBe(expected);
+
+	await getCommand(pi, "solo").handler("", uiCommandContext());
+	const toolResults = await callHandlers(pi, "tool_call", { type: "tool_call", toolName: "spawn", toolCallId: "probe", input: {} }, uiCommandContext());
+	expect(
+		toolResults.some((r) => isRecord(r) && r.block === true),
+		"solo must actually block spawn for the stability asserts below to mean anything",
+	).toBe(true);
+	expect(await renderModes(), "the modes section must stay byte-identical across toggles to preserve the prompt cache").toBe(before);
+
+	await getCommand(pi, "readonly").handler("", uiCommandContext());
+	expect(await renderModes()).toBe(before);
 });
 
 test("before_agent_start writes no-topic guidance when the topic is unset", async () => {
